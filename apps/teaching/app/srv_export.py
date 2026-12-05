@@ -83,7 +83,9 @@ def register(input, output, session, ctx):
                  "observed event history, A_Observed_Episodes, has one row per episode: each "
                  "observed interval cut at every birth, death or move in it, with the event that "
                  "starts and the event that stops it, and the ages then. Exposure and events by "
-                 "age and time follow from it.", class_="text-muted"),
+                 "age and time follow from it. This simulator has no pregnancy, so one woman's "
+                 "births can be weeks apart: use SPEHS for birth intervals.",
+                 class_="text-muted"),
             ui.layout_columns(
                 ui.input_radio_buttons("ex_spehr_db", "Database",
                                        {"observed": "Observed (what the HDSS recorded)",

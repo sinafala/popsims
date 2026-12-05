@@ -1,10 +1,10 @@
 {
- "commit": "de0dbbf57a98896cd431d9c54b472596fa6e124f",
+ "commit": "78d134a8304c67916943f59d103253050a7c9f7c",
  "uncommitted_changes": false,
  "files": {
   "apps/teaching/app/about.py": {
    "source": "apps/teaching/app/about.py",
-   "sha256": "6acaa212e0b1f080847f90cf5215baa685fa910b65dd1583647e6f5889f4646f"
+   "sha256": "1f0eed71a0a0adb21aed7079199a7f918a1ee8453661d93e943e11ccfcd0f11e"
   },
   "apps/teaching/app/app.py": {
    "source": "apps/teaching/app/app.py",
@@ -28,7 +28,7 @@
   },
   "apps/teaching/app/help.py": {
    "source": "apps/teaching/app/help.py",
-   "sha256": "93cb8494f44940fc0aadf9c3d58f17b8565f631d1e3fc494491a8c81384f29b1"
+   "sha256": "6014c73b47bd13786f242fe5f95686a8e226ada69e888c0bcef79ce94e9a970c"
   },
   "apps/teaching/app/inputs.py": {
    "source": "apps/teaching/app/inputs.py",
@@ -88,7 +88,7 @@
   },
   "apps/teaching/app/srv_export.py": {
    "source": "apps/teaching/app/srv_export.py",
-   "sha256": "141c73923fcad3f406f159202ff9210b2f12a4cb79ad1f4f8e17fb31c7fe2a62"
+   "sha256": "5d3163e4665bdce8ce1409e3410da2542af2bb366e4eb8341860fbf5224975db"
   },
   "apps/teaching/app/srv_inputs.py": {
    "source": "apps/teaching/app/srv_inputs.py",
@@ -840,7 +840,7 @@
   },
   "apps/teaching/desktop/pyproject.toml": {
    "source": "apps/teaching/desktop/pyproject.toml",
-   "sha256": "fba6f29e7459660a293ed50d4d1f6331a92ec919071fbaf046e523a9844da677"
+   "sha256": "dafee53703c6767f399ac8975da121eef5f523a587d4bccda77da80ab07aff7a"
   },
   "apps/teaching/desktop/requirements.txt": {
    "source": "apps/teaching/desktop/requirements.txt",
@@ -848,7 +848,7 @@
   },
   "apps/teaching/desktop/src/popsims_desktop/__init__.py": {
    "source": "apps/teaching/desktop/src/popsims_desktop/__init__.py",
-   "sha256": "1f3a00afbb381127dcea35a61109476601f53845d03fefe74d110911c9d39da7"
+   "sha256": "a4e4b4ea94b1ea3623dd2730c16f21e37103be39f12fb4f0064132e2e89c6297"
   },
   "apps/teaching/desktop/src/popsims_desktop/__main__.py": {
    "source": "apps/teaching/desktop/src/popsims_desktop/__main__.py",

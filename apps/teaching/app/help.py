@@ -101,7 +101,10 @@ HELP = {
               "model, so the average of many runs comes close to it."),
         limits=("The rates are fixed over time. A run stops early if more than {max_alive} "
                 "people are alive at once. The microdata (each person's life) are kept for the "
-                "first {keep} runs."),
+                "first {keep} runs. Births are drawn independently, with no pregnancy or "
+                "recovery after a birth: totals and rates are right, but one woman's births can "
+                "be weeks apart. For birth intervals, use SPEHS, which models pregnancy and "
+                "recovery."),
         about="The two models; Results"),
     "ob": TabHelp(
         what=("Watch one stochastic run the way a health and demographic surveillance system "
@@ -117,7 +120,9 @@ HELP = {
               "(truth) and the rate from the record alone. On the Lexis diagram, grey is a life "
               "in the area and blue the time observed."),
         limits=("The HDSS here visits people, not households (SPEHS's HDSS visits households). "
-                "What people report about their past is taken as fact."),
+                "What people report about their past is taken as fact. The run it observes "
+                "can give one woman births weeks apart (the simulator has no pregnancy); "
+                "SPEHS's cannot."),
         about="Observation: a simulated HDSS or census; Exact dates"),
     "ps": TabHelp(
         what=("Run SPEHS, a simulation of the Gwembe Tonga of Zambia (Clark 2001): every "

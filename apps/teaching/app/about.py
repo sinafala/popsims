@@ -69,6 +69,15 @@ Heuveline & Guillot 2001, ch. 6), extended to net migration.
 converge to it, and single runs wander around it. Small populations wander more and can die
 out.
 
+**A limit of this simple simulator: birth spacing.** A woman's births are independent Poisson
+draws, step by step, and nothing happens to her after a birth: no pregnancy, no time to
+recover. So the totals and the rates are right, but her births can fall weeks apart. In the
+app's audit, 16% of the gaps between one woman's births were under nine months and 2% under a
+month. Do not use this simulator for birth intervals or the timing of parity. **SPEHS** (the
+SPEHS tab) does not let this happen: there a woman is pregnant for nine months and recovers
+after each birth before she can conceive again, and has no twins, so none of its births to one
+woman were less than nine months apart in the audit.
+
 ### Where the schedules come from
 
 - **SVD component models** for fertility and mortality, after Clark's SVD component models
@@ -115,7 +124,8 @@ consistent with what happened in the step:
 - A birth falls in the part of the step when the mother was there and in the right age
   group. The model gives each woman births at her current age group and, if she is still
   there at the end, at the next one. The first kind fall before she moves up a group and
-  the second kind after.
+  the second kind after. Each birth's date is drawn on its own, so two births of one woman
+  can be close together (see the limit above).
 
 Counting people by exact age at each step boundary gives back the run's numbers exactly, and
 rates computed from the exact dates recover the input rates (up to chance). The dates use
@@ -164,7 +174,9 @@ adjusted to Gwembe's proportions married; affairs follow the survey literature.
 
 **Each month:** migration, deaths, marriages, affairs, separations, coital acts and
 conceptions, births, HIV transmission, random infection. Every event gets an exact time within
-its month. Fertility comes from the model; the Fertility tab is shown only for comparison.
+its month. Fertility comes from the model; the Fertility tab is shown only for comparison. A
+woman is pregnant for nine months and recovers after a birth before she can conceive again,
+so her births are realistically spaced (unlike the Projection tab's simpler simulator).
 
 **The model (v0.3).** VL is viral load (0 to 1), SD sex drive (1 to 5, drawn at birth).
 
@@ -281,7 +293,9 @@ death. The analyses give:
   Start_Event of an interval's first piece), and the pieces add up to the observed
   person-time. Exposure by age and time is the pieces' time split by age and calendar period;
   events by age and time are the pieces counted by Stop_Event, at Stop and Age_Stop. From the
-  complete history (truth) it is each person's whole life in the area.
+  complete history (truth) it is each person's whole life in the area. From the Projection
+tab's simulator, a woman's births can be unrealistically close together (see The two
+models); from SPEHS they cannot.
 - **A_Observed_Intervals:** one row per interval, with how it began and ended.
 - **A_Observed_Event_Histories:** every event of each person within each observed interval,
   with the observation action, details (cause, VA cause, test result), the date it was
