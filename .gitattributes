@@ -1,0 +1,8 @@
+# Every text file with Unix line ends on every system. The Rust engine reads its parameter files
+# strictly (a carriage return is an error), and git on Windows would otherwise check text files
+# out with CRLF (the Windows build's self-test found it, 2026-12-05).
+* text=auto eol=lf
+*.whl binary
+*.png binary
+*.ico binary
+*.icns binary

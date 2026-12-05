@@ -1,5 +1,5 @@
 {
- "commit": "3386aa32b3013a41e1bf3486569c1505d97ca2fe",
+ "commit": "1fd545bbedf65f66e82e976849d84803cf3b9274",
  "uncommitted_changes": false,
  "files": {
   "apps/teaching/app/about.py": {
@@ -852,7 +852,11 @@
   },
   "apps/teaching/desktop/tools/build_installer.py": {
    "source": "apps/teaching/desktop/tools/build_installer.py",
-   "sha256": "d25d93c41c66fba3235e97eb35ba6d64d4547dead37953711a47f1c8744abb0f"
+   "sha256": "fe6ff534c9b8adff2ac7e1fa97c781e3424e148b72a631babd9fd14b147227a8"
+  },
+  ".gitattributes": {
+   "source": "apps/teaching/release/.gitattributes",
+   "sha256": "7403ee6193cb285a67562f2b117e7dc116f5aa0ca8c85d3ae369d0569597e51c"
   },
   ".github/release-notes.md": {
    "source": "apps/teaching/release/.github/release-notes.md",
@@ -864,7 +868,7 @@
   },
   ".github/workflows/release.yml": {
    "source": "apps/teaching/release/.github/workflows/release.yml",
-   "sha256": "c409107004fa40b7816d2099bd6f52de81ecd4e20f96f6933df4e510dccac402"
+   "sha256": "7bb004c6cb852fb5fdba0bbaadbb933c51369946ea39e651439179457776e85e"
   },
   ".github/workflows/tests.yml": {
    "source": "apps/teaching/release/.github/workflows/tests.yml",

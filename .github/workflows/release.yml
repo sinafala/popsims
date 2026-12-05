@@ -8,9 +8,14 @@
 #   APPLE_CERTIFICATE_P12_BASE64   the "Developer ID Application" certificate with its private key,
 #                                  exported as .p12 and base64-encoded
 #   APPLE_CERTIFICATE_PASSWORD     the .p12's password
-#   APPLE_API_KEY_P8_BASE64        an App Store Connect API key (.p8, base64), for notarytool
+# and, for notarytool, either an App Store Connect API key:
+#   APPLE_API_KEY_P8_BASE64        the key (.p8, base64)
 #   APPLE_API_KEY_ID               its key ID
 #   APPLE_API_ISSUER               its issuer ID
+# or an Apple ID of the team with an app-specific password (appleid.apple.com):
+#   APPLE_ID                       the Apple ID (an e-mail address)
+#   APPLE_APP_PASSWORD             the app-specific password
+#   APPLE_TEAM_ID                  the team ID (10 characters, Membership details)
 name: Release
 on:
   push:
@@ -76,6 +81,9 @@ jobs:
           API_KEY: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
           API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          ID: ${{ secrets.APPLE_ID }}
+          APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           KC_PASSWORD="$(uuidgen)"
@@ -89,13 +97,21 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | grep 'Developer ID Application' | head -1 | sed -E 's/.*"(.*)"/\1/')"
           test -n "$IDENTITY"
-          echo "$API_KEY" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
-          {
-            echo "APPLE_SIGN_IDENTITY=$IDENTITY"
-            echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8"
-            echo "APPLE_API_KEY_ID=$API_KEY_ID"
-            echo "APPLE_API_ISSUER=$API_ISSUER"
-          } >> "$GITHUB_ENV"
+          echo "APPLE_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          if [ -n "$API_KEY" ]; then
+            echo "$API_KEY" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+            {
+              echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8"
+              echo "APPLE_API_KEY_ID=$API_KEY_ID"
+              echo "APPLE_API_ISSUER=$API_ISSUER"
+            } >> "$GITHUB_ENV"
+          elif [ -n "$ID" ]; then
+            {
+              echo "APPLE_ID=$ID"
+              echo "APPLE_APP_PASSWORD=$APP_PASSWORD"
+              echo "APPLE_TEAM_ID=$TEAM_ID"
+            } >> "$GITHUB_ENV"
+          fi
       - name: Build, self-test and installer
         shell: bash
         run: python apps/teaching/desktop/tools/build_installer.py --out dist
