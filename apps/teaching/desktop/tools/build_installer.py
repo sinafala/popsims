@@ -13,8 +13,9 @@
      Application: …", in the keychain), every binary of the program and the program itself are
      signed with the hardened runtime, a timestamp and the entitlements, the .dmg is signed, and, with the notary's credentials (an App
      Store Connect API key: APPLE_API_KEY_PATH, APPLE_API_KEY_ID and APPLE_API_ISSUER; or an Apple
-     ID with an app-specific password: APPLE_ID, APPLE_APP_PASSWORD and APPLE_TEAM_ID), it is
-     notarized and stapled. Without them the .dmg is unsigned.
+     ID with an app-specific password: APPLE_ID, APPLE_APP_PASSWORD and APPLE_TEAM_ID; or, on a
+     Mac of one's own, a profile stored by `xcrun notarytool store-credentials`:
+     APPLE_NOTARY_PROFILE), it is notarized and stapled. Without them the .dmg is unsigned.
    - Windows: popsims-<version>-windows-x64-setup.exe (Inno Setup, packaging/windows/popsims.iss;
      ISCC on the PATH or in its usual folder) and the portable popsims-<version>-windows-x64.zip.
 5. Writes dist/build-report.json: what was built, its size, the self-test's report, and the
@@ -167,7 +168,10 @@ def sign_and_notarize_macos(app, dmg):
                         ("APPLE_API_KEY_PATH", "APPLE_API_KEY_ID", "APPLE_API_ISSUER"))
     apple_id, password, team = (os.environ.get(k) for k in
                                 ("APPLE_ID", "APPLE_APP_PASSWORD", "APPLE_TEAM_ID"))
-    if key and kid and issuer:              # an App Store Connect API key
+    profile = os.environ.get("APPLE_NOTARY_PROFILE")
+    if profile:                             # a profile in the keychain (notarytool
+        auth = ["--keychain-profile", profile]  # store-credentials): on a Mac of one's own
+    elif key and kid and issuer:            # an App Store Connect API key
         auth = ["--key", key, "--key-id", kid, "--issuer", issuer]
     elif apple_id and password and team:    # or an Apple ID with an app-specific password
         auth = ["--apple-id", apple_id, "--password", password, "--team-id", team]
