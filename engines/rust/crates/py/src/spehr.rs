@@ -27,6 +27,8 @@ use spehr::{Observed, Record, RoundsTable, StateIds, Tables, Text};
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(build_truth, m)?)?;
     m.add_function(wrap_pyfunction!(build_observed, m)?)?;
+    m.add_function(wrap_pyfunction!(twin_truth, m)?)?;
+    m.add_function(wrap_pyfunction!(twin_observed, m)?)?;
     m.add_function(wrap_pyfunction!(rounds_table, m)?)?;
     m.add_function(wrap_pyfunction!(timestamps, m)?)?;
     m.add_function(wrap_pyfunction!(parse_date, m)?)?;
@@ -644,6 +646,136 @@ fn build_observed<'py>(
     let d = tables_dict(py, t)?;
     d.set_item("A_Rounds", a_rounds(py, rounds)?)?;
     Ok((d, states_dict(py, ids)?))
+}
+
+/// A twin run's columns (`micro` and `times` dicts of `observation.event_times`), as owned
+/// vectors for [`spehr::TwinRecord`].
+struct TwinCols {
+    sex: Vec<i64>,
+    mother: Vec<i64>,
+    entry: Vec<i64>,
+    exit: Vec<i64>,
+    birth: Vec<f64>,
+    entry_t: Vec<f64>,
+    exit_t: Vec<f64>,
+    horizon: f64,
+}
+
+impl TwinCols {
+    fn from_dicts(
+        times: &Bound<'_, PyDict>,
+        micro: &Bound<'_, PyDict>,
+        horizon: f64,
+    ) -> PyResult<Self> {
+        Ok(TwinCols {
+            sex: ints(micro, "sex")?,
+            mother: ints(micro, "mother")?,
+            entry: ints(micro, "entry")?,
+            exit: ints(micro, "exit")?,
+            birth: floats(times, "birth")?,
+            entry_t: floats(times, "entry")?,
+            exit_t: floats(times, "exit")?,
+            horizon,
+        })
+    }
+
+    fn view(&self) -> spehr::TwinRecord<'_> {
+        spehr::TwinRecord {
+            sex: &self.sex,
+            mother: &self.mother,
+            entry: &self.entry,
+            exit: &self.exit,
+            birth: &self.birth,
+            entry_t: &self.entry_t,
+            exit_t: &self.exit_t,
+            horizon: self.horizon,
+        }
+    }
+}
+
+/// A twin's observation dict (`observation.observe`), as owned vectors.
+struct TwinObs {
+    cycle: f64,
+    registered: Vec<bool>,
+    from_birth: Vec<bool>,
+    death_known: Vec<bool>,
+    move_known: Vec<bool>,
+    pid: Vec<i64>,
+    day: Vec<f64>,
+    result: Vec<i64>,
+}
+
+impl TwinObs {
+    fn from_dict(ob: &Bound<'_, PyDict>) -> PyResult<Self> {
+        let v = sub(ob, "visits")?;
+        let cycle: f64 = ob
+            .get_item("cycle")?
+            .ok_or_else(|| value_error("the observation has no cycle"))?
+            .extract()?;
+        Ok(TwinObs {
+            cycle,
+            registered: bools(ob, "registered")?,
+            from_birth: bools(ob, "from_birth")?,
+            death_known: bools(ob, "death_known")?,
+            move_known: bools(ob, "move_known")?,
+            pid: ints(&v, "pid")?,
+            day: floats(&v, "day")?,
+            result: ints(&v, "result")?,
+        })
+    }
+
+    fn view(&self) -> spehr::TwinObserved<'_> {
+        spehr::TwinObserved {
+            cycle: self.cycle,
+            registered: &self.registered,
+            from_birth: &self.from_birth,
+            death_known: &self.death_known,
+            move_known: &self.move_known,
+            visit_pid: &self.pid,
+            visit_day: &self.day,
+            visit_result: &self.result,
+        }
+    }
+}
+
+/// `twin_truth(times, micro, horizon, start_date="2025-01-01")`: the SPEHR tables of the
+/// complete history of a run of the Projection tab's stochastic simulator (`spehr::twin`).
+#[pyfunction]
+#[pyo3(signature = (times, micro, horizon, start_date="2025-01-01"))]
+fn twin_truth<'py>(
+    py: Python<'py>,
+    times: &Bound<'py, PyDict>,
+    micro: &Bound<'py, PyDict>,
+    horizon: f64,
+    start_date: &str,
+) -> PyResult<Bound<'py, PyDict>> {
+    let start = start_seconds(start_date)?;
+    let rec = TwinCols::from_dicts(times, micro, horizon)?;
+    let t = py
+        .allow_threads(|| spehr::build_twin_truth(&rec.view(), start))
+        .map_err(value_error)?;
+    tables_dict(py, t)
+}
+
+/// `twin_observed(times, micro, ob, horizon, start_date="2025-01-01")`: the SPEHR tables of
+/// what the Projection tab's HDSS recorded of that run (`spehr::twin`).
+#[pyfunction]
+#[pyo3(signature = (times, micro, ob, horizon, start_date="2025-01-01"))]
+fn twin_observed<'py>(
+    py: Python<'py>,
+    times: &Bound<'py, PyDict>,
+    micro: &Bound<'py, PyDict>,
+    ob: &Bound<'py, PyDict>,
+    horizon: f64,
+    start_date: &str,
+) -> PyResult<Bound<'py, PyDict>> {
+    let start = start_seconds(start_date)?;
+    let rec = TwinCols::from_dicts(times, micro, horizon)?;
+    let o = TwinObs::from_dict(ob)?;
+    let t = py
+        .allow_threads(|| spehr::build_twin_observed(&rec.view(), &o.view(), start))
+        .map_err(value_error)?;
+    tables_dict(py, t)
 }
 
 /// `rounds_table(ob)`: per round, a dict of `round`, `start`, `end`, `found_rate`,

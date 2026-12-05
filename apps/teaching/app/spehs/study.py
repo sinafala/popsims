@@ -26,6 +26,7 @@ def simulate(*args, **kwargs):
     return run_simulate(*args, **kwargs)
 
 KEY_TABLES = {
+    "episodes": "A_Observed_Episodes",
     "intervals": "A_Observed_Intervals",
     "histories": "A_Observed_Event_Histories",
     "rates": "A_Time_Sex_Age_Rates",

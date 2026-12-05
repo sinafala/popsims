@@ -28,6 +28,7 @@ The chain, in order (T a table, V a view):
         tmp_In_Migrations (T)           each in-migration and the interval it leads into
   §4.3  A_Observed_Intervals (T)
   §4.4  tmp_Event_Texts (T), tmp_Other_Persons (T), A_Observed_Event_Histories (T)
+  §4.19 A_Observed_Episodes (T)         the observed event history (one row per episode)
   §4.8  tmp_Mothers (T), tmp_Mother_To_Child (T)
                                         each person's mother; the infections she transmitted
   §2.7  tmp_Time_Sex_Age_Person_Years (T)
@@ -536,6 +537,131 @@ CHAIN = [
                Event_Timestamp = Stop AND Observation_Action_ID IN (2, 3) AS Stops_Interval,
                Start_Type, Stop_Type
         FROM rows ORDER BY Person_ID, Interval, Seq"""),
+
+    # §4.19 (Sam, 2026-12-05): the observed event history. Each interval is cut at every event
+    # of interest in it (an influence with a kind that counts, each once: at the instant two
+    # intervals touch it belongs to the earlier), so each episode runs from one event to the
+    # next. The interval's first episode starts with its start type and its last stops with its
+    # stop type, named as the events are; the in-migration that begins it and the death or
+    # out-migration that ends it are those boundaries, not cuts; any other in-migration
+    # attached to it is a cut at its time (or at the start, if earlier). Events at one instant
+    # are consecutive episodes in 4.4's order (time, event, influence name, type, action, row).
+    ("table", "A_Observed_Episodes", """
+        WITH names AS (
+            SELECT Influence_Type_ID,
+                   ROW_NUMBER() OVER (ORDER BY Influence_Name, Influence_Type_ID) AS Name_Rank
+            FROM Influence_Types),
+        concept AS (
+            SELECT COALESCE(MAX(Analysis_Concept_Name) FILTER (WHERE Analysis_Concept_ID = 1),
+                            'birth') AS Born,
+                   COALESCE(MAX(Analysis_Concept_Name) FILTER (WHERE Analysis_Concept_ID = 3),
+                            'death') AS Death,
+                   COALESCE(MAX(Analysis_Concept_Name) FILTER (WHERE Analysis_Concept_ID = 4),
+                            'in-migration') AS In_Migration,
+                   COALESCE(MAX(Analysis_Concept_Name) FILTER (WHERE Analysis_Concept_ID = 5),
+                            'out-migration') AS Out_Migration
+            FROM Analysis_Concepts),
+        inside AS (
+            SELECT i.Person_ID, MIN(i.Interval) AS Interval, f.Row_ID
+            FROM tmp_Person_Intervals i
+            JOIN tmp_Influences f ON f.State_ID = i.Person_ID
+             AND f.Event_Timestamp BETWEEN i.Start AND i.Stop
+            WHERE f.Kind_ID IS NOT NULL AND f.Role IS DISTINCT FROM 4 /* In-migration */
+            GROUP BY i.Person_ID, f.Row_ID),
+        moves AS (
+            SELECT m.Person_ID, m.Interval, m.Row_ID, m.Event_Timestamp AS T0, iv.Start,
+                   iv.Start_Type IN ('in-migration', 'first observation after in-migration')
+                       AND m.Event_Timestamp <= iv.Start AS Eligible,
+                   f.Event_ID, n.Name_Rank, f.Observation_Action_ID
+            FROM tmp_In_Migrations m
+            JOIN A_Observed_Intervals iv ON iv.Person_ID = m.Person_ID
+             AND iv.Interval = m.Interval
+            JOIN tmp_Influences f ON f.Row_ID = m.Row_ID
+            JOIN names n ON n.Influence_Type_ID = f.Influence_Type_ID),
+        begins AS (            -- the in-migration that begins each interval, if any
+            SELECT Person_ID, Interval, arg_max(Row_ID, (T0, Event_ID, Name_Rank,
+                                                         Observation_Action_ID, Row_ID)) AS Row_ID
+            FROM moves WHERE Eligible GROUP BY Person_ID, Interval),
+        cuts AS (
+            SELECT x.Person_ID, x.Interval, f.Row_ID, f.Event_Timestamp AS T, f.Event_ID,
+                   n.Name_Rank, f.Observation_Action_ID, f.Kind_ID,
+                   CASE WHEN v.Row_ID IS NOT NULL THEN f.Kind || ' (mother-to-child)'
+                        ELSE f.Kind END AS Label
+            FROM inside x
+            JOIN tmp_Influences f ON f.Row_ID = x.Row_ID
+            JOIN names n ON n.Influence_Type_ID = f.Influence_Type_ID
+            LEFT JOIN tmp_Mother_To_Child v ON v.Row_ID = f.Row_ID
+            UNION ALL
+            SELECT m.Person_ID, m.Interval, m.Row_ID, GREATEST(m.T0, m.Start), m.Event_ID,
+                   m.Name_Rank, m.Observation_Action_ID, COALESCE(f.Kind_ID, 4),
+                   COALESCE(f.Kind, (SELECT In_Migration FROM concept))
+            FROM moves m
+            JOIN tmp_Influences f ON f.Row_ID = m.Row_ID
+            WHERE NOT EXISTS (SELECT 1 FROM begins b WHERE b.Row_ID = m.Row_ID
+                               AND b.Person_ID = m.Person_ID AND b.Interval = m.Interval)),
+        ends AS (              -- the death or out-migration that stops each interval, if any
+            SELECT c.Person_ID, c.Interval,
+                   arg_max(c.Row_ID, (c.T, c.Event_ID, c.Name_Rank, c.Observation_Action_ID,
+                                      c.Row_ID)) AS Row_ID
+            FROM cuts c
+            JOIN A_Observed_Intervals iv ON iv.Person_ID = c.Person_ID
+             AND iv.Interval = c.Interval
+            WHERE c.T = iv.Stop
+              AND ((iv.Stop_Type = 'death' AND c.Kind_ID = 3)
+                   OR (iv.Stop_Type = 'out-migration' AND c.Kind_ID = 5))
+            GROUP BY c.Person_ID, c.Interval),
+        ordered AS (
+            SELECT c.Person_ID, c.Interval, c.T, c.Label, o.Other_Person_ID,
+                   ROW_NUMBER() OVER (PARTITION BY c.Person_ID, c.Interval
+                                      ORDER BY c.T, c.Event_ID, c.Name_Rank,
+                                               c.Observation_Action_ID, c.Row_ID) AS N
+            FROM cuts c
+            LEFT JOIN tmp_Other_Persons o ON o.Row_ID = c.Row_ID
+            WHERE NOT EXISTS (SELECT 1 FROM ends e WHERE e.Row_ID = c.Row_ID
+                               AND e.Person_ID = c.Person_ID AND e.Interval = c.Interval)),
+        labelled AS (
+            SELECT iv.Person_ID, iv.Interval, iv.Start, iv.Stop,
+                   CASE iv.Start_Type WHEN 'birth' THEN k.Born
+                                      WHEN 'in-migration' THEN k.In_Migration
+                                      ELSE iv.Start_Type END AS Start_Label,
+                   CASE iv.Stop_Type WHEN 'death' THEN k.Death
+                                     WHEN 'out-migration' THEN k.Out_Migration
+                                     ELSE iv.Stop_Type END AS Stop_Label,
+                   o.Other_Person_ID AS Stop_Other
+            FROM A_Observed_Intervals iv
+            CROSS JOIN concept k
+            LEFT JOIN ends e ON e.Person_ID = iv.Person_ID AND e.Interval = iv.Interval
+            LEFT JOIN tmp_Other_Persons o ON o.Row_ID = e.Row_ID),
+        pieces AS (            -- one row per cut, ending there, and one to the interval's stop
+            SELECT l.Person_ID, l.Interval, c.N,
+                   COALESCE(LAG(c.T) OVER w, l.Start) AS Start,
+                   COALESCE(LAG(c.Label) OVER w, l.Start_Label) AS Start_Event,
+                   c.T AS Stop, c.Label AS Stop_Event, c.Other_Person_ID
+            FROM ordered c
+            JOIN labelled l ON l.Person_ID = c.Person_ID AND l.Interval = c.Interval
+            WINDOW w AS (PARTITION BY c.Person_ID, c.Interval ORDER BY c.N)
+            UNION ALL
+            SELECT l.Person_ID, l.Interval, COALESCE(MAX(c.N), 0) + 1,
+                   COALESCE(arg_max(c.T, c.N), l.Start),
+                   COALESCE(arg_max(c.Label, c.N), l.Start_Label),
+                   l.Stop, l.Stop_Label, l.Stop_Other
+            FROM labelled l
+            LEFT JOIN ordered c ON c.Person_ID = l.Person_ID AND c.Interval = l.Interval
+            GROUP BY l.Person_ID, l.Interval, l.Start, l.Start_Label, l.Stop, l.Stop_Label,
+                     l.Stop_Other),
+        mothers AS (           -- 4.3's Mother_ID, from interval 1, for every interval
+            SELECT Person_ID, Mother_ID FROM A_Observed_Intervals WHERE Interval = 1)
+        SELECT x.Person_ID, p.Person_Key, p.Person_Sex AS Sex, p.DOB, m.Mother_ID, x.Interval,
+               ROW_NUMBER() OVER (PARTITION BY x.Person_ID ORDER BY x.Interval, x.N)
+                   AS Episode,
+               x.Start, x.Start_Event, x.Stop, x.Stop_Event, x.Other_Person_ID,
+               date_diff('second', p.DOB, x.Start) / 31557600.0 AS Age_Start,
+               date_diff('second', p.DOB, x.Stop) / 31557600.0 AS Age_Stop,
+               date_diff('second', x.Start, x.Stop) / 31557600.0 AS Years
+        FROM pieces x
+        JOIN tmp_Persons p ON p.Person_ID = x.Person_ID
+        LEFT JOIN mothers m ON m.Person_ID = x.Person_ID
+        ORDER BY x.Person_ID, x.Interval, x.N"""),
 
     # §2.7 [Q7]: observed person-years by period, sex and age group
     ("table", "tmp_Time_Sex_Age_Person_Years", person_years_sql(
@@ -1065,7 +1191,8 @@ CHECKS = {
 # the tables the analyses return (spehr.analyse), in this order
 RESULTS = ["AD_Time_Intervals", "AD_Age_Groups", "A_State_Coalesced_Observed_Intervals",
            "A_Person_Name_Sex_Observed_Intervals", "A_Observed_Intervals",
-           "A_Observed_Event_Histories", "A_Time_Sex_Age_Rates", "A_Time_Sex_Age_Event_Rates",
+           "A_Observed_Event_Histories", "A_Observed_Episodes", "A_Time_Sex_Age_Rates",
+           "A_Time_Sex_Age_Event_Rates",
            "A_HIV_Prevalence", "A_HIV_Incidence", "A_Dropped_Influences",
            "A_Relations", "A_Kin", "A_Partners", "A_Partner_Networks",
            "A_Time_Sex_Age_Population", "A_Time_Household_Sizes", "A_Time_Age_Mothers",

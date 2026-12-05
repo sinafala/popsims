@@ -43,7 +43,8 @@ COL_F, COL_M = "#c2410c", "#1d4ed8"
 COL_DET, COL_STO, GREY = "#111827", "#2563eb", "#6b7280"
 COL_TRUE = "#9ca3af"
 FEMALE, MALE = 0, 1
-TABLES = {"intervals": "Observed intervals (A_Observed_Intervals)",
+TABLES = {"episodes": "Observed event history (A_Observed_Episodes)",
+          "intervals": "Observed intervals (A_Observed_Intervals)",
           "histories": "Event histories (A_Observed_Event_Histories)",
           "rates": "Fertility and mortality (A_Time_Sex_Age_Rates)",
           "event_rates": "Rates of every event (A_Time_Sex_Age_Event_Rates)",
@@ -1309,13 +1310,13 @@ def server(input, params, hidden, hidden_fig):
         yield next(iter(files.values())) if len(files) == 1 else spehr.zip_files(files)
 
     def tdl_name():
-        db, t, f = input.ps_db() or "observed", input.ps_tab() or "intervals", \
+        db, t, f = input.ps_db() or "observed", input.ps_tab() or "episodes", \
             input.ps_tfmt() or "csv"
         return f"spehs_{t}_{f}.zip" if db == "both" else f"spehs_{db}_{t}.{f}"
 
     @render.download(filename=tdl_name)
     def ps_tdl():
-        t, f = input.ps_tab() or "intervals", input.ps_tfmt() or "csv"
+        t, f = input.ps_tab() or "episodes", input.ps_tfmt() or "csv"
         files = {}
         for name, (_tabs, analysis) in db_choice().items():
             tab = analysis()[study.KEY_TABLES[t]]

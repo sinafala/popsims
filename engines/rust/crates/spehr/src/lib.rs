@@ -101,8 +101,10 @@ pub mod observed;
 pub mod schema;
 pub mod tables;
 pub mod truth;
+pub mod twin;
 
 pub use input::{Observed, Record};
 pub use observed::{Rounds, RoundsTable, build_observed, rounds_table};
 pub use tables::{Builder, NAT, Tables, Text, parse_date, timestamp, timestamps};
 pub use truth::{StateIds, build_truth};
+pub use twin::{TwinObserved, TwinRecord, build_twin_observed, build_twin_truth};

@@ -390,6 +390,7 @@ def replicate_stats(times_fn, observe_fn, p, micro, H, seeds):
             "registered": ob["registered"].sum(),
             "registered from birth": ob["from_birth"].sum(),
             "deaths recorded": ob["death_known"].sum(),
+            "departures recorded": ob["move_known"].sum(),
             "observed years": np.nansum(ob["obs_end"] - ob["obs_start"]) / 365.25,
             "visits": len(ob["visits"]["pid"]),
             "found": ob["rounds"]["found"].sum(),

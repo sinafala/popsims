@@ -461,6 +461,25 @@ fn output(py: Python<'_>, a: Analysis) -> PyResult<Bound<'_, PyDict>> {
     d.set_item("Stop_Type", o.syms(&t.stop_type))?;
     out.set_item("A_Observed_Event_Histories", d)?;
 
+    let t = a.episodes;
+    let d = new();
+    d.set_item("Person_ID", o.i64s(t.person))?;
+    d.set_item("Person_Key", o.opt_i64s(t.key))?;
+    d.set_item("Sex", o.syms(&t.sex))?;
+    d.set_item("DOB", o.opt_ts(t.dob))?;
+    d.set_item("Mother_ID", o.opt_i64s(t.mother))?;
+    d.set_item("Interval", o.i64s(t.interval))?;
+    d.set_item("Episode", o.i64s(t.episode))?;
+    d.set_item("Start", o.ts(t.start))?;
+    d.set_item("Start_Event", o.syms(&t.start_event))?;
+    d.set_item("Stop", o.ts(t.stop))?;
+    d.set_item("Stop_Event", o.syms(&t.stop_event))?;
+    d.set_item("Other_Person_ID", o.opt_i64s(t.other))?;
+    d.set_item("Age_Start", o.opt_f64s(t.age_start))?;
+    d.set_item("Age_Stop", o.opt_f64s(t.age_stop))?;
+    d.set_item("Years", o.f64s(t.years))?;
+    out.set_item("A_Observed_Episodes", d)?;
+
     let t = a.rates;
     let d = new();
     o.cells(&d, &t.cells)?;

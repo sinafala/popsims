@@ -11,16 +11,19 @@
 //!   the mother reports the birth at her next contact, and the date is taken as fact.
 //! - A registered person's death is recorded at the first successful visit after it (the
 //!   household reports it, with the date), up to [`DEATH_ROUNDS`] rounds later.
-//! - Nobody is visited after moving out.
+//! - Likewise a registered person's departure (out-migration): the person's place is still
+//!   visited, and the first successful visit after the move records it, with its date, up to
+//!   [`DEATH_ROUNDS`] rounds later (Sam, 2026-12-05; before, nobody was visited after moving
+//!   out, and a departure was never recorded).
 //! - Observed time runs from enrollment (or birth, for babies registered from birth) to the last
-//!   date the person was found alive, or to the death date if the death was recorded.
+//!   date the person was found alive, or to the death or move date if it was recorded.
 
 use demog::stochastic::{BORN, DIED, EMIGRATED, Micro};
 use prng::Rng;
 
 use crate::{DAYS, Times};
 
-/// Rounds after a death in which it can still be reported.
+/// Rounds after a death or a departure in which it can still be reported.
 pub const DEATH_ROUNDS: usize = 24;
 
 /// A visit's result: enrolled.
@@ -31,6 +34,8 @@ pub const BIRTH_REG: u8 = 1;
 pub const SEEN: u8 = 2;
 /// A visit's result: a death recorded.
 pub const DEATH_REC: u8 = 3;
+/// A visit's result: a departure (out-migration) recorded.
+pub const MOVE_REC: u8 = 4;
 
 /// How the fieldwork is done.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -68,6 +73,8 @@ pub struct Rounds {
     pub found: Vec<i64>,
     /// Deaths recorded in the round.
     pub deaths_recorded: Vec<i64>,
+    /// Departures recorded in the round.
+    pub moves_recorded: Vec<i64>,
 }
 
 /// Every visit attempt, by person and then round.
@@ -83,17 +90,19 @@ pub struct Attempts {
     pub hit: Vec<bool>,
     /// Whether the person had died by then.
     pub dead: Vec<bool>,
+    /// Whether the person had moved out by then.
+    pub gone: Vec<bool>,
 }
 
-/// The observation dates: enrollment, later dates found alive, the date a death was recorded;
-/// sorted by person, day and result.
+/// The observation dates: enrollment, later dates found alive, the date a death or a departure
+/// was recorded; sorted by person, day and result.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Visits {
     /// The person.
     pub pid: Vec<usize>,
     /// The day.
     pub day: Vec<f64>,
-    /// [`ENROLLED`], [`BIRTH_REG`], [`SEEN`] or [`DEATH_REC`].
+    /// [`ENROLLED`], [`BIRTH_REG`], [`SEEN`], [`DEATH_REC`] or [`MOVE_REC`].
     pub result: Vec<u8>,
 }
 
@@ -123,6 +132,10 @@ pub struct Observation {
     pub death_known: Vec<bool>,
     /// Day the death was recorded (∞ if not).
     pub death_rec: Vec<f64>,
+    /// Whether the departure was recorded.
+    pub move_known: Vec<bool>,
+    /// Day the departure was recorded (∞ if not).
+    pub move_rec: Vec<f64>,
     /// Observation dates per person.
     pub n_visits: Vec<i64>,
     /// Every visit attempt.
@@ -187,6 +200,7 @@ pub fn observe(
     let mut first_seen = vec![f64::INFINITY; count];
     let mut last_seen = vec![f64::NAN; count];
     let mut death_hit = vec![f64::INFINITY; count];
+    let mut move_hit = vec![f64::INFINITY; count];
     // each person's days found alive, ascending: seen_days[seen_at[i]..seen_at[i + 1]]
     let mut seen_days: Vec<f64> = Vec::new();
     let mut seen_at = vec![0usize; count + 1];
@@ -194,24 +208,25 @@ pub fn observe(
         let r0 = ((ent[i] - pos[i]) / c).ceil().max(0.0);
         let mut r_end = ((hd - pos[i]) / c).ceil();
         let r_exit = ((ext[i] - pos[i]) / c).ceil();
-        if micro.exit[i] == EMIGRATED {
-            r_end = r_end.min(r_exit);
-        } else if micro.exit[i] == DIED {
+        if micro.exit[i] == EMIGRATED || micro.exit[i] == DIED {
             r_end = r_end.min(r_exit + DEATH_ROUNDS as f64);
         }
         let died = micro.exit[i] == DIED;
+        let moved = micro.exit[i] == EMIGRATED;
         if r_end > r0 {
             let rounds = p_round.iter().enumerate();
             for (r, &p) in rounds.take(r_end as usize).skip(r0 as usize) {
                 let day = r as f64 * c + pos[i];
                 let dead = died && day >= ext[i];
+                let gone = moved && day >= ext[i];
                 let hit = rng.uniform() < p;
                 att.pid.push(i);
                 att.round.push(r);
                 att.day.push(day);
                 att.hit.push(hit);
                 att.dead.push(dead);
-                if hit && !dead {
+                att.gone.push(gone);
+                if hit && !dead && !gone {
                     if first_seen[i].is_infinite() {
                         first_seen[i] = day;
                     }
@@ -219,6 +234,8 @@ pub fn observe(
                     seen_days.push(day);
                 } else if hit && dead && death_hit[i].is_infinite() {
                     death_hit[i] = day;
+                } else if hit && gone && move_hit[i].is_infinite() {
+                    move_hit[i] = day;
                 }
             }
         }
@@ -227,7 +244,7 @@ pub fn observe(
     let seen_any: Vec<bool> = first_seen.iter().map(|d| d.is_finite()).collect();
     let end_seen: Vec<f64> = (0..count)
         .map(|i| {
-            if seen_any[i] && death_hit[i].is_finite() {
+            if seen_any[i] && (death_hit[i].is_finite() || move_hit[i].is_finite()) {
                 ext[i]
             } else {
                 last_seen[i]
@@ -254,6 +271,8 @@ pub fn observe(
             days[k]
         } else if death_hit[m].is_finite() && death_hit[m] >= bday[i] {
             death_hit[m]
+        } else if move_hit[m].is_finite() && move_hit[m] >= bday[i] {
+            move_hit[m]
         } else {
             f64::INFINITY
         };
@@ -261,18 +280,27 @@ pub fn observe(
 
     let registered: Vec<bool> = (0..count).map(|i| seen_any[i] || from_birth[i]).collect();
     let mut death_rec = vec![f64::INFINITY; count];
+    let mut move_rec = vec![f64::INFINITY; count];
     let mut alive_rep = vec![false; count];
     for i in 0..count {
         if registered[i] && micro.exit[i] == DIED {
             death_rec[i] = death_hit[i];
         }
-        // the mother's report also tells the baby's status: alive then, or dead (with the date)
+        if registered[i] && micro.exit[i] == EMIGRATED {
+            move_rec[i] = move_hit[i];
+        }
+        // the mother's report also tells the baby's status: alive and here then, or dead or
+        // gone (with the date)
         alive_rep[i] = from_birth[i] && report[i] < ext[i];
         if from_birth[i] && micro.exit[i] == DIED && !alive_rep[i] {
             death_rec[i] = death_rec[i].min(report[i]);
         }
+        if from_birth[i] && micro.exit[i] == EMIGRATED && !alive_rep[i] {
+            move_rec[i] = move_rec[i].min(report[i]);
+        }
     }
     let death_known: Vec<bool> = death_rec.iter().map(|d| d.is_finite()).collect();
+    let move_known: Vec<bool> = move_rec.iter().map(|d| d.is_finite()).collect();
 
     let mut enroll = vec![f64::NAN; count];
     let mut obs_start = vec![f64::NAN; count];
@@ -290,7 +318,10 @@ pub fn observe(
             last_alive = last_alive.max(report[i]);
         }
         enroll[i] = if from_birth[i] {
-            first_seen[i].min(report[i]).min(death_rec[i])
+            first_seen[i]
+                .min(report[i])
+                .min(death_rec[i])
+                .min(move_rec[i])
         } else {
             first_seen[i]
         };
@@ -299,7 +330,7 @@ pub fn observe(
         } else {
             first_seen[i]
         };
-        let end = if death_known[i] {
+        let end = if death_known[i] || move_known[i] {
             ext[i]
         } else if last_alive.is_finite() {
             last_alive
@@ -331,6 +362,9 @@ pub fn observe(
         if death_known[i] {
             mine.push((death_rec[i], DEATH_REC));
         }
+        if move_known[i] {
+            mine.push((move_rec[i], MOVE_REC));
+        }
         mine.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         let mut prev: Option<f64> = None;
         for &(day, result) in &mine {
@@ -345,7 +379,7 @@ pub fn observe(
         }
     }
 
-    // rounds: who was there to visit, how many were found, deaths recorded
+    // rounds: who was there to visit, how many were found, deaths and departures recorded
     let mut rounds = Rounds {
         start_day: (0..r_count).map(|r| r as f64 * c).collect(),
         end_day: (0..r_count).map(|r| r as f64 * c + l).collect(),
@@ -353,19 +387,25 @@ pub fn observe(
         visited: vec![0; r_count],
         found: vec![0; r_count],
         deaths_recorded: vec![0; r_count],
+        moves_recorded: vec![0; r_count],
     };
     for k in 0..att.pid.len() {
-        if !att.dead[k] {
+        if !att.dead[k] && !att.gone[k] {
             rounds.visited[att.round[k]] += 1;
             if att.hit[k] {
                 rounds.found[att.round[k]] += 1;
             }
         }
     }
-    for &d in death_rec.iter().filter(|d| d.is_finite()) {
-        let r = (d / c).floor();
-        if r >= 0.0 && (r as usize) < r_count {
-            rounds.deaths_recorded[r as usize] += 1;
+    for (days, tally) in [
+        (&death_rec, &mut rounds.deaths_recorded),
+        (&move_rec, &mut rounds.moves_recorded),
+    ] {
+        for &d in days.iter().filter(|d| d.is_finite()) {
+            let r = (d / c).floor();
+            if r >= 0.0 && (r as usize) < r_count {
+                tally[r as usize] += 1;
+            }
         }
     }
 
@@ -381,6 +421,8 @@ pub fn observe(
         obs_end,
         death_known,
         death_rec,
+        move_known,
+        move_rec,
         n_visits,
         attempts: att,
         visits,

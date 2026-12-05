@@ -105,7 +105,7 @@ def register(input, output, session, ctx):
                 ax.plot([s0, s1], [s0 - b[i], s1 - b[i]], color=COL_STO, lw=2.6, zorder=2,
                         solid_capstyle="butt")
         a = ob["attempts"]
-        sel = np.isin(a["pid"], pick) & ~a["dead"]
+        sel = np.isin(a["pid"], pick) & ~a["dead"] & ~a["gone"]
         xs = a["day"][sel] / D
         ys = xs - b[a["pid"][sel]]
         hit = a["hit"][sel]
@@ -119,8 +119,11 @@ def register(input, output, session, ctx):
         ax.scatter(t["exit"][died[~rec]], t["exit"][died[~rec]] - b[died[~rec]], marker="x",
                    s=36, color="#9ca3af", zorder=4)
         mo = pick[micro["exit"][pick] == demog.EMIGRATED]
-        ax.scatter(t["exit"][mo], t["exit"][mo] - b[mo], marker=">", s=30, color="#9ca3af",
-                   zorder=4)
+        mrec = ob["move_known"][mo]
+        ax.scatter(t["exit"][mo[mrec]], t["exit"][mo[mrec]] - b[mo[mrec]], marker=">", s=30,
+                   color="#111827", zorder=4)
+        ax.scatter(t["exit"][mo[~mrec]], t["exit"][mo[~mrec]] - b[mo[~mrec]], marker=">", s=30,
+                   color="#9ca3af", zorder=4)
         im = pick[micro["entry"][pick] == demog.IMMIGRATED]
         ax.scatter(t["entry"][im], t["entry"][im] - b[im], marker=">", s=30, color="#059669",
                    zorder=4)
@@ -139,7 +142,8 @@ def register(input, output, session, ctx):
             Line2D([], [], marker="x", ls="", color="#111827", label="Death, recorded"),
             Line2D([], [], marker="x", ls="", color="#9ca3af", label="Death, not recorded"),
             Line2D([], [], marker=">", ls="", color="#059669", label="Moved in"),
-            Line2D([], [], marker=">", ls="", color="#9ca3af", label="Moved out"),
+            Line2D([], [], marker=">", ls="", color="#111827", label="Moved out, recorded"),
+            Line2D([], [], marker=">", ls="", color="#9ca3af", label="Moved out, not recorded"),
         ]
         ax.legend(handles=handles, frameon=False, loc="upper center", ncol=legend_cols(4),
                   bbox_to_anchor=(0.5, -0.11))
@@ -184,6 +188,7 @@ def register(input, output, session, ctx):
         N = len(micro["sex"])
         reg = ob["registered"]
         died = micro["exit"] == demog.DIED
+        left = micro["exit"] == demog.EMIGRATED
         born = micro["entry"] == demog.BORN
         never = ~reg
         rows = [
@@ -198,6 +203,9 @@ def register(input, output, session, ctx):
             ["Deaths in the area", f"{died.sum():,}"],
             ["Deaths recorded", f"{ob['death_known'].sum():,} "
              f"({100 * ob['death_known'].sum() / max(died.sum(), 1):.1f}%)"],
+            ["Departures from the area", f"{left.sum():,}"],
+            ["Departures recorded", f"{ob['move_known'].sum():,} "
+             f"({100 * ob['move_known'].sum() / max(left.sum(), 1):.1f}%)"],
             ["Births in the area", f"{born.sum():,}"],
             ["Rounds", f"{len(ob['rounds']['round']):,}, one every "
              f"{ob['cycle']:.0f} days, fieldwork {ob['fieldwork']:.0f} days"],
@@ -305,11 +313,13 @@ def register(input, output, session, ctx):
             return ui.div(*out)
         dates = observation.iso_dates
         D = observation.DAYS
+        end_how = ("death recorded" if ob["death_known"][i] else
+                   "departure recorded" if ob["move_known"][i] else "last seen alive")
         info = [["Registered", dates(ob["enroll"][i:i + 1], start)[0]],
                 ["Observed from", f"{dates(ob['obs_start'][i:i + 1], start)[0]} "
                  f"({'birth' if ob['from_birth'][i] else 'enrollment'})"],
                 ["Observed to", f"{dates(ob['obs_end'][i:i + 1], start)[0]} "
-                 f"({'death recorded' if ob['death_known'][i] else 'last seen alive'})"],
+                 f"({end_how})"],
                 ["Observed years", fmt((ob["obs_end"][i] - ob["obs_start"][i]) / D, 2)]]
         out.append(html_table(["", ""], info))
         v = ob["visits"]

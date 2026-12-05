@@ -92,11 +92,12 @@ def test_everyone_found_when_found_rate_is_one():
     a = ob["attempts"]
     r0 = a["round"] == 0
     assert np.all(a["hit"][r0])
-    assert np.all(ob["registered"][a["pid"][r0 & ~a["dead"]]])
-    assert np.all(ob["enroll"][a["pid"][r0 & ~a["dead"]]] < L)
+    there = r0 & ~a["dead"] & ~a["gone"]
+    assert np.all(ob["registered"][a["pid"][there]])
+    assert np.all(ob["enroll"][a["pid"][there]] < L)
     # visits to a person are exactly one cycle apart
     v = ob["visits"]
-    seen = v["result"] != 3
+    seen = v["result"] < 3                       # not a death or departure recorded
     pid, day = v["pid"][seen], v["day"][seen]
     same = pid[1:] == pid[:-1]
     gaps = np.diff(day)[same]
@@ -107,9 +108,21 @@ def test_everyone_found_when_found_rate_is_one():
     assert np.all(ob["death_rec"][dk] - ext[dk] <= C + 1e-6)
     died_reg = ob["registered"] & (micro["exit"] == DIED) & (ext + C < ob["horizon_day"] - L)
     assert np.all(dk[died_reg])
-    # emigrants are last seen before they leave
-    em = ob["registered"] & (micro["exit"] == EMIGRATED)
-    assert np.all(ob["obs_end"][em] < ext[em])
+    # departures (Sam, 2026-12-05) likewise: recorded at the next visit, with their date, and
+    # observed time runs to the move
+    mk = ob["move_known"]
+    assert np.all(ob["move_rec"][mk] >= ext[mk])
+    assert np.all(ob["move_rec"][mk] - ext[mk] <= C + 1e-6)
+    left_reg = ob["registered"] & (micro["exit"] == EMIGRATED) & (ext + C < ob["horizon_day"] - L)
+    assert left_reg.sum() > 0 and np.all(mk[left_reg])
+    assert np.allclose(ob["obs_end"][mk], ext[mk])
+    assert not np.any(mk & dk) and not np.any(mk & (micro["exit"] != EMIGRATED))
+    # nobody is found after leaving; a baby who left before its mother's next contact is
+    # registered at that contact, which also records the departure (as for a death)
+    left = micro["exit"][v["pid"]] == EMIGRATED
+    late = left & (v["result"] < 3) & (v["day"] >= ext[v["pid"]])
+    assert np.all(v["result"][late] == 1)
+    assert np.allclose(v["day"][late], ob["move_rec"][v["pid"][late]])
     assert initial[ob["registered"]].sum() > 0.95 * initial.sum()
 
 

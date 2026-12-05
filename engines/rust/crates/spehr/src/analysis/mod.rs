@@ -1,8 +1,9 @@
 //! # The SPEHR analyses
 //!
-//! From a SPEHR database and the analysis parameters, the twenty tables the teaching app shows
-//! and exports (`docs/spec/spehr-analysis.md`): the parameters (`AD_Time_Intervals`,
-//! `AD_Age_Groups`), the observed intervals, the event histories, the rates of births, deaths,
+//! From a SPEHR database and the analysis parameters, the twenty-one tables the teaching app
+//! shows and exports (`docs/spec/spehr-analysis.md`): the parameters (`AD_Time_Intervals`,
+//! `AD_Age_Groups`), the observed intervals, the event histories, the observed event history
+//! by episode ([`episodes`]), the rates of births, deaths,
 //! events, HIV prevalence and HIV incidence by period, sex and age group, the influence rows
 //! the analyses could not use, and the graph extracts ([`graph`]: relations, kin, partners and
 //! partner networks).
@@ -45,6 +46,7 @@
 use std::collections::HashMap;
 
 pub mod db;
+pub mod episodes;
 pub mod events;
 pub mod exposure;
 pub mod graph;
@@ -151,6 +153,41 @@ pub struct ObservedIntervalsTable {
     pub stop: Vec<Ts>,
     /// `Stop_Type`.
     pub stop_type: Vec<Sym>,
+    /// `Years`.
+    pub years: Vec<f64>,
+}
+
+/// `A_Observed_Episodes` (spec 4.19): the observed event history.
+#[derive(Clone, Debug, Default)]
+pub struct EpisodesTable {
+    /// `Person_ID`.
+    pub person: Vec<i64>,
+    /// `Person_Key`.
+    pub key: Vec<Option<i64>>,
+    /// `Sex`.
+    pub sex: Vec<Sym>,
+    /// `DOB`.
+    pub dob: Vec<Option<Ts>>,
+    /// `Mother_ID`: the person's mother (4.3's, on every row).
+    pub mother: Vec<Option<i64>>,
+    /// `Interval`.
+    pub interval: Vec<i64>,
+    /// `Episode`.
+    pub episode: Vec<i64>,
+    /// `Start`.
+    pub start: Vec<Ts>,
+    /// `Start_Event`.
+    pub start_event: Vec<Sym>,
+    /// `Stop`.
+    pub stop: Vec<Ts>,
+    /// `Stop_Event`.
+    pub stop_event: Vec<Sym>,
+    /// `Other_Person_ID`.
+    pub other: Vec<Option<i64>>,
+    /// `Age_Start`.
+    pub age_start: Vec<Option<f64>>,
+    /// `Age_Stop`.
+    pub age_stop: Vec<Option<f64>>,
     /// `Years`.
     pub years: Vec<f64>,
 }
@@ -292,7 +329,7 @@ pub struct DroppedTable {
     pub problem: Vec<Sym>,
 }
 
-/// The twenty tables of the analyses (spec section 1).
+/// The twenty-one tables of the analyses (spec section 1).
 #[derive(Clone, Debug)]
 pub struct Analysis {
     /// The texts the [`Sym`]s name.
@@ -307,6 +344,8 @@ pub struct Analysis {
     pub observed_intervals: ObservedIntervalsTable,
     /// `A_Observed_Event_Histories`.
     pub histories: HistoriesTable,
+    /// `A_Observed_Episodes` (spec 4.19).
+    pub episodes: EpisodesTable,
     /// `A_Time_Sex_Age_Rates`.
     pub rates: RatesTable,
     /// `A_Time_Sex_Age_Event_Rates`.
@@ -465,7 +504,7 @@ pub fn analyse_default(db: &Database, periods: u32, ages: AgeScheme) -> Result<A
 /// The incidence sources (spec 4.8), in byte order, every one listed [Q22].
 pub const SOURCES: [&str; 3] = ["infections", "mother-to-child", "serosurvey"];
 
-/// The twenty tables of the analyses of `db` with the parameters `params` (spec 4).
+/// The twenty-one tables of the analyses of `db` with the parameters `params` (spec 4).
 pub fn analyse(db: &Database, params: Params) -> Result<Analysis, String> {
     db.check()?;
     params.check()?;
@@ -503,6 +542,22 @@ pub fn analyse(db: &Database, params: Params) -> Result<Analysis, String> {
         observed: &observed,
         moves: &moves,
     });
+
+    // 4.19
+    let eps = episodes::episodes(
+        &episodes::EpisodeInput {
+            db,
+            codes: &codes,
+            inf: &inf,
+            timelines: &timelines,
+            pint: &pint,
+            observed: &observed,
+            moves: &moves,
+            others: &others,
+            mothers: &mothers,
+        },
+        &mut strings,
+    );
 
     // the grid tables
     let grid = exposure::Grid::new(&params, persons.sexes.len())?;
@@ -768,6 +823,41 @@ pub fn analyse(db: &Database, params: Params) -> Result<Analysis, String> {
         ht.start_type.push(start_ix(o.start_type));
         ht.stop_type.push(stop_ix(o.stop_type));
     }
+    let mut et = EpisodesTable::default();
+    let mother_of: Vec<Option<i64>> = {
+        // 4.3's Mother_ID, which interval 1 carries, for every interval of the person
+        let mut m = vec![None; observed.len()];
+        let mut cur = None;
+        for (k, o) in observed.iter().enumerate() {
+            if o.number == 1 {
+                cur = o.mother;
+            }
+            m[k] = cur;
+        }
+        m
+    };
+    for x in &eps {
+        let o = &observed[x.interval];
+        let r = &pint.rows[o.pi];
+        let p = &persons.rows[r.p];
+        et.person.push(r.id);
+        et.key.push(p.key);
+        et.sex.push(p.sex);
+        et.dob.push(p.dob);
+        et.mother.push(mother_of[x.interval]);
+        et.interval.push(o.number);
+        et.episode.push(x.episode);
+        et.start.push(x.start);
+        et.start_event.push(x.start_event);
+        et.stop.push(x.stop);
+        et.stop_event.push(x.stop_event);
+        et.other.push(x.other);
+        et.age_start
+            .push(p.dob.map(|b| time::years_between(b, x.start)));
+        et.age_stop
+            .push(p.dob.map(|b| time::years_between(b, x.stop)));
+        et.years.push(time::years_between(x.start, x.stop));
+    }
     let mut dt = DroppedTable::default();
     for d in &dropped {
         dt.event.push(d.event);
@@ -784,6 +874,7 @@ pub fn analyse(db: &Database, params: Params) -> Result<Analysis, String> {
         person_intervals: pt,
         observed_intervals: ot,
         histories: ht,
+        episodes: et,
         rates: rt,
         event_rates: er,
         prevalence: pv,

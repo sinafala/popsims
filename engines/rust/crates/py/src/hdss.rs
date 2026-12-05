@@ -208,6 +208,7 @@ fn observation_dict(py: Python<'_>, ob: Observation) -> PyResult<Bound<'_, PyDic
     rounds.set_item("visited", r.visited.into_pyarray(py))?;
     rounds.set_item("found", r.found.into_pyarray(py))?;
     rounds.set_item("deaths_recorded", r.deaths_recorded.into_pyarray(py))?;
+    rounds.set_item("moves_recorded", r.moves_recorded.into_pyarray(py))?;
     d.set_item("rounds", rounds)?;
     d.set_item("registered", ob.registered.into_pyarray(py))?;
     d.set_item("from_birth", ob.from_birth.into_pyarray(py))?;
@@ -216,6 +217,8 @@ fn observation_dict(py: Python<'_>, ob: Observation) -> PyResult<Bound<'_, PyDic
     d.set_item("obs_end", arr1(py, ob.obs_end))?;
     d.set_item("death_known", ob.death_known.into_pyarray(py))?;
     d.set_item("death_rec", arr1(py, ob.death_rec))?;
+    d.set_item("move_known", ob.move_known.into_pyarray(py))?;
+    d.set_item("move_rec", arr1(py, ob.move_rec))?;
     d.set_item("n_visits", ob.n_visits.into_pyarray(py))?;
     let a = ob.attempts;
     let attempts = PyDict::new(py);
@@ -224,6 +227,7 @@ fn observation_dict(py: Python<'_>, ob: Observation) -> PyResult<Bound<'_, PyDic
     attempts.set_item("day", arr1(py, a.day))?;
     attempts.set_item("hit", a.hit.into_pyarray(py))?;
     attempts.set_item("dead", a.dead.into_pyarray(py))?;
+    attempts.set_item("gone", a.gone.into_pyarray(py))?;
     d.set_item("attempts", attempts)?;
     let v = ob.visits;
     let visits = PyDict::new(py);

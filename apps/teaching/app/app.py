@@ -240,10 +240,10 @@ observation_page = ui.layout_columns(
             "Round 0 is the initial census. In every round the team visits everyone on a fixed "
             "route, and finds each person with that round's probability. People are enrolled "
             "the first time they are found. Babies born to women under observation are "
-            "registered from birth. Deaths are recorded, with their date, at the next visit "
-            "that finds the household (up to 24 rounds later). Nobody is visited after moving out. Observed time runs "
-            "from enrollment (or birth) to the last date found alive, or to death if the death "
-            "was recorded.")),
+            "registered from birth. Deaths and departures are recorded, with their date, at "
+            "the next visit that finds the household (up to 24 rounds later). Observed time "
+            "runs from enrollment (or birth) to the last date found alive, or to the death or "
+            "move if it was recorded.")),
     ui.navset_card_tab(
         ui.nav_panel(
             "Lexis diagram",

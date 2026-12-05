@@ -538,6 +538,13 @@ def _as_records_table(tab):
     return cols, [list(r) for r in zip(*data)]
 
 
+def table_rows(tab):
+    """One table as (columns, rows) of plain Python values: timestamps as "YYYY-MM-DD hh:mm:ss",
+    missing values None (for the app's other writers: CSV, Excel, fixed-width text, JSON)."""
+    cols, rows = _as_records_table(tab)
+    return cols, [[_clean(v) for v in r] for r in rows]
+
+
 def to_csv_zip(tables):
     return zip_files({f"{k}.csv": _to_csv(_as_records_table(v))
                              for k, v in tables.items()})

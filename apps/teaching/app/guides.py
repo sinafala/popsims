@@ -212,8 +212,8 @@ GUIDES = {
         Step("Lives on a Lexis diagram", (
             "Each grey line is one person's life in the area: it rises with age (up) as time "
             "passes (across). Blue is the time the HDSS observed; a dot is a visit that found "
-            "the person, a red circle one that did not; a cross is a death, black if it was "
-            "recorded. Shaded bands are the fieldwork. {missed}% of the visits to people living "
+            "the person, a red circle one that did not; a cross is a death and an arrow a move "
+            "out, black if it was recorded. Shaded bands are the fieldwork. {missed}% of the visits to people living "
             "in the area did not find them."),
             {"years": 20, "ob_rpy": 1, "ob_found": (50, 60)}, show="Lexis diagram"),
         Step("More rounds", (

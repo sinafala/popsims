@@ -29,10 +29,11 @@
    - A baby whose birth falls while its mother is under observation is registered from birth:
      the mother reports the birth, and the date is taken as fact.
    - A registered person's death is recorded at the first successful visit after it
-     (the household reports it, with the date).
-   - Nobody is visited after moving out.
+     (the household reports it, with the date). So is a departure (out-migration): the
+     person's place is still visited, and the first successful visit after the move
+     records it, with its date (Sam, 2026-12-05).
    - Observed time runs from enrollment (or birth, for babies registered from birth) to the
-     last date the person was found alive, or to the death date if the death was recorded.
+     last date the person was found alive, or to the death or move date if it was recorded.
 
 Times are in years since the start; observation dates are in days (365.25 per year).
 
@@ -42,7 +43,7 @@ turns its results into tables. Each function takes integer seeds from seeds(seed
 
 import numpy as np
 
-from rust import demog, hdss
+from rust import demog, hdss, spehs_rs
 
 ALIVE, BORN, DIED, EMIGRATED = demog.ALIVE, demog.BORN, demog.DIED, demog.EMIGRATED
 FEMALE, IMMIGRATED, INITIAL = demog.FEMALE, demog.IMMIGRATED, demog.INITIAL
@@ -50,7 +51,8 @@ FEMALE, IMMIGRATED, INITIAL = demog.FEMALE, demog.IMMIGRATED, demog.INITIAL
 DAYS = hdss.DAYS
 
 ENTRY_LABEL = {INITIAL: "census", BORN: "born", IMMIGRATED: "in-migrant"}
-VISIT_LABELS = np.array(["enrolled", "birth registered", "seen", "death recorded"])
+VISIT_LABELS = np.array(["enrolled", "birth registered", "seen", "death recorded",
+                         "departure recorded"])
 
 seeds = hdss.seeds                                # (dates seed, fieldwork seed) for a run
 event_times = hdss.event_times                    # (micro, params, seed)
@@ -61,6 +63,17 @@ horizon_years = hdss.horizon_years                # (counts, n)
 
 
 # ----------------------------------------------------------------------------- tables
+
+def spehr_truth(times, micro, horizon, start="2025-01-01"):
+    """The run's complete history as a SPEHR database (Rust `spehr::twin`; Sam, 2026-12-05):
+    the same tables, metadata and analyses (`spehs_spehr.analyse`) as the SPEHS tab's."""
+    return spehs_rs.spehr.twin_truth(times, micro, float(horizon), str(start))
+
+
+def spehr_observed(times, micro, obs, horizon, start="2025-01-01"):
+    """What the HDSS recorded of the run, as a SPEHR database (Rust `spehr::twin`)."""
+    return spehs_rs.spehr.twin_observed(times, micro, obs, float(horizon), str(start))
+
 
 def iso_dates(day, start="2025-01-01"):
     """Day numbers (days since the start) as ISO dates; NaN becomes None."""
@@ -114,17 +127,19 @@ def observed_people_table(times, obs, micro, start="2025-01-01"):
     rep_entry = np.where(entry == IMMIGRATED, times["entry"][reg] * DAYS,
                          np.where(entry == BORN, times["birth"][reg] * DAYS, np.nan))
     dk = obs["death_known"][reg]
+    mk = obs["move_known"][reg]
     o0, o1 = obs["obs_start"][reg], obs["obs_end"][reg]
     cols = ["person_id", "sex", "birth_date", "mother_id", "entry_type", "entry_date",
             "enrollment_date", "observed_from", "obs_start_date", "obs_end_date", "end_type",
-            "death_date", "observed_years", "visits"]
+            "death_date", "departure_date", "observed_years", "visits"]
     data = [reg, np.where(micro["sex"][reg] == FEMALE, "F", "M"),
             iso_dates(times["birth"][reg] * DAYS, start), np.where(mom_reg, mom, -1), lab,
             iso_dates(rep_entry, start), iso_dates(obs["enroll"][reg], start),
             np.where(obs["from_birth"][reg], "birth", "enrollment"),
             iso_dates(o0, start), iso_dates(o1, start),
-            np.where(dk, "died", "last seen"),
+            np.where(dk, "died", np.where(mk, "moved out", "last seen")),
             iso_dates(np.where(dk, times["exit"][reg] * DAYS, np.nan), start),
+            iso_dates(np.where(mk, times["exit"][reg] * DAYS, np.nan), start),
             (o1 - o0) / DAYS, obs["n_visits"][reg]]
     return cols, [list(r) for r in zip(*data)]
 
@@ -141,7 +156,8 @@ def visits_table(obs, start="2025-01-01"):
 def rounds_table(obs, start="2025-01-01"):
     r = obs["rounds"]
     cols = ["round", "start_date", "end_date", "found_rate", "people_to_visit", "found",
-            "deaths_recorded"]
+            "deaths_recorded", "departures_recorded"]
     data = [r["round"], iso_dates(r["start_day"], start), iso_dates(r["end_day"], start),
-            r["found_rate"], r["visited"], r["found"], r["deaths_recorded"]]
+            r["found_rate"], r["visited"], r["found"], r["deaths_recorded"],
+            r["moves_recorded"]]
     return cols, [list(x) for x in zip(*data)]

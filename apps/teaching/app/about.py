@@ -142,10 +142,11 @@ surveillance system (HDSS) or a repeated census would.
   death is reported too.
 - **Deaths.** The death of a registered person is recorded, with its date, at the first
   later visit that finds the household, up to 24 rounds later.
-- **Moving out.** Nobody is visited after moving out.
+- **Moving out.** A registered person's departure is recorded the same way: the household
+  reports it, with its date, at the first later visit that finds it, up to 24 rounds later.
 
 **Observed time** runs from enrollment to the last date the person was found alive. If the
-death was recorded, it runs to the date of death instead. Babies registered from birth are
+death or departure was recorded, it runs to the date of death or of the move instead. Babies registered from birth are
 observed from birth. Time before enrollment does not count, even though the person was alive
 then, because people who died before the team found them never appear in the data.
 Analyses should count only this observed, alive time and the events inside it.
@@ -272,6 +273,15 @@ the first observation after it. A person seen only once has an interval of lengt
 person-time, but the events seen then count. Person-time is counted to the second, and ends at
 death. The analyses give:
 
+- **A_Observed_Episodes**, the observed event history (the table to start with): each observed
+  interval cut at every event in it (a birth, a death, a move, a marriage, ...), one row per
+  piece, with Start, Start_Event, Stop and Stop_Event, the other person of the stop event (the
+  child of a birth, the spouse of a marriage) and the ages at Start and Stop. Every event is a
+  Stop_Event exactly once (an in-migration or the person's own birth, "Born", is the
+  Start_Event of an interval's first piece), and the pieces add up to the observed
+  person-time. Exposure by age and time is the pieces' time split by age and calendar period;
+  events by age and time are the pieces counted by Stop_Event, at Stop and Age_Stop. From the
+  complete history (truth) it is each person's whole life in the area.
 - **A_Observed_Intervals:** one row per interval, with how it began and ended.
 - **A_Observed_Event_Histories:** every event of each person within each observed interval,
   with the observation action, details (cause, VA cause, test result), the date it was
@@ -396,17 +406,24 @@ belong to the last year. Each table can be downloaded on its own as CSV or JSON.
 | enrollment_date | date the person was registered |
 | observed_from | enrollment or birth |
 | obs_start_date, obs_end_date | the observed interval |
-| end_type | died (death recorded) or last seen (alive on obs_end_date) |
+| end_type | died (death recorded), moved out (departure recorded) or last seen (alive on obs_end_date) |
 | death_date | date of death, if recorded |
+| departure_date | date of moving out, if recorded |
 | observed_years | length of the observed interval |
 | visits | number of observation dates |
 
 **Observed (HDSS): observation dates**, one row per date on which something was recorded:
 person_id, round, date, day (days since year 0), and result. The result is enrolled,
-birth registered, seen (found alive), or death recorded.
+birth registered, seen (found alive), death recorded or departure recorded.
 
 **Observed (HDSS): rounds**: round, start and end of fieldwork, the round's found rate,
-people to visit, people found, and deaths recorded.
+people to visit, people found, and deaths and departures recorded.
+
+**SPEHR: observed event history**, **observed intervals** and **complete event history
+(truth)**: the run as a SPEHR database, the same tables the SPEHS tab gives (see SPEHS,
+above): A_Observed_Episodes from what the HDSS recorded and from the complete history, and
+A_Observed_Intervals. The button below the list gives the whole SPEHR database of the run
+(truth, observed or both) as DuckDB, CSV or JSON, with every analysis table.
 
 The same seed always gives the same runs, so a class can share results.
 """

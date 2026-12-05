@@ -1,14 +1,14 @@
 {
- "commit": "704a5a2b3b8f54735f6c1401a89da79b47a47067",
+ "commit": "de0dbbf57a98896cd431d9c54b472596fa6e124f",
  "uncommitted_changes": false,
  "files": {
   "apps/teaching/app/about.py": {
    "source": "apps/teaching/app/about.py",
-   "sha256": "7e9253b71cb14e307f562a904e983a33037ffe6557f47825c08d3109877cc92f"
+   "sha256": "6acaa212e0b1f080847f90cf5215baa685fa910b65dd1583647e6f5889f4646f"
   },
   "apps/teaching/app/app.py": {
    "source": "apps/teaching/app/app.py",
-   "sha256": "0355a39b6633edc55bae9fbb90a26ef739d013942e291c575874013788c85e63"
+   "sha256": "634b4caed511ea9f67ce2f707facf3beb2f5a0e007cd15b2f441041728c41589"
   },
   "apps/teaching/app/common.py": {
    "source": "apps/teaching/app/common.py",
@@ -24,7 +24,7 @@
   },
   "apps/teaching/app/guides.py": {
    "source": "apps/teaching/app/guides.py",
-   "sha256": "b671aa3bd61acdbcfc8b9cce2dc36ddf1478ec1f0871d71c691345b4a68f8a61"
+   "sha256": "f5e793d718934938e0dfe9771749597b182788311fad6f1c7699d2bed603977b"
   },
   "apps/teaching/app/help.py": {
    "source": "apps/teaching/app/help.py",
@@ -48,7 +48,7 @@
   },
   "apps/teaching/app/observation.py": {
    "source": "apps/teaching/app/observation.py",
-   "sha256": "4e16489acd7b66de54d1c4f099d6ba6d8e5f94fea175ee50a7f097dd22aebcb5"
+   "sha256": "862a937989f45f7a0715401e61227cf1f199f297a6425da362ce2eb6d2975d0d"
   },
   "apps/teaching/app/page_inputs.py": {
    "source": "apps/teaching/app/page_inputs.py",
@@ -80,7 +80,7 @@
   },
   "apps/teaching/app/spehs_tab.py": {
    "source": "apps/teaching/app/spehs_tab.py",
-   "sha256": "b5d822e415daea8abbdff49f236a1f4933e49881ae8a46294a0793632b2ba189"
+   "sha256": "7f28497e59fee5f425bf5025a99416f2358295e73ae566b83d83e7a5426eba1f"
   },
   "apps/teaching/app/srv_core.py": {
    "source": "apps/teaching/app/srv_core.py",
@@ -88,7 +88,7 @@
   },
   "apps/teaching/app/srv_export.py": {
    "source": "apps/teaching/app/srv_export.py",
-   "sha256": "148df6c57c3ff11feaf486bb8a838b66519643898d1da4fee1a088842b46c9ff"
+   "sha256": "141c73923fcad3f406f159202ff9210b2f12a4cb79ad1f4f8e17fb31c7fe2a62"
   },
   "apps/teaching/app/srv_inputs.py": {
    "source": "apps/teaching/app/srv_inputs.py",
@@ -96,7 +96,7 @@
   },
   "apps/teaching/app/srv_observation.py": {
    "source": "apps/teaching/app/srv_observation.py",
-   "sha256": "2810b64a3a13183f7e973a8026c150ef670efcc18017aae24d42a6a8dcd72967"
+   "sha256": "8b895db393bd6c1d02210533cc778322c179abbcabd40ca294f568bcae7fa761"
   },
   "apps/teaching/app/srv_results.py": {
    "source": "apps/teaching/app/srv_results.py",
@@ -280,7 +280,7 @@
   },
   "apps/teaching/app/wheels/spehs_rs-0.1.0-cp312-cp312-pyemscripten_2024_0_wasm32.whl": {
    "source": "apps/teaching/app/wheels/spehs_rs-0.1.0-cp312-cp312-pyemscripten_2024_0_wasm32.whl",
-   "sha256": "e36a3522a81ce0204a779ff4a6b0fb8ed51167a4d112f1ed3817ba579834e88d"
+   "sha256": "7633fc60f6167f99617c6bb1df8f1951601ebc7dc402cd5bfb6b4cf3a72feb2e"
   },
   "apps/teaching/app/spehs/hdss.py": {
    "source": "apps/teaching/app/spehs/hdss.py",
@@ -300,15 +300,15 @@
   },
   "apps/teaching/app/spehs/spehr.py": {
    "source": "apps/teaching/app/spehs/spehr.py",
-   "sha256": "bfaa01d50857a79a5949565c8b8edcb3e09e07145d597817f076b367ac5539dc"
+   "sha256": "40ef4436424f9fdc9ede10ebe6da0e603aa4712d6db29a1acfeeac5d7d944782"
   },
   "apps/teaching/app/spehs/spehr_sql.py": {
    "source": "apps/teaching/app/spehs/spehr_sql.py",
-   "sha256": "5e746bbabab8b5de6e7155e82e1c35230911ce925e116620415328b670de55db"
+   "sha256": "72de9abf62475d062702341010b0012da22a234989703bfd483273ca2906d5fe"
   },
   "apps/teaching/app/spehs/study.py": {
    "source": "apps/teaching/app/spehs/study.py",
-   "sha256": "0517442c53992c9c0aec33206ac42ca21ce2b2274984bf55927fb30aa94170b4"
+   "sha256": "15bbd7fbe29682fdd90141c0a682f69a388f26572ff7358c52b63383cc6116a4"
   },
   "apps/teaching/app/spehs/data/spehr/Analysis_Concepts.csv": {
    "source": "apps/teaching/app/spehs/data/spehr/Analysis_Concepts.csv",
@@ -480,7 +480,7 @@
   },
   "engines/rust/crates/hdss/src/fieldwork.rs": {
    "source": "engines/rust/crates/hdss/src/fieldwork.rs",
-   "sha256": "62a6784c576adb6016519a95d001a2f16e05aee50623417532b1962a3f39b85a"
+   "sha256": "d1822a50a8310f78bab0a76aa758b93302a2c2d0d821ff1bb5b5d19e45e89faf"
   },
   "engines/rust/crates/hdss/src/households.rs": {
    "source": "engines/rust/crates/hdss/src/households.rs",
@@ -528,7 +528,7 @@
   },
   "engines/rust/crates/py/src/hdss.rs": {
    "source": "engines/rust/crates/py/src/hdss.rs",
-   "sha256": "ab7d943ec284c33870339aff6fa46abd9a35cdfbf96652708644531b7c95d273"
+   "sha256": "ad1c795d63f8529978f92a8ee5c72b43c6f4b887565b61dd4260eb253c5ba11a"
   },
   "engines/rust/crates/py/src/lib.rs": {
    "source": "engines/rust/crates/py/src/lib.rs",
@@ -536,11 +536,11 @@
   },
   "engines/rust/crates/py/src/spehr.rs": {
    "source": "engines/rust/crates/py/src/spehr.rs",
-   "sha256": "8e27914707aff95d2ff0564d71e0faeabb508cc0ee7d6edc1cba3048f16aeb68"
+   "sha256": "fa2dbb3131d6f8b0584e987b0cc58b0374c35d9b1776698c5831bc37be1e92ed"
   },
   "engines/rust/crates/py/src/spehr_analysis.rs": {
    "source": "engines/rust/crates/py/src/spehr_analysis.rs",
-   "sha256": "1b7098d374d9635f077e97af3122fb3eed52d47eb895c2ba8fd60054b936e243"
+   "sha256": "8abbd238ed37c5465e6e8947d9b6532b4c398f42eda804377733dca9bae40766"
   },
   "engines/rust/crates/py/src/spehs.rs": {
    "source": "engines/rust/crates/py/src/spehs.rs",
@@ -554,9 +554,13 @@
    "source": "engines/rust/crates/spehr/src/analysis/db.rs",
    "sha256": "7acee87c56656041cae5274fe2e1aca7b021c37ceae597fa1169380fb6b2364d"
   },
+  "engines/rust/crates/spehr/src/analysis/episodes.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/episodes.rs",
+   "sha256": "6c8e2a53f38fdbef31deeb22f84347e5530264f2db0a0673cc3f42d007df7432"
+  },
   "engines/rust/crates/spehr/src/analysis/events.rs": {
    "source": "engines/rust/crates/spehr/src/analysis/events.rs",
-   "sha256": "381f7793ba626742071a56f7101abcf2ff402cefc4f087bab58aa4e64741820b"
+   "sha256": "5becb08c0320eba42edd489cb23764f89fd8df9459f93650b691aec289e74e8a"
   },
   "engines/rust/crates/spehr/src/analysis/exposure.rs": {
    "source": "engines/rust/crates/spehr/src/analysis/exposure.rs",
@@ -576,7 +580,7 @@
   },
   "engines/rust/crates/spehr/src/analysis/mod.rs": {
    "source": "engines/rust/crates/spehr/src/analysis/mod.rs",
-   "sha256": "c25a11344c8548fbe5e47fad63c3e95722f70ea3dbccce82aac765602fa6820d"
+   "sha256": "5998413ebbc1af5b1ed9fd66b8300e38eabda3de2a9bb2b3f608be05cee33a76"
   },
   "engines/rust/crates/spehr/src/analysis/params.rs": {
    "source": "engines/rust/crates/spehr/src/analysis/params.rs",
@@ -616,7 +620,7 @@
   },
   "engines/rust/crates/spehr/src/lib.rs": {
    "source": "engines/rust/crates/spehr/src/lib.rs",
-   "sha256": "7a8c71ecafb5ee62ce8628891c7b3805587c2309ffc37e5bf431ba84ec5419f3"
+   "sha256": "13894d5d2bf454bf5ef0d2d2e9f539d57085fd9e4bd82264445a1b5606976bb9"
   },
   "engines/rust/crates/spehr/src/observed.rs": {
    "source": "engines/rust/crates/spehr/src/observed.rs",
@@ -633,6 +637,10 @@
   "engines/rust/crates/spehr/src/truth.rs": {
    "source": "engines/rust/crates/spehr/src/truth.rs",
    "sha256": "49f7a634160ccc5529bad1608bbded460d30c00e46badef89882ba70130ef394"
+  },
+  "engines/rust/crates/spehr/src/twin.rs": {
+   "source": "engines/rust/crates/spehr/src/twin.rs",
+   "sha256": "0bd5fee741a23c2558ef1ac01d1d7a56cafd5204b97d39f602398606edcd98de"
   },
   "python/spehs/spehs/data/spehr/Analysis_Concepts.csv": {
    "source": "python/spehs/spehs/data/spehr/Analysis_Concepts.csv",
@@ -716,11 +724,11 @@
   },
   "apps/teaching/tests/test_observation.py": {
    "source": "apps/teaching/tests/test_observation.py",
-   "sha256": "7db8d7b631a86371aec8d4413efafee8934f2d73ac32781700c13f8d94f22e4a"
+   "sha256": "2879ac7d45028c5ff0ac0fba5bace1e93de9752a2b6809f517fb5f8113337799"
   },
   "apps/teaching/tests/test_rust_equivalence.py": {
    "source": "apps/teaching/tests/test_rust_equivalence.py",
-   "sha256": "edd2b3d9652deca1d53034deb749d9deb3293ccd6c9bc07992c984b460bdae15"
+   "sha256": "749e2e0aa6fe69349fce927a2462b8104898b8c76de2d8f30e557966e059efc1"
   },
   "apps/teaching/tests/test_scenarios.py": {
    "source": "apps/teaching/tests/test_scenarios.py",
@@ -728,7 +736,7 @@
   },
   "apps/teaching/tests/test_spehr_analysis.py": {
    "source": "apps/teaching/tests/test_spehr_analysis.py",
-   "sha256": "35b2e9646fc70850191de8c7c81f40a87afe24a1acc39f9354afa218401314c5"
+   "sha256": "e4d0b7bd6fbedbef26b959777c804bfb32aeaf02a4c5a2f48bd547c2fb8d959b"
   },
   "apps/teaching/tests/test_spehs_adapter_rust.py": {
    "source": "apps/teaching/tests/test_spehs_adapter_rust.py",
@@ -746,6 +754,22 @@
    "source": "apps/teaching/tests/test_yearly.py",
    "sha256": "eb60c8e9c0d78e93230abb83a4b5d0b3372463ccaef5c6e8e6666c950a74bc34"
   },
+  "apps/teaching/tests/test_twin_spehr.py": {
+   "source": "apps/teaching/tests/test_twin_spehr.py",
+   "sha256": "fdb5c4ad008aaedb6b0981b3fff89b93dab0d84d9e5b7bd6ba24d47232e133a1"
+  },
+  "apps/teaching/tests/episodes_audit.py": {
+   "source": "apps/teaching/tests/episodes_audit.py",
+   "sha256": "aa0d29d7ea0513feabc2a2812f3f2d8ba7647ca026b114cb5e95710ff67ccd60"
+  },
+  "apps/teaching/tests/test_episodes_audit.py": {
+   "source": "apps/teaching/tests/test_episodes_audit.py",
+   "sha256": "260ce36f43b18fa61bcb6b08617c03d83b64f52265ada8d257fb4823b44cc60c"
+  },
+  "apps/teaching/tests/test_downloads.py": {
+   "source": "apps/teaching/tests/test_downloads.py",
+   "sha256": "7084830f7b180f95430846784e63f8cc21fc4099d8c8508a3d2c4766224c5dd3"
+  },
   "apps/teaching/tests/reference/ccpm.py": {
    "source": "apps/teaching/tests/reference/ccpm.py",
    "sha256": "2fbbe3a2e1d37aee4c65373b4297044fe6eb972953c782eaa5bcf8e56a26a5eb"
@@ -760,7 +784,7 @@
   },
   "apps/teaching/tests/reference/observation.py": {
    "source": "apps/teaching/tests/reference/observation.py",
-   "sha256": "3d8b0f6c99276ec4dc6f7b3524343a5dbd1e5b8836099d18d9971f4e48c625c4"
+   "sha256": "7fce323561d91a14f398ce669b8d067c167f64bb93e9d0c1905462483af8f540"
   },
   "apps/teaching/tests/reference/schedules.py": {
    "source": "apps/teaching/tests/reference/schedules.py",
@@ -785,6 +809,10 @@
   "apps/teaching/tools/svd_to_rust.py": {
    "source": "apps/teaching/tools/svd_to_rust.py",
    "sha256": "3bfb0478532f858e645a331e6418057ca1fd7a2e48357e219288905e2aa2607f"
+  },
+  "apps/teaching/tools/audit_episodes.py": {
+   "source": "apps/teaching/tools/audit_episodes.py",
+   "sha256": "9eeae95e7daad224e6f4941e1f7b68467d1940fb41f0a7476090eee39be4dce2"
   },
   "apps/teaching/desktop/.gitignore": {
    "source": "apps/teaching/desktop/.gitignore",

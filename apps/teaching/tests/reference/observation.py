@@ -234,8 +234,10 @@ def observe(times, micro, horizon, rng, rounds_per_year=2, round_months=3.0,
         r0 = np.maximum(0.0, np.ceil((ent - pos) / C))
         r_end = np.ceil((Hd - pos) / C)
         r_exit = np.ceil((ext - pos) / C)
-    r_end = np.where(ex == EMIGRATED, np.minimum(r_end, r_exit), r_end)
-    r_end = np.where(ex == DIED, np.minimum(r_end, r_exit + DEATH_ROUNDS), r_end)
+    # a death or a departure can be reported up to DEATH_ROUNDS rounds later (departures:
+    # Sam, 2026-12-05, as in the Rust)
+    r_end = np.where((ex == EMIGRATED) | (ex == DIED), np.minimum(r_end, r_exit + DEATH_ROUNDS),
+                     r_end)
     cnt = np.maximum(r_end - r0, 0).astype(np.intp)
 
     pid = np.repeat(np.arange(N, dtype=np.intp), cnt)
@@ -244,8 +246,9 @@ def observe(times, micro, horizon, rng, rounds_per_year=2, round_months=3.0,
            + np.arange(len(pid), dtype=np.intp) - np.repeat(first, cnt))
     vday = rnd * C + pos[pid]
     dead = (ex[pid] == DIED) & (vday >= ext[pid])
+    gone = (ex[pid] == EMIGRATED) & (vday >= ext[pid])
     hit = rng.random(len(pid)) < p_round[rnd]
-    seen = hit & ~dead
+    seen = hit & ~dead & ~gone
 
     first_seen = np.full(N, np.inf)
     last_seen = np.full(N, np.nan)
@@ -261,8 +264,15 @@ def observe(times, micro, horizon, rng, rounds_per_year=2, round_months=3.0,
         u, fi = np.unique(pid[di], return_index=True)
         death_hit[u] = vday[di[fi]]
 
+    move_hit = np.full(N, np.inf)
+    gi = np.flatnonzero(hit & gone)
+    if len(gi):
+        u, fi = np.unique(pid[gi], return_index=True)
+        move_hit[u] = vday[gi[fi]]
+
     seen_any = np.isfinite(first_seen)
-    end_seen = np.where(seen_any & np.isfinite(death_hit), ext, last_seen)
+    told = np.minimum(death_hit, move_hit)          # the visit that learnt of the exit
+    end_seen = np.where(seen_any & np.isfinite(told), ext, last_seen)
 
     # babies born while their mother was under observation are registered from birth
     m = np.where(born_here, mother, 0)
@@ -274,8 +284,8 @@ def observe(times, micro, horizon, rng, rounds_per_year=2, round_months=3.0,
     report = np.full(N, np.inf)
     fb = np.flatnonzero(from_birth)
     if len(fb):
-        c_pid = np.concatenate([pid[si], np.flatnonzero(seen_any & np.isfinite(death_hit))])
-        c_day = np.concatenate([vday[si], death_hit[seen_any & np.isfinite(death_hit)]])
+        c_pid = np.concatenate([pid[si], np.flatnonzero(seen_any & np.isfinite(told))])
+        c_day = np.concatenate([vday[si], told[seen_any & np.isfinite(told)]])
         span = (R + DEATH_ROUNDS + 2) * C
         keys = np.sort(c_pid * span + c_day)
         j = np.searchsorted(keys, mother[fb] * span + bday[fb])
@@ -291,27 +301,36 @@ def observe(times, micro, horizon, rng, rounds_per_year=2, round_months=3.0,
     bd = from_birth & (ex == DIED) & ~alive_rep
     death_rec[bd] = np.minimum(death_rec[bd], report[bd])
     death_known = np.isfinite(death_rec)
+    move_rec = np.where(registered & (ex == EMIGRATED), move_hit, np.inf)
+    bm = from_birth & (ex == EMIGRATED) & ~alive_rep
+    move_rec[bm] = np.minimum(move_rec[bm], report[bm])
+    move_known = np.isfinite(move_rec)
 
     last_alive = np.where(seen_any, last_seen, -np.inf)
     last_alive = np.where(alive_rep, np.maximum(last_alive, report), last_alive)
-    enroll = np.where(from_birth, np.minimum(np.minimum(first_seen, report), death_rec),
+    enroll = np.where(from_birth,
+                      np.minimum(np.minimum(np.minimum(first_seen, report), death_rec), move_rec),
                       first_seen)
     obs_start = np.where(from_birth, bday, first_seen)
-    obs_end = np.where(death_known, ext, np.where(np.isfinite(last_alive), last_alive, bday))
+    obs_end = np.where(death_known | move_known, ext,
+                       np.where(np.isfinite(last_alive), last_alive, bday))
     obs_end = np.where(registered, np.maximum(obs_end, obs_start), np.nan)
     obs_start = np.where(registered, obs_start, np.nan)
     enroll = np.where(registered, enroll, np.nan)
 
-    # observation dates: enrollment, later dates found alive, the date a death was recorded
-    ENROLLED, BIRTH_REG, SEEN, DEATH_REC = 0, 1, 2, 3
+    # observation dates: enrollment, later dates found alive, the date a death or a departure
+    # was recorded
+    ENROLLED, BIRTH_REG, SEEN, DEATH_REC, MOVE_REC = 0, 1, 2, 3, 4
     reg_ids = np.flatnonzero(registered)
     ar = np.flatnonzero(alive_rep)
     dk = np.flatnonzero(death_known)
-    v_pid = np.concatenate([reg_ids, pid[si], ar, dk])
-    v_day = np.concatenate([enroll[reg_ids], vday[si], report[ar], death_rec[dk]])
+    mk = np.flatnonzero(move_known)
+    v_pid = np.concatenate([reg_ids, pid[si], ar, dk, mk])
+    v_day = np.concatenate([enroll[reg_ids], vday[si], report[ar], death_rec[dk], move_rec[mk]])
     v_res = np.concatenate([np.where(from_birth[reg_ids], BIRTH_REG, ENROLLED),
                             np.full(len(si), SEEN), np.full(len(ar), SEEN),
-                            np.full(len(dk), DEATH_REC)]).astype(np.int8)
+                            np.full(len(dk), DEATH_REC), np.full(len(mk), MOVE_REC)]
+                           ).astype(np.int8)
     order = np.lexsort((v_res, v_day, v_pid))
     v_pid, v_day, v_res = v_pid[order], v_day[order], v_res[order]
     dup = np.zeros(len(v_pid), bool)        # a "seen" on a day already listed for that person
@@ -320,8 +339,8 @@ def observe(times, micro, horizon, rng, rounds_per_year=2, round_months=3.0,
     v_pid, v_day, v_res = v_pid[~dup], v_day[~dup], v_res[~dup]
     n_visits = np.bincount(v_pid, minlength=N)
 
-    # rounds: who was there to visit, how many were found, deaths recorded
-    present = ~dead
+    # rounds: who was there to visit, how many were found, deaths and departures recorded
+    present = ~dead & ~gone
     rounds = dict(
         round=np.arange(R),
         start_day=np.arange(R) * C,
@@ -331,18 +350,23 @@ def observe(times, micro, horizon, rng, rounds_per_year=2, round_months=3.0,
         found=np.bincount(rnd[seen], minlength=R)[:R],
         deaths_recorded=np.bincount(np.floor(death_rec[death_known] / C).astype(np.intp),
                                     minlength=R)[:R],
+        moves_recorded=np.bincount(np.floor(move_rec[move_known] / C).astype(np.intp),
+                                   minlength=R)[:R],
     )
 
     return dict(
         cycle=C, fieldwork=L, horizon_day=Hd, rounds=rounds,
         registered=registered, from_birth=from_birth, enroll=enroll,
         obs_start=obs_start, obs_end=obs_end, death_known=death_known, death_rec=death_rec,
-        n_visits=n_visits, attempts=dict(pid=pid, round=rnd, day=vday, hit=hit, dead=dead),
+        move_known=move_known, move_rec=move_rec,
+        n_visits=n_visits, attempts=dict(pid=pid, round=rnd, day=vday, hit=hit, dead=dead,
+                                         gone=gone),
         visits=dict(pid=v_pid, day=v_day, result=v_res),
     )
 
 
-VISIT_LABELS = np.array(["enrolled", "birth registered", "seen", "death recorded"])
+VISIT_LABELS = np.array(["enrolled", "birth registered", "seen", "death recorded",
+                         "departure recorded"])
 
 
 # ----------------------------------------------------------------------------- analysis

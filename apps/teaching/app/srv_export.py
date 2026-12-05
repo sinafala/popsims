@@ -3,8 +3,10 @@
 import exporters
 import numpy as np
 import observation
+import spehs_spehr
 from rust import demog
 from shiny import render, req, ui
+from spehs import spehr, study
 from common import FEMALE, MALE, plural
 
 
@@ -15,6 +17,7 @@ def register(input, output, session, ctx):
     hidden = ctx.hidden
     meas_det = ctx.meas_det
     meas_runs = ctx.meas_runs
+    ob_settings = ctx.ob_settings
     ob_start = ctx.ob_start
     observed = ctx.observed
     params = ctx.params
@@ -36,8 +39,19 @@ def register(input, output, session, ctx):
         "obs_people": "Observed (HDSS): registered people and observed time, one run",
         "obs_visits": "Observed (HDSS): observation dates, one run",
         "obs_rounds": "Observed (HDSS): fieldwork rounds, one run",
+        "spehr_episodes": "SPEHR: observed event history (A_Observed_Episodes), one run",
+        "spehr_intervals": "SPEHR: observed intervals (A_Observed_Intervals), one run",
+        "spehr_truth_episodes": "SPEHR: complete event history, truth (A_Observed_Episodes), "
+                                "one run",
     }
-    PER_RUN = ("micro", "events", "obs_people", "obs_visits", "obs_rounds")
+    PER_RUN = ("micro", "events", "obs_people", "obs_visits", "obs_rounds", "spehr_episodes",
+               "spehr_intervals", "spehr_truth_episodes")
+    # the SPEHR tables (Sam, 2026-12-05): each is (database, analysis table)
+    SPEHR_TABLES = {"spehr_episodes": ("observed", "A_Observed_Episodes"),
+                    "spehr_intervals": ("observed", "A_Observed_Intervals"),
+                    "spehr_truth_episodes": ("truth", "A_Observed_Episodes")}
+    SPEHR_FORMATS = {"duckdb": "DuckDB database", "csv": "CSV (a zip of tables)", "json": "JSON"}
+    spehr_cache = {}
     FORMATS = {"csv": "CSV", "xlsx": "Excel (.xlsx)", "txt": "Fixed-width text", "json": "JSON"}
 
     @render.ui
@@ -62,6 +76,22 @@ def register(input, output, session, ctx):
                  "table (Excel), one JSON object, or a zip of files (CSV, text). One-run tables "
                  f"are available for the first {plural(len(kept), 'run')}. The HDSS tables use the "
                  "settings on the Observation tab.", class_="text-muted mt-3"),
+            ui.hr(),
+            ui.h6("The run as a SPEHR database"),
+            ui.p("The same database and analyses as the SPEHS tab's: the complete history "
+                 "(truth) and what the HDSS recorded (observed), for the run chosen above. The "
+                 "observed event history, A_Observed_Episodes, has one row per episode: each "
+                 "observed interval cut at every birth, death or move in it, with the event that "
+                 "starts and the event that stops it, and the ages then. Exposure and events by "
+                 "age and time follow from it.", class_="text-muted"),
+            ui.layout_columns(
+                ui.input_radio_buttons("ex_spehr_db", "Database",
+                                       {"observed": "Observed (what the HDSS recorded)",
+                                        "truth": "Complete history (truth)",
+                                        "both": "Both"}),
+                ui.input_radio_buttons("ex_spehr_fmt", "Format", SPEHR_FORMATS),
+                col_widths=(6, 6), fill=False),
+            ui.download_button("ex_spehr_dl", "Download SPEHR database", class_="btn-primary"),
             class_="p-2")
 
     def summary_table(m, K, flows, n, run=None):
@@ -158,6 +188,9 @@ def register(input, output, session, ctx):
                 d = times_for(r)
                 return observation.event_history_table(d["times"], d["micro"], d["horizon"],
                                                        start)
+            if name in SPEHR_TABLES:
+                db, tab = SPEHR_TABLES[name]
+                return spehr.table_rows(spehr_run(r, start)[db][1][tab])
             d = observed(r)
             if name == "obs_people":
                 return observation.observed_people_table(d["times"], d["obs"], d["micro"], start)
@@ -165,6 +198,46 @@ def register(input, output, session, ctx):
                 return observation.visits_table(d["obs"], start)
             return observation.rounds_table(d["obs"], start)
         raise ValueError(name)
+
+    def spehr_run(r, start):
+        """Run r's SPEHR databases and their analyses: {"truth": (tables, analysis), "observed":
+        (tables, analysis)}, with the Observation tab's fieldwork and start date."""
+        d = observed(r)
+        key = (stoch()["token"], r, ob_settings(), start)
+        if key not in spehr_cache:
+            if len(spehr_cache) > 4:
+                spehr_cache.clear()
+            T = observation.spehr_truth(d["times"], d["micro"], d["horizon"], start)
+            Ob = observation.spehr_observed(d["times"], d["micro"], d["obs"], d["horizon"], start)
+            spehr_cache[key] = {db: (tabs, spehs_spehr.analyse(tabs, 0, "standard"))
+                                for db, tabs in (("truth", T), ("observed", Ob))}
+        return spehr_cache[key]
+
+    def spehr_dl_name():
+        r = int(input.ex_run() or 0) + 1
+        db, f = input.ex_spehr_db() or "observed", input.ex_spehr_fmt() or "duckdb"
+        if db == "both" or f == "csv":
+            return f"popsim_spehr_run{r}_{db}_{f}.zip"
+        return f"popsim_spehr_run{r}_{db}.{f}"
+
+    @render.download(filename=spehr_dl_name)
+    def ex_spehr_dl():
+        r = int(input.ex_run() or 0)
+        req(r in stoch()["micro"])
+        db, f = input.ex_spehr_db() or "observed", input.ex_spehr_fmt() or "duckdb"
+        files = {}
+        for name, (tabs, analysis) in spehr_run(r, ob_start()).items():
+            if db not in (name, "both"):
+                continue
+            if f == "duckdb":
+                files[f"popsim_{name}.duckdb"] = spehr.to_duckdb(
+                    tabs, ad=study.ad(tabs, 0, "standard"))
+            elif f == "json":
+                files[f"popsim_{name}.json"] = spehr.to_json(dict(tabs, **analysis))
+            else:
+                for k, v in dict(tabs, **analysis).items():
+                    files[f"{name}/{k}.csv"] = spehr.table_csv(v)
+        yield next(iter(files.values())) if len(files) == 1 else spehr.zip_files(files)
 
     def chosen_tables():
         name = input.ex_data()

@@ -219,6 +219,21 @@ pub struct HistoryInput<'a> {
     pub moves: &'a [InMigration],
 }
 
+/// Each influence type's rank among the influence names in byte order (then ID), by its index
+/// in `Codes::itypes`, so that `Seq`'s order (4.4) [Q19] compares integers.
+pub fn name_ranks(codes: &Codes) -> Vec<u32> {
+    let mut by_name: Vec<usize> = (0..codes.itypes.len()).collect();
+    by_name.sort_by(|&a, &b| {
+        let (a, b) = (&codes.itypes[a], &codes.itypes[b]);
+        (a.name.as_bytes(), a.id).cmp(&(b.name.as_bytes(), b.id))
+    });
+    let mut rank = vec![0u32; by_name.len()];
+    for (r, &k) in by_name.iter().enumerate() {
+        rank[k] = r as u32;
+    }
+    rank
+}
+
 /// `Starts_Interval` (spec 4.4) [Q24]: at the interval's start, with observation action Start
 /// or Stop-Start.
 pub fn starts_interval(t: Ts, start: Ts, action: i64) -> bool {
@@ -235,16 +250,7 @@ pub fn stops_interval(t: Ts, stop: Ts, action: i64) -> bool {
 /// interval [Q1, Q23]; numbered by time, event ID, influence name in byte order, influence
 /// type ID and observation action ID [Q19]; in order of person, interval and Seq.
 pub fn histories(x: &HistoryInput) -> Vec<HistoryRow> {
-    // the influence names' ranks in byte order, so Seq's sort compares integers
-    let mut by_name: Vec<usize> = (0..x.codes.itypes.len()).collect();
-    by_name.sort_by(|&a, &b| {
-        let (a, b) = (&x.codes.itypes[a], &x.codes.itypes[b]);
-        (a.name.as_bytes(), a.id).cmp(&(b.name.as_bytes(), b.id))
-    });
-    let mut rank = vec![0u32; by_name.len()];
-    for (r, &k) in by_name.iter().enumerate() {
-        rank[k] = r as u32;
-    }
+    let rank = name_ranks(x.codes);
     let mut moves: Vec<Vec<u32>> = vec![Vec::new(); x.pint.rows.len()];
     for m in x.moves {
         moves[m.interval].push(m.inf);
