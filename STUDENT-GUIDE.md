@@ -1,7 +1,9 @@
 # popsims: getting started
 
 popsims is an app for learning how populations change and how we observe them. Use it in your
-browser, or install it on a Mac or Windows computer. Both are the same app.
+browser, or install it on a Mac or Windows computer. Both are the same app. **On Windows, the
+browser version is the easiest way in;** the Windows program is there too, if you would rather
+install it.
 
 ## In your browser (nothing to install)
 
@@ -22,14 +24,23 @@ app runs inside your browser: nothing you do is sent anywhere.
 
 ## On Windows (10 or 11, 64-bit)
 
+We suggest the browser version on Windows: it is the same app, with nothing to install and no
+security warnings. The Windows program is available too. It runs without the internet, but it
+is not yet signed, so Windows warns about it once, and some computers block it.
+
 1. Go to **<https://github.com/sinafala/popsims/releases/latest>** and download
-   `popsims-…-windows-x64-setup.exe`.
-2. Run it. popsims is not signed, so Windows may say "Windows protected your PC": click
-   **More info**, then **Run anyway**. It installs for you alone (no administrator password).
+   `popsims-…-windows-x64-setup.exe`. If your browser warns that the file "isn't commonly
+   downloaded", keep it (in Edge: **···** › **Keep**, then **Show more** › **Keep anyway**).
+2. Run it. Windows may say "Windows protected your PC": click **More info**, then
+   **Run anyway**. It installs for you alone (no administrator password).
 3. Start **popsims** from the Start menu. The first start takes up to a minute.
 
 No installation allowed? Download `popsims-…-windows-x64.zip` instead, unzip it anywhere, and run
 `popsims\popsims.exe`.
+
+If Windows says **"Smart App Control blocked"** popsims (on some new Windows 11 computers), there
+is no way to run it: use the browser version. Likewise if your antivirus program removes it, or
+a computer managed by your university or employer refuses it.
 
 ## First steps
 

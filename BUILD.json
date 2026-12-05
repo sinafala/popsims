@@ -1,5 +1,5 @@
 {
- "commit": "31adc633f12c7a5875e6d1749632259d24ce8d5d",
+ "commit": "704a5a2b3b8f54735f6c1401a89da79b47a47067",
  "uncommitted_changes": false,
  "files": {
   "apps/teaching/app/about.py": {
@@ -860,7 +860,7 @@
   },
   ".github/release-notes.md": {
    "source": "apps/teaching/release/.github/release-notes.md",
-   "sha256": "ff507244df1a5c31bcc9380241dfe95c5f48fe5ac3705e58a82e3bbef1f663c9"
+   "sha256": "1451ad990557e6bd35fb30c766143f0116ace1147e3329ce65a8f7239f4f9305"
   },
   ".github/workflows/pages.yml": {
    "source": "apps/teaching/release/.github/workflows/pages.yml",
@@ -876,7 +876,7 @@
   },
   ".gitignore": {
    "source": "apps/teaching/release/.gitignore",
-   "sha256": "58d64880551845003c283e30762c3bef12b397d870cc7f9e19914cdb3bbfa3e0"
+   "sha256": "f00bfa0581646fa8c963e56a8b93417df4b20a8faa95c4f7d6b21e24f2d497b9"
   },
   "CITATION.cff": {
    "source": "apps/teaching/release/CITATION.cff",
@@ -900,11 +900,11 @@
   },
   "README.md": {
    "source": "apps/teaching/release/README.md",
-   "sha256": "3b54357f5c36e67807a3db814f7ad134f2df7b59c9d183f7c7e059c384f5994d"
+   "sha256": "792589c087e349cdba57fdc59e3e7fe63eb500a5771abb670f0f701025d9538d"
   },
   "STUDENT-GUIDE.md": {
    "source": "apps/teaching/release/STUDENT-GUIDE.md",
-   "sha256": "798cd17feea7c93a780101bc20cfdbf3da63fd345b9cc7ec952de683e3e5b7c8"
+   "sha256": "cff16b23ed28dfe7614dab83917531a772dfdc5cc76987e32f0f0a34ddcd91e1"
   },
   "requirements.txt": {
    "source": "apps/teaching/release/requirements.txt",

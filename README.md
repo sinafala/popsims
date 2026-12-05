@@ -16,7 +16,7 @@ tab.
 |---|---|
 | **In your browser** (nothing to install; the first start takes a minute) | <https://sinafala.github.io/popsims/> |
 | **On a Mac** (Apple silicon or Intel) | [Releases](https://github.com/sinafala/popsims/releases/latest): `popsims-<version>-macos-arm64.dmg` (Apple silicon: M1 and later) or `…-macos-x86_64.dmg` (Intel) |
-| **On Windows** (10 or 11, 64-bit) | [Releases](https://github.com/sinafala/popsims/releases/latest): `popsims-<version>-windows-x64-setup.exe`, or the portable `…-windows-x64.zip` |
+| **On Windows** (10 or 11, 64-bit) | [Releases](https://github.com/sinafala/popsims/releases/latest): `popsims-<version>-windows-x64-setup.exe`, or the portable `…-windows-x64.zip`. Not yet signed, so Windows warns about it, and some computers block it; the browser version is the easier way on Windows |
 
 The one-page [student guide](STUDENT-GUIDE.md) says how to install and start it on each system.
 

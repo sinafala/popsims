@@ -7,3 +7,8 @@ dist/
 site/
 .venv/
 .DS_Store
+# signing certificates and keys: never committed
+*.p12
+*.p8
+*.cer
+*.mobileprovision
