@@ -199,7 +199,7 @@ def main():
     args = a.parse_args()
     out, build = args.out.resolve(), (HERE / "build").resolve()
     shutil.rmtree(build, ignore_errors=True)
-    build.mkdir(parents=True)
+    build.mkdir(parents=True, exist_ok=True)       # Finder may write a .DS_Store meanwhile
     out.mkdir(parents=True, exist_ok=True)
     notice_file = build / "THIRD-PARTY-NOTICES.txt"
     notice_file.write_text(notices.third_party_text(), encoding="utf-8")
@@ -222,6 +222,17 @@ def main():
         resources = app / "_internal"
         shipped = app
     problems = check(shipped, resources)
+    if sys.platform == "darwin":
+        need, files = min_macos(app)
+        report["min_macos"] = f"{need[0]}.{need[1]}"
+        if need > MIN_MACOS:
+            problems.append(f"needs macOS {need[0]}.{need[1]}, newer than "
+                            f"{MIN_MACOS[0]}.{MIN_MACOS[1]}: {', '.join(files[:8])}")
+        # signed before the self-test, so that it tests the program as shipped (the hardened
+        # runtime can stop a frozen program loading its own libraries)
+        identity = os.environ.get("APPLE_SIGN_IDENTITY")
+        if identity:
+            report["signed_binaries"] = sign_app(app, identity)
     selftest = build / "selftest.json"
     r = subprocess.run([str(exe), "--self-test", "--report", str(selftest), "--data-dir",
                         str(build / "data")], capture_output=True, text=True, timeout=900)
@@ -235,14 +246,6 @@ def main():
     if sys.platform == "darwin":
         dmg = out / f"popsims-{VERSION}-macos-{a_}.dmg"
         dmg.unlink(missing_ok=True)
-        need, files = min_macos(app)
-        report["min_macos"] = f"{need[0]}.{need[1]}"
-        if need > MIN_MACOS:
-            problems.append(f"needs macOS {need[0]}.{need[1]}, newer than "
-                            f"{MIN_MACOS[0]}.{MIN_MACOS[1]}: {', '.join(files[:8])}")
-        identity = os.environ.get("APPLE_SIGN_IDENTITY")
-        if identity:
-            report["signed_binaries"] = sign_app(app, identity)
         stage = build / "dmg"
         stage.mkdir()
         run("ditto", app, stage / "popsims.app")

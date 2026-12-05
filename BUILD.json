@@ -1,5 +1,5 @@
 {
- "commit": "1fd545bbedf65f66e82e976849d84803cf3b9274",
+ "commit": "860c154db1a1cf4c94f95e0b401a9dd659ccc860",
  "uncommitted_changes": false,
  "files": {
   "apps/teaching/app/about.py": {
@@ -852,7 +852,7 @@
   },
   "apps/teaching/desktop/tools/build_installer.py": {
    "source": "apps/teaching/desktop/tools/build_installer.py",
-   "sha256": "fe6ff534c9b8adff2ac7e1fa97c781e3424e148b72a631babd9fd14b147227a8"
+   "sha256": "e657cbf37e5ecf315890202126cc40e0ab562bc1e2a4383ddcc953010972386e"
   },
   ".gitattributes": {
    "source": "apps/teaching/release/.gitattributes",
