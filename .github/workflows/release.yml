@@ -1,0 +1,136 @@
+# The desktop program's installers, built on a version tag (v1.0.0, …) and attached to its GitHub
+# release: macOS for Apple silicon and for Intel (signed and notarized when the Apple secrets
+# below are set), and Windows (a setup program and a portable zip; not signed). Each build runs
+# the frozen program's self-test (apps/teaching/desktop/tools/build_installer.py).
+#
+# Repository secrets for macOS signing and notarization (Settings › Secrets and variables ›
+# Actions); without them the macOS programs are built unsigned:
+#   APPLE_CERTIFICATE_P12_BASE64   the "Developer ID Application" certificate with its private key,
+#                                  exported as .p12 and base64-encoded
+#   APPLE_CERTIFICATE_PASSWORD     the .p12's password
+#   APPLE_API_KEY_P8_BASE64        an App Store Connect API key (.p8, base64), for notarytool
+#   APPLE_API_KEY_ID               its key ID
+#   APPLE_API_ISSUER               its issuer ID
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15            # Apple silicon (arm64)
+            name: macos-arm64
+          - os: macos-15-intel      # Intel (x86_64)
+            name: macos-x86_64
+          - os: windows-2022
+            name: windows-x64
+    runs-on: ${{ matrix.os }}
+    env:
+      HAS_APPLE: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Packages and the Rust extension
+        shell: bash
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          python -m pip install -r requirements.txt -r apps/teaching/desktop/requirements.txt
+          cd engines/rust/crates/py && maturin build --release --out dist
+          python -m pip install dist/*.whl
+      - name: Wheels for macOS 11 (macOS)
+        # NumPy and orjson also publish wheels for macOS 14 and 15, which pip takes on a newer
+        # runner; the program would then need that macOS. Take their macOS 11 wheels instead
+        # (build_installer.py checks every binary against macOS 11).
+        if: runner.os == 'macOS'
+        run: |
+          ARCH="$(uname -m)"
+          for pkg in numpy orjson; do
+            v="$(python -c "import importlib.metadata as m; print(m.version('$pkg'))")"
+            python -m pip download --no-deps --only-binary=:all: --platform "macosx_11_0_$ARCH" \
+              --python-version 3.13 --implementation cp -d wheelhouse "$pkg==$v"
+          done
+          python -m pip install --force-reinstall --no-deps wheelhouse/*.whl
+      - name: Inno Setup (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and
+              -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+      - name: Signing certificate and notary key (macOS)
+        if: runner.os == 'macOS' && env.HAS_APPLE == 'true'
+        env:
+          P12: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          API_KEY: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KC_PASSWORD="$(uuidgen)"
+          security create-keychain -p "$KC_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KC_PASSWORD" "$KEYCHAIN"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | grep 'Developer ID Application' | head -1 | sed -E 's/.*"(.*)"/\1/')"
+          test -n "$IDENTITY"
+          echo "$API_KEY" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          {
+            echo "APPLE_SIGN_IDENTITY=$IDENTITY"
+            echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8"
+            echo "APPLE_API_KEY_ID=$API_KEY_ID"
+            echo "APPLE_API_ISSUER=$API_ISSUER"
+          } >> "$GITHUB_ENV"
+      - name: Build, self-test and installer
+        shell: bash
+        run: python apps/teaching/desktop/tools/build_installer.py --out dist
+      - name: The window's smoke test (macOS; allowed to fail, as runners' GUI sessions vary)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: dist/popsims.app/Contents/MacOS/popsims --smoke-test --report dist/smoke.json --timeout 300
+      - name: Name the build report
+        shell: bash
+        run: cp dist/build-report.json "dist/build-report-${{ matrix.name }}.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: popsims-${{ matrix.name }}
+          path: |
+            dist/popsims-*.dmg
+            dist/popsims-*-setup.exe
+            dist/popsims-*.zip
+            dist/build-report-*.json
+          if-no-files-found: error
+          retention-days: 14
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: The release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          ls -la artifacts
+          gh release create "$TAG" artifacts/* --title "popsims ${TAG#v}" \
+            --notes-file .github/release-notes.md --verify-tag

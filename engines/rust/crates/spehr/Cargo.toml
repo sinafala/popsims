@@ -1,0 +1,15 @@
+[package]
+name = "spehr"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "The SPEHR databases of a SPEHS run: the complete history (truth) and what the household HDSS recorded"
+publish = false
+
+# Standard library only (and the workspace's crates), so it builds for every target.
+[dependencies]
+hdss = { path = "../hdss" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"

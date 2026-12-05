@@ -1,0 +1,17 @@
+Attribute_Type_ID,Attribute_Name,Attribute_Data_Type,Attribute_Description
+1,Name,Short Text,Text identifier
+2,Sex,Number,"Person's sex (0 = Female, 1 = Male)"
+3,Line number,Number,Person's line number in an HRS-style DSS
+4,Household number,Number,Person's household number in an HRS-style DSS
+5,Village name,Short Text,Name of village in which person lives in HRS-style DSS
+6,Simulation key,Number,"The simulator's id for a person, household or union; the same in both databases"
+7,Round,Number,Fieldwork round of a visit (0 = the initial census)
+8,Found,Number,"1 if the visit found the household, 0 if not"
+9,Move kind,Short Text,return (lived here before) or first arrival
+10,Entry,Short Text,"How a person entered the record: initial, born or newcomer"
+11,Sex drive,Number,"SPEHS sex-drive class, 1 (lowest) to 5"
+12,Circumcised,Number,"0 no, 1 routinely at birth"
+13,Cause of death,Short Text,True cause: AIDS or other
+14,VA cause,Short Text,Cause assigned by verbal autopsy: AIDS or other
+15,HIV test result,Short Text,"positive, negative or refused"
+16,Union type,Short Text,marriage or affair

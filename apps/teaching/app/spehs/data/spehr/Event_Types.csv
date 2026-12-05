@@ -1,0 +1,15 @@
+Event_Type_ID,Event_Name,Event_Description
+1,Initiate,Initiate a study
+2,Observation,Observe something
+3,Birth,A person is born
+4,Death,A person dies
+5,Move,A person moves
+6,Wedding,A woman and a man marry
+7,Separation,A marriage ends in separation or divorce
+8,Affair begins,An affair (a non-marital partnership) starts
+9,Affair ends,An affair ends
+10,Conception,A woman conceives
+11,Pregnancy loss,A pregnancy ends in miscarriage
+12,HIV infection,A person is infected with HIV
+13,HIV test,A person is offered an HIV test
+14,End of record,"The record ends: observation of every state still observed stops (the counterpart of Initiate)"

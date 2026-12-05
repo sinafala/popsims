@@ -1,0 +1,13 @@
+Analysis_Concept_ID,Analysis_Concept_Name,Analysis_Concept_Description,In_Event_Rates
+1,Born,The person's own birth,0
+2,Birth,"A child is born to the person: the mother or the father, by the parent's sex",1
+3,Death,The person dies,1
+4,In-migration,The person moves into the study area,1
+5,Out-migration,The person moves out of the study area,1
+6,Marriage,The person marries,1
+7,Separation,The person's marriage ends in separation,1
+8,Affair,The person begins an affair,1
+9,Conception,A woman conceives,1
+10,Pregnancy loss,A woman's pregnancy ends in miscarriage,1
+11,HIV infection,The person is infected with HIV,1
+12,HIV test,The person is offered an HIV test,0

@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+engines/rust/target/
+engines/rust/crates/py/dist/
+build/
+dist/
+site/
+.venv/
+.DS_Store

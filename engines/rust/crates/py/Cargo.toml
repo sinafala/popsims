@@ -1,0 +1,21 @@
+[package]
+name = "spehs-py"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "The Python extension `spehs_rs`: the teaching app's way into the Rust crates"
+publish = false
+
+[lib]
+name = "spehs_rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+demog = { path = "../demog" }
+hdss = { path = "../hdss" }
+population = { path = "../population" }
+prng = { path = "../prng" }
+spehr = { path = "../spehr" }
+spehs = { path = "../.." }
+numpy = "0.25"
+pyo3 = { version = "0.25", features = ["extension-module"] }

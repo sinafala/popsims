@@ -1,0 +1,913 @@
+{
+ "commit": "3386aa32b3013a41e1bf3486569c1505d97ca2fe",
+ "uncommitted_changes": false,
+ "files": {
+  "apps/teaching/app/about.py": {
+   "source": "apps/teaching/app/about.py",
+   "sha256": "7e9253b71cb14e307f562a904e983a33037ffe6557f47825c08d3109877cc92f"
+  },
+  "apps/teaching/app/app.py": {
+   "source": "apps/teaching/app/app.py",
+   "sha256": "0355a39b6633edc55bae9fbb90a26ef739d013942e291c575874013788c85e63"
+  },
+  "apps/teaching/app/common.py": {
+   "source": "apps/teaching/app/common.py",
+   "sha256": "add38fbad98367c63d20d769029a73e4f857052e5424bab2e9a564cf0fbb5751"
+  },
+  "apps/teaching/app/exporters.py": {
+   "source": "apps/teaching/app/exporters.py",
+   "sha256": "1782dd936a08a34dabbbd50c47809aa9976481ff383f8d4b5ce6cd8726201cb4"
+  },
+  "apps/teaching/app/fertility_view.py": {
+   "source": "apps/teaching/app/fertility_view.py",
+   "sha256": "ec77cdbe058e4d853c273cbf44b90cb0275d442346be612f18221283f34ae59b"
+  },
+  "apps/teaching/app/guides.py": {
+   "source": "apps/teaching/app/guides.py",
+   "sha256": "b671aa3bd61acdbcfc8b9cce2dc36ddf1478ec1f0871d71c691345b4a68f8a61"
+  },
+  "apps/teaching/app/help.py": {
+   "source": "apps/teaching/app/help.py",
+   "sha256": "93cb8494f44940fc0aadf9c3d58f17b8565f631d1e3fc494491a8c81384f29b1"
+  },
+  "apps/teaching/app/inputs.py": {
+   "source": "apps/teaching/app/inputs.py",
+   "sha256": "243e8298e1d2ce8d9634f01276a113fc67f56f1a58c0ed79162df82015b5a47a"
+  },
+  "apps/teaching/app/mystery.py": {
+   "source": "apps/teaching/app/mystery.py",
+   "sha256": "e880927eca48b75fc2f7afebc1e84f320232ceca93f6560325ad7c44cb258028"
+  },
+  "apps/teaching/app/networks.py": {
+   "source": "apps/teaching/app/networks.py",
+   "sha256": "8e1b7fe175e7e9fc26bece4cb8e9709ad6119c084cc62abc57b100b39a9e8100"
+  },
+  "apps/teaching/app/nuptiality_view.py": {
+   "source": "apps/teaching/app/nuptiality_view.py",
+   "sha256": "cab9839232793424d1bedbca1a7ad5966cef3e4ea49277429e549dbb1e6cf37f"
+  },
+  "apps/teaching/app/observation.py": {
+   "source": "apps/teaching/app/observation.py",
+   "sha256": "4e16489acd7b66de54d1c4f099d6ba6d8e5f94fea175ee50a7f097dd22aebcb5"
+  },
+  "apps/teaching/app/page_inputs.py": {
+   "source": "apps/teaching/app/page_inputs.py",
+   "sha256": "b1d54fe2443e9f8d031f783f0a61d40452778d7642b65322d98aca19b99280a3"
+  },
+  "apps/teaching/app/rust.py": {
+   "source": "apps/teaching/app/rust.py",
+   "sha256": "fd3e3ca3c56134eaf3e979b32235c645d7765745a707c7ff3f3e51c1b9cba683"
+  },
+  "apps/teaching/app/scenarios.py": {
+   "source": "apps/teaching/app/scenarios.py",
+   "sha256": "9e2c9d3fdd741d485d13a39c7030a755f74f942d9d494a845043043277d13838"
+  },
+  "apps/teaching/app/scenarios_tab.py": {
+   "source": "apps/teaching/app/scenarios_tab.py",
+   "sha256": "ae171167da5ea3c0d24ab3ac86510c771de795547c55e477d4d6dd9ab20a3acb"
+  },
+  "apps/teaching/app/spehs_hdss.py": {
+   "source": "apps/teaching/app/spehs_hdss.py",
+   "sha256": "7f2b3ea06333f089a7cc02865b23064a6e01f01c16ff8d38d0360635d256ecb3"
+  },
+  "apps/teaching/app/spehs_rust.py": {
+   "source": "apps/teaching/app/spehs_rust.py",
+   "sha256": "b5936ac35d355fdc74a8389397453079d2cd62044f09dc9009da4c65c3be748e"
+  },
+  "apps/teaching/app/spehs_spehr.py": {
+   "source": "apps/teaching/app/spehs_spehr.py",
+   "sha256": "d0bc19c0945e9e79e6607cb55eda340595eb53f110c2d512fbf5c71e6bcba807"
+  },
+  "apps/teaching/app/spehs_tab.py": {
+   "source": "apps/teaching/app/spehs_tab.py",
+   "sha256": "b5d822e415daea8abbdff49f236a1f4933e49881ae8a46294a0793632b2ba189"
+  },
+  "apps/teaching/app/srv_core.py": {
+   "source": "apps/teaching/app/srv_core.py",
+   "sha256": "4b6af82f09d0b1419bebfa510b10fdf214d1e0e7390321031c07009aea66affb"
+  },
+  "apps/teaching/app/srv_export.py": {
+   "source": "apps/teaching/app/srv_export.py",
+   "sha256": "148df6c57c3ff11feaf486bb8a838b66519643898d1da4fee1a088842b46c9ff"
+  },
+  "apps/teaching/app/srv_inputs.py": {
+   "source": "apps/teaching/app/srv_inputs.py",
+   "sha256": "717742cfd1b8a465db23ad11afe17208d32ad5f4ec58b29c05ce9a2415c9d17d"
+  },
+  "apps/teaching/app/srv_observation.py": {
+   "source": "apps/teaching/app/srv_observation.py",
+   "sha256": "2810b64a3a13183f7e973a8026c150ef670efcc18017aae24d42a6a8dcd72967"
+  },
+  "apps/teaching/app/srv_results.py": {
+   "source": "apps/teaching/app/srv_results.py",
+   "sha256": "217e5e73d049e3f4b9aa52a2c998d32a6b40d971a372e96b94a7e9e7d3c0afe1"
+  },
+  "apps/teaching/app/structure_view.py": {
+   "source": "apps/teaching/app/structure_view.py",
+   "sha256": "72d6ad8da38726d9cbcf52cd54cd5436f708fca24984601a631146af1dacf57a"
+  },
+  "apps/teaching/app/surfaces.py": {
+   "source": "apps/teaching/app/surfaces.py",
+   "sha256": "80116368455ac866b5ebe22038cc4a90c20d1d5332cfd3a5b643bee2f91e6282"
+  },
+  "apps/teaching/app/svd_components.py": {
+   "source": "apps/teaching/app/svd_components.py",
+   "sha256": "c634b71e1c0f5338d793d9b26571856ad7647764e884b87fbaec27ee1d86841b"
+  },
+  "apps/teaching/app/yearly.py": {
+   "source": "apps/teaching/app/yearly.py",
+   "sha256": "7ab0bcf1cd9a4ce82a4c1025fcdaa78fb3ec6b33be6fd3c06c80508890fc7aca"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblAxPairs.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblAxPairs.csv",
+   "sha256": "be9e2fa957500645f34bf99f13653685cedeac428991def416fef3a738042c53"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblCoitusCoefficients.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblCoitusCoefficients.csv",
+   "sha256": "d945c01c24ff591e02635e6ff470b80d9ae7341d07eaede7bf715e952abc88e2"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblFemaleMxCoefficients.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblFemaleMxCoefficients.csv",
+   "sha256": "cacbea47be68a654afc00420058aad80715ccc336846ae4c151d81481a0b9550"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblFertility.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblFertility.csv",
+   "sha256": "494d30446126581dbd0d44df7403bf7165f8460f4be9f4576c9d616ab4bace63"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblHIV.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblHIV.csv",
+   "sha256": "c23aca4caad0f095e6d785104c029ace51b344eebd91fdf96d0306e20883db8d"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblMalelMxCoefficients.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblMalelMxCoefficients.csv",
+   "sha256": "ac7bf7b93fc6ae536fb71fa907f801ce6e72fcba45b3a51c3dd03790d973e153"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblNxMaleMarriedCoefficientsP0.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblNxMaleMarriedCoefficientsP0.csv",
+   "sha256": "411f39375889deac4c0eab4895f8fc80b9dd5e0fa10cb9f5700d65108240bee0"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblNxMaleTwoPlusWivesCoefficientsP0.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblNxMaleTwoPlusWivesCoefficientsP0.csv",
+   "sha256": "68e7f31b2cfd9ffd735102f6e7a28516ec1648e8b577eb48ec3fcfecc063435b"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblNxMaleUnmarriedCoefficientsP0.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblNxMaleUnmarriedCoefficientsP0.csv",
+   "sha256": "fd4fff92e98254a0d2a68bc3941c3ab9f5606b27745086ff39c8ebd71b46cd1f"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblNxPairs.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblNxPairs.csv",
+   "sha256": "d92d0ffaffae96ceaf15868146312293138e7d90e140b8988b0e94309c5244ac"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblSxDurationCoefficients.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblSxDurationCoefficients.csv",
+   "sha256": "05473485416c7723f5c2f464e4f5b65ac57537c0e6ce8e63853a441c72595aba"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblSxNoKidsCoefficientsP0.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblSxNoKidsCoefficientsP0.csv",
+   "sha256": "c56f9173d126b9d6a432c423b16bf660a29eaebbaeb7b23bf07eb8cd2bc40274"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblSxOneTwoKidsCoefficientsP0.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblSxOneTwoKidsCoefficientsP0.csv",
+   "sha256": "345107abee781317024e095aaa771c909a80b4877ba63eac05d6456185a611eb"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblSxThreePlusKidsCoefficientsP0.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblSxThreePlusKidsCoefficientsP0.csv",
+   "sha256": "a997576ef958db445ec72c8f28c81958e56322bf9824e53c74c622cbbe20163e"
+  },
+  "apps/teaching/app/engine_data/access2004/params/tblVL.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/params/tblVL.csv",
+   "sha256": "40fb7029150923c9b0ab35bbac9b5e1ad766bb71f923ea460d91c84257cbf2d2"
+  },
+  "apps/teaching/app/engine_data/access2004/start1800/tblAFertilityEvents.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/start1800/tblAFertilityEvents.csv",
+   "sha256": "c3e84a7c40908af0881c658199686642e988c220efd1ccb4ce9085886199ea13"
+  },
+  "apps/teaching/app/engine_data/access2004/start1800/tblAHIVInfections.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/start1800/tblAHIVInfections.csv",
+   "sha256": "a3a4671c1e6a3db19224a9a760dfa4c20ee7a1035f6049494ae836e81e3a8339"
+  },
+  "apps/teaching/app/engine_data/access2004/start1800/tblALives.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/start1800/tblALives.csv",
+   "sha256": "3ae01e147e8c9c7d9c2300ce0d326ffb15496d471835e8e38eebd8cb8c62b06c"
+  },
+  "apps/teaching/app/engine_data/access2004/start1800/tblALnkLivesUnions.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/start1800/tblALnkLivesUnions.csv",
+   "sha256": "224f29f67b772d3e265bd58a315a352004fe131696fa2bba2717577f46dd8621"
+  },
+  "apps/teaching/app/engine_data/access2004/start1800/tblAPregnancies.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/start1800/tblAPregnancies.csv",
+   "sha256": "6a06906ab9fe1c4b0e4c5aed32f4425ce69762290c5c5be3f4adaee43996a8a0"
+  },
+  "apps/teaching/app/engine_data/access2004/start1800/tblAUnions.csv": {
+   "source": "apps/teaching/app/engine_data/access2004/start1800/tblAUnions.csv",
+   "sha256": "a9825b90ae1efbea5c8fcb91a76ed6dd6c4ee03501752ad0605aba5db61a4b56"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblAffairs.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblAffairs.csv",
+   "sha256": "09c9b997281953e623ea618778be3a7c4414e4e48e6c7c914d7180e24edae1ed"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblAxPairs.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblAxPairs.csv",
+   "sha256": "be9e2fa957500645f34bf99f13653685cedeac428991def416fef3a738042c53"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblCoitusCoefficients.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblCoitusCoefficients.csv",
+   "sha256": "d945c01c24ff591e02635e6ff470b80d9ae7341d07eaede7bf715e952abc88e2"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblDemography.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblDemography.csv",
+   "sha256": "669c9b324c2e735a5789daabbc07ac661f2879e188f86923110dade6241bf15b"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblFemaleMxCoefficients.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblFemaleMxCoefficients.csv",
+   "sha256": "cacbea47be68a654afc00420058aad80715ccc336846ae4c151d81481a0b9550"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblFertility.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblFertility.csv",
+   "sha256": "494d30446126581dbd0d44df7403bf7165f8460f4be9f4576c9d616ab4bace63"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblHIV.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblHIV.csv",
+   "sha256": "c23aca4caad0f095e6d785104c029ace51b344eebd91fdf96d0306e20883db8d"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblMalelMxCoefficients.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblMalelMxCoefficients.csv",
+   "sha256": "ac7bf7b93fc6ae536fb71fa907f801ce6e72fcba45b3a51c3dd03790d973e153"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblNuptiality.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblNuptiality.csv",
+   "sha256": "ea68e5cc86a94dc4a803f55c34dce7061b1dfd6d0d9205183b831eda6044ec12"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblNxMaleMarriedCoefficientsP0.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblNxMaleMarriedCoefficientsP0.csv",
+   "sha256": "411f39375889deac4c0eab4895f8fc80b9dd5e0fa10cb9f5700d65108240bee0"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblNxMaleTwoPlusWivesCoefficientsP0.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblNxMaleTwoPlusWivesCoefficientsP0.csv",
+   "sha256": "68e7f31b2cfd9ffd735102f6e7a28516ec1648e8b577eb48ec3fcfecc063435b"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblNxMaleUnmarriedCoefficientsP0.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblNxMaleUnmarriedCoefficientsP0.csv",
+   "sha256": "fd4fff92e98254a0d2a68bc3941c3ab9f5606b27745086ff39c8ebd71b46cd1f"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblNxPairs.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblNxPairs.csv",
+   "sha256": "d92d0ffaffae96ceaf15868146312293138e7d90e140b8988b0e94309c5244ac"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblNxPairsExtended.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblNxPairsExtended.csv",
+   "sha256": "20de8205d74176a5c00701cc7332bd54ef8bb2aa12f2c3d1d1b7af7e0f148cab"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblSxDurationCoefficients.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblSxDurationCoefficients.csv",
+   "sha256": "05473485416c7723f5c2f464e4f5b65ac57537c0e6ce8e63853a441c72595aba"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblSxNoKidsCoefficientsP0.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblSxNoKidsCoefficientsP0.csv",
+   "sha256": "c56f9173d126b9d6a432c423b16bf660a29eaebbaeb7b23bf07eb8cd2bc40274"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblSxOneTwoKidsCoefficientsP0.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblSxOneTwoKidsCoefficientsP0.csv",
+   "sha256": "345107abee781317024e095aaa771c909a80b4877ba63eac05d6456185a611eb"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblSxThreePlusKidsCoefficientsP0.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblSxThreePlusKidsCoefficientsP0.csv",
+   "sha256": "a997576ef958db445ec72c8f28c81958e56322bf9824e53c74c622cbbe20163e"
+  },
+  "apps/teaching/app/engine_data/v0.3/params/tblVL.csv": {
+   "source": "apps/teaching/app/engine_data/v0.3/params/tblVL.csv",
+   "sha256": "40fb7029150923c9b0ab35bbac9b5e1ad766bb71f923ea460d91c84257cbf2d2"
+  },
+  "apps/teaching/app/wheels/spehs_rs-0.1.0-cp312-cp312-pyemscripten_2024_0_wasm32.whl": {
+   "source": "apps/teaching/app/wheels/spehs_rs-0.1.0-cp312-cp312-pyemscripten_2024_0_wasm32.whl",
+   "sha256": "e36a3522a81ce0204a779ff4a6b0fb8ed51167a4d112f1ed3817ba579834e88d"
+  },
+  "apps/teaching/app/spehs/hdss.py": {
+   "source": "apps/teaching/app/spehs/hdss.py",
+   "sha256": "cad19bab4475e1aed1ea9b252d00ace3bd69d67a6146b8067539fa5365cd9481"
+  },
+  "apps/teaching/app/spehs/history.py": {
+   "source": "apps/teaching/app/spehs/history.py",
+   "sha256": "ed92188fd7094cc1a568f87391879aee1a6a7ed45458e23690fe1f27e3bdf8c0"
+  },
+  "apps/teaching/app/spehs/output.py": {
+   "source": "apps/teaching/app/spehs/output.py",
+   "sha256": "57e1010eec6d860e9661b0a7c2aee4f2f9287f871ed99e79444b08167733cff6"
+  },
+  "apps/teaching/app/spehs/population.py": {
+   "source": "apps/teaching/app/spehs/population.py",
+   "sha256": "57e171aa3fd779c4375cfb64ed06cd9db57aa2955b4359894d19b47692457f8d"
+  },
+  "apps/teaching/app/spehs/spehr.py": {
+   "source": "apps/teaching/app/spehs/spehr.py",
+   "sha256": "bfaa01d50857a79a5949565c8b8edcb3e09e07145d597817f076b367ac5539dc"
+  },
+  "apps/teaching/app/spehs/spehr_sql.py": {
+   "source": "apps/teaching/app/spehs/spehr_sql.py",
+   "sha256": "5e746bbabab8b5de6e7155e82e1c35230911ce925e116620415328b670de55db"
+  },
+  "apps/teaching/app/spehs/study.py": {
+   "source": "apps/teaching/app/spehs/study.py",
+   "sha256": "0517442c53992c9c0aec33206ac42ca21ce2b2274984bf55927fb30aa94170b4"
+  },
+  "apps/teaching/app/spehs/data/spehr/Analysis_Concepts.csv": {
+   "source": "apps/teaching/app/spehs/data/spehr/Analysis_Concepts.csv",
+   "sha256": "c037f6afe526cbb5a82873ec5c240ae5dbedf74f392d9e60c9cdcd62209318b4"
+  },
+  "apps/teaching/app/spehs/data/spehr/Analysis_Influence_Types.csv": {
+   "source": "apps/teaching/app/spehs/data/spehr/Analysis_Influence_Types.csv",
+   "sha256": "90a38b98614deddcf2440665ffa2fa59f42bddeb766ea86866d686ff10b27f02"
+  },
+  "apps/teaching/app/spehs/data/spehr/Attribute_Types.csv": {
+   "source": "apps/teaching/app/spehs/data/spehr/Attribute_Types.csv",
+   "sha256": "f0c60e5f9a8524cc4f26ed9153a5cd1d18086dfdcd538c42e3335fd824babb54"
+  },
+  "apps/teaching/app/spehs/data/spehr/Event_Attributes.csv": {
+   "source": "apps/teaching/app/spehs/data/spehr/Event_Attributes.csv",
+   "sha256": "48f81d6a29dd0c456bcf46e03d36cd596000863b1189b3ac8009f273523e6550"
+  },
+  "apps/teaching/app/spehs/data/spehr/Event_Types.csv": {
+   "source": "apps/teaching/app/spehs/data/spehr/Event_Types.csv",
+   "sha256": "bfa4d88d94e212ed2512d4dd4be88db01d8f5cf87bf492b58942b5f028759bb1"
+  },
+  "apps/teaching/app/spehs/data/spehr/Influence_Actions.csv": {
+   "source": "apps/teaching/app/spehs/data/spehr/Influence_Actions.csv",
+   "sha256": "14216af76aa835c680731c2e98f48c61c10e1f386a1b3011533b1984981bfaab"
+  },
+  "apps/teaching/app/spehs/data/spehr/Influence_Types.csv": {
+   "source": "apps/teaching/app/spehs/data/spehr/Influence_Types.csv",
+   "sha256": "49f45c5803129dfbf807cc9a1ec01827e1f296fa22873dbab43dbb0ccb65ae8d"
+  },
+  "apps/teaching/app/spehs/data/spehr/Membership_Types.csv": {
+   "source": "apps/teaching/app/spehs/data/spehr/Membership_Types.csv",
+   "sha256": "a30d5a7d09190e3a6a0dcd204d46569ab725165e5ed52c9f0fffa634ac92e329"
+  },
+  "apps/teaching/app/spehs/data/spehr/Metadata_Version.csv": {
+   "source": "apps/teaching/app/spehs/data/spehr/Metadata_Version.csv",
+   "sha256": "baf024c98c3d7172a87c1234cccfb0ee0ae466d615f8a4c01f5b42fa8fc046b2"
+  },
+  "apps/teaching/app/spehs/data/spehr/Observation_Actions.csv": {
+   "source": "apps/teaching/app/spehs/data/spehr/Observation_Actions.csv",
+   "sha256": "61863658357af4ff6d2b2a2b882cecf7e3ff4a2051487e15f99563818c486abe"
+  },
+  "apps/teaching/app/spehs/data/spehr/State_Attributes.csv": {
+   "source": "apps/teaching/app/spehs/data/spehr/State_Attributes.csv",
+   "sha256": "a4ae95c142b2b9c20607b34f8d5c1a8a10091c111cdb6f84274f30cb52df94a9"
+  },
+  "apps/teaching/app/spehs/data/spehr/State_Types.csv": {
+   "source": "apps/teaching/app/spehs/data/spehr/State_Types.csv",
+   "sha256": "3090f6a27d536d237865a8817f7e06154dafafd1e2b374fedcfb5e07ddb7970c"
+  },
+  "engines/rust/Cargo.toml": {
+   "source": "engines/rust/Cargo.toml",
+   "sha256": "8cd1f64867e194506ff5b03335d561f9086f5c6979690dc3316526b41f1e4607"
+  },
+  "engines/rust/Cargo.lock": {
+   "source": "engines/rust/Cargo.lock",
+   "sha256": "df4ba8e9c1b5fdc54e5f2b3d40d4d23f241b9602fa93132236a5c64159eb143f"
+  },
+  "engines/rust/src/addon.rs": {
+   "source": "engines/rust/src/addon.rs",
+   "sha256": "d203802700e28d580d33ae5aa2879ca3b113b771d4f6f9fa33ddb94adff173ab"
+  },
+  "engines/rust/src/csv.rs": {
+   "source": "engines/rust/src/csv.rs",
+   "sha256": "6f3278147f7ec4fe1fc7f745989d6acbb741e1dbf46c50b28d1501fdee1621c0"
+  },
+  "engines/rust/src/error.rs": {
+   "source": "engines/rust/src/error.rs",
+   "sha256": "6cef3ef7b9816f2d840168c0db3c02ed9aa128b4ca72d8a2d9cbc792126f4264"
+  },
+  "engines/rust/src/lib.rs": {
+   "source": "engines/rust/src/lib.rs",
+   "sha256": "d3b0234d6d4d461426379a66a390a8c19d9463173d54f19cd970815148443684"
+  },
+  "engines/rust/src/main.rs": {
+   "source": "engines/rust/src/main.rs",
+   "sha256": "03ada7a16ef7bad4b08c7cbf01bb2737c4004d8f15cd150d77a3176b4314fca0"
+  },
+  "engines/rust/src/model.rs": {
+   "source": "engines/rust/src/model.rs",
+   "sha256": "e2e1f005787b90f550e3905f29b7085463d39c190c516606c5ec873ea23632f2"
+  },
+  "engines/rust/src/params.rs": {
+   "source": "engines/rust/src/params.rs",
+   "sha256": "ac3766377dc3de943b959139f15ed34e3bf50f6476b900291e79f138e5a27577"
+  },
+  "engines/rust/src/prob.rs": {
+   "source": "engines/rust/src/prob.rs",
+   "sha256": "85451c6caafed7e108c07735a7feaa349558f53a40a93337db7a3005c64046ad"
+  },
+  "engines/rust/src/rng.rs": {
+   "source": "engines/rust/src/rng.rs",
+   "sha256": "6edefdf6c586f25ba16c7cae8860101b1823b62691f9daa9bf76df43e28a49ea"
+  },
+  "engines/rust/src/run.rs": {
+   "source": "engines/rust/src/run.rs",
+   "sha256": "393d2211f55cca6092d11ad62dd95b3cb23e6b48b9311670dc7eddfcdc96dc30"
+  },
+  "engines/rust/src/sim.rs": {
+   "source": "engines/rust/src/sim.rs",
+   "sha256": "c0ee4c36e2f104e8ee479258f7da965af644b4eb35068f7474216c8b4fbef0da"
+  },
+  "engines/rust/src/start.rs": {
+   "source": "engines/rust/src/start.rs",
+   "sha256": "399790d9c46d11850f4fcbbd2373dc57e7d023a7e62b45211c442e390d09e5ac"
+  },
+  "engines/rust/src/state.rs": {
+   "source": "engines/rust/src/state.rs",
+   "sha256": "ed74dbbfaee15df8c1eb697e9c58ec8d92371a0b65905b22bd5637fa84bb575f"
+  },
+  "engines/rust/src/trace.rs": {
+   "source": "engines/rust/src/trace.rs",
+   "sha256": "da61485185d51d6d35a9c03b37fcef456a24db49e78fdf0ef8c4606881ebeecc"
+  },
+  "engines/rust/crates/demog/Cargo.toml": {
+   "source": "engines/rust/crates/demog/Cargo.toml",
+   "sha256": "4709f59d897f2bdc52df7299e0241ceb843abd0caa9b8e67d882006520fdcf80"
+  },
+  "engines/rust/crates/demog/src/ages.rs": {
+   "source": "engines/rust/crates/demog/src/ages.rs",
+   "sha256": "aaa764f92a7cad6d7ef222ba16fe0ae8b45fc3883f9ec6b31308e2b5a0f6dbd0"
+  },
+  "engines/rust/crates/demog/src/ccpm.rs": {
+   "source": "engines/rust/crates/demog/src/ccpm.rs",
+   "sha256": "9289c67f21045fef3049c24b0bc159d9882c3c2dc4ac48aecb2e01b7ea6ce78a"
+  },
+  "engines/rust/crates/demog/src/lib.rs": {
+   "source": "engines/rust/crates/demog/src/lib.rs",
+   "sha256": "3d8af0df7ea27a69b8d3092737e21d61c4c95e42d9da0c6d2ddc8f1268b47874"
+  },
+  "engines/rust/crates/demog/src/lifetable.rs": {
+   "source": "engines/rust/crates/demog/src/lifetable.rs",
+   "sha256": "c0fb30fe5d82922cd7776dc06e15424441b0328bc203e676aa5e673f73c0e22b"
+  },
+  "engines/rust/crates/demog/src/measures.rs": {
+   "source": "engines/rust/crates/demog/src/measures.rs",
+   "sha256": "4cfaeafc10c1b0b0babece7da231bb11f03a137b6198ad098ed152dea52473ac"
+  },
+  "engines/rust/crates/demog/src/migration.rs": {
+   "source": "engines/rust/crates/demog/src/migration.rs",
+   "sha256": "a2e56a92256d92e2088b1bcb23703d76a254bc5c6642c0ef6544394be7645321"
+  },
+  "engines/rust/crates/demog/src/nudges.rs": {
+   "source": "engines/rust/crates/demog/src/nudges.rs",
+   "sha256": "863abddb458d4b891a6960f33bde63b6b7ac0243fd5cb7f9b964499d333b7487"
+  },
+  "engines/rust/crates/demog/src/stochastic.rs": {
+   "source": "engines/rust/crates/demog/src/stochastic.rs",
+   "sha256": "ee7b0e63f401dca1c2327e7dd1c6db0d1ef23b034a06a4c3e121388783f9a1ad"
+  },
+  "engines/rust/crates/demog/src/svd.rs": {
+   "source": "engines/rust/crates/demog/src/svd.rs",
+   "sha256": "266f2adaa222b3cfaf922899d77bf03cfbd12af4b0b3a0cec78e28c073530860"
+  },
+  "engines/rust/crates/demog/src/svd_data.rs": {
+   "source": "engines/rust/crates/demog/src/svd_data.rs",
+   "sha256": "4cdb464b0be72d2eea097e8b5aa8bf62d5359da32c88b83fe176896c24ab7daa"
+  },
+  "engines/rust/crates/hdss/Cargo.toml": {
+   "source": "engines/rust/crates/hdss/Cargo.toml",
+   "sha256": "6ba4ac1ed3a6d7219f19cfc0aeedffcb1f7952f953ce6864ef1b1948d6db9a27"
+  },
+  "engines/rust/crates/hdss/src/analysis.rs": {
+   "source": "engines/rust/crates/hdss/src/analysis.rs",
+   "sha256": "d5badd5209172425a73bff6ecf8a05c871d0f1bbb4246c91fd30c15645a7ec2b"
+  },
+  "engines/rust/crates/hdss/src/dates.rs": {
+   "source": "engines/rust/crates/hdss/src/dates.rs",
+   "sha256": "94a96a0b4a50315ac2d83f89cf1e7829178a410117c5dcb481137a3bde5654ae"
+  },
+  "engines/rust/crates/hdss/src/fieldwork.rs": {
+   "source": "engines/rust/crates/hdss/src/fieldwork.rs",
+   "sha256": "62a6784c576adb6016519a95d001a2f16e05aee50623417532b1962a3f39b85a"
+  },
+  "engines/rust/crates/hdss/src/households.rs": {
+   "source": "engines/rust/crates/hdss/src/households.rs",
+   "sha256": "593dabf159424eeef366bbfa1f3bae6001f07ecbeeace3ce311eafb02c56aba9"
+  },
+  "engines/rust/crates/hdss/src/lib.rs": {
+   "source": "engines/rust/crates/hdss/src/lib.rs",
+   "sha256": "b4b59f1b694bdb99e01f942d7ac992df14b081d2e73c8fedddebabad315c37fa"
+  },
+  "engines/rust/crates/population/Cargo.toml": {
+   "source": "engines/rust/crates/population/Cargo.toml",
+   "sha256": "72f0841e87d46bba637102cc48a268614a97339b35152c9288229f465d1ffd7c"
+  },
+  "engines/rust/crates/population/src/lib.rs": {
+   "source": "engines/rust/crates/population/src/lib.rs",
+   "sha256": "58a86a1b3f45f23dd47a2dee06c4b5eca62cf654ec70ce7e6512e35599f0c67f"
+  },
+  "engines/rust/crates/prng/Cargo.toml": {
+   "source": "engines/rust/crates/prng/Cargo.toml",
+   "sha256": "6c715a9bfaa91a7ce7ef5f42e2520dbc82e432fe829b50f5d55c830321d652ea"
+  },
+  "engines/rust/crates/prng/src/lib.rs": {
+   "source": "engines/rust/crates/prng/src/lib.rs",
+   "sha256": "74c1fad07779e4c8c879879291b662513c675e43db7b05dfd3ed91e35950216a"
+  },
+  "engines/rust/crates/py/.gitignore": {
+   "source": "engines/rust/crates/py/.gitignore",
+   "sha256": "ed19d3c9c8a5e34d0179e0b1a9c2907d2e657738733e4a432a8cf81c76ce56f1"
+  },
+  "engines/rust/crates/py/Cargo.toml": {
+   "source": "engines/rust/crates/py/Cargo.toml",
+   "sha256": "f37d0a8afe56a1ede4deb2c57ade3da9d10c94a505809e63c519f607d57b67cb"
+  },
+  "engines/rust/crates/py/pyproject.toml": {
+   "source": "engines/rust/crates/py/pyproject.toml",
+   "sha256": "91622fbaa9a87cf8f730a8c6812af67c556dcb0dd1bc03c68571faac91a9a9b7"
+  },
+  "engines/rust/crates/py/src/convert.rs": {
+   "source": "engines/rust/crates/py/src/convert.rs",
+   "sha256": "8eb9150071736dbe8962ed3b9df874c0cd5523dc738aebcf5a956a73a334f1d2"
+  },
+  "engines/rust/crates/py/src/demog.rs": {
+   "source": "engines/rust/crates/py/src/demog.rs",
+   "sha256": "5a3ff2dec735d7811aa6ef29eaf920ea3c0a4ad83b125d5006155343d03caa51"
+  },
+  "engines/rust/crates/py/src/hdss.rs": {
+   "source": "engines/rust/crates/py/src/hdss.rs",
+   "sha256": "ab7d943ec284c33870339aff6fa46abd9a35cdfbf96652708644531b7c95d273"
+  },
+  "engines/rust/crates/py/src/lib.rs": {
+   "source": "engines/rust/crates/py/src/lib.rs",
+   "sha256": "60113deed23599a72136357ae441e2748e3701551072fac93216ef3ead8d697f"
+  },
+  "engines/rust/crates/py/src/spehr.rs": {
+   "source": "engines/rust/crates/py/src/spehr.rs",
+   "sha256": "8e27914707aff95d2ff0564d71e0faeabb508cc0ee7d6edc1cba3048f16aeb68"
+  },
+  "engines/rust/crates/py/src/spehr_analysis.rs": {
+   "source": "engines/rust/crates/py/src/spehr_analysis.rs",
+   "sha256": "1b7098d374d9635f077e97af3122fb3eed52d47eb895c2ba8fd60054b936e243"
+  },
+  "engines/rust/crates/py/src/spehs.rs": {
+   "source": "engines/rust/crates/py/src/spehs.rs",
+   "sha256": "a1558a28815de4ace49e852801911fbace1da571140536c6b80199e996aa5d7b"
+  },
+  "engines/rust/crates/spehr/Cargo.toml": {
+   "source": "engines/rust/crates/spehr/Cargo.toml",
+   "sha256": "22beb832f5cb170f1eb086a361c343d75f58fb41536c03799157f9dcfffa2083"
+  },
+  "engines/rust/crates/spehr/src/analysis/db.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/db.rs",
+   "sha256": "7acee87c56656041cae5274fe2e1aca7b021c37ceae597fa1169380fb6b2364d"
+  },
+  "engines/rust/crates/spehr/src/analysis/events.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/events.rs",
+   "sha256": "381f7793ba626742071a56f7101abcf2ff402cefc4f087bab58aa4e64741820b"
+  },
+  "engines/rust/crates/spehr/src/analysis/exposure.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/exposure.rs",
+   "sha256": "35bb2b85bb0ac8a10f3b6b4dfa43528f1d33617915874e78f151f8d0c2c34a48"
+  },
+  "engines/rust/crates/spehr/src/analysis/graph.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/graph.rs",
+   "sha256": "a8af57f40e3df08c1e94e24fd569a0ebcc88d6a5a567902d8f980d3a7e9782bb"
+  },
+  "engines/rust/crates/spehr/src/analysis/hiv.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/hiv.rs",
+   "sha256": "697366058147cff336a1cd24029a481dba640b8e175cec3bd555664e2cf9a34c"
+  },
+  "engines/rust/crates/spehr/src/analysis/intervals.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/intervals.rs",
+   "sha256": "aa96171534bec7c533ebc9c1e2f921d47aa715b0a276ecf6c1b5cddeeb318bdc"
+  },
+  "engines/rust/crates/spehr/src/analysis/mod.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/mod.rs",
+   "sha256": "c25a11344c8548fbe5e47fad63c3e95722f70ea3dbccce82aac765602fa6820d"
+  },
+  "engines/rust/crates/spehr/src/analysis/params.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/params.rs",
+   "sha256": "0270f63e7a7973018be47ed1b5782b8290bafab33e39fc5f621169b93523ace6"
+  },
+  "engines/rust/crates/spehr/src/analysis/persons.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/persons.rs",
+   "sha256": "f4556e227851b6832e9210ac331f585eb9da65e21262bb7d82a04b647cc8f5fd"
+  },
+  "engines/rust/crates/spehr/src/analysis/rates.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/rates.rs",
+   "sha256": "dd87d1ef582f2d441ca2aaf3d57ba223057b9128b8a999c10b9b13c50ad62f07"
+  },
+  "engines/rust/crates/spehr/src/analysis/structure.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/structure.rs",
+   "sha256": "1f74b989689e256970a4baaf2bb1994db649b1ef3e6644e03d19496e9fe175cf"
+  },
+  "engines/rust/crates/spehr/src/analysis/tests.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/tests.rs",
+   "sha256": "a775df9fad99eda1367835b04e4dea66e2aaac8d70d6c49c92cc2b2a05a6f097"
+  },
+  "engines/rust/crates/spehr/src/analysis/time.rs": {
+   "source": "engines/rust/crates/spehr/src/analysis/time.rs",
+   "sha256": "0da830f78d00dabac6ae050b3396b03b9e7e326041267ff8623dde7a4e6a9350"
+  },
+  "engines/rust/crates/spehr/src/check.rs": {
+   "source": "engines/rust/crates/spehr/src/check.rs",
+   "sha256": "9afa24e8f0dc8c97649aa75a41cca1eee02e18dad9d32538de31fbff15452b91"
+  },
+  "engines/rust/crates/spehr/src/codes.rs": {
+   "source": "engines/rust/crates/spehr/src/codes.rs",
+   "sha256": "cbb929f63098fc869e4f80956e0c2dc6b6fa42961f6d3ecbb75c21fd3db3eb31"
+  },
+  "engines/rust/crates/spehr/src/input.rs": {
+   "source": "engines/rust/crates/spehr/src/input.rs",
+   "sha256": "f461ab74db18f3042a31ca3b08fb772f09e22e15286cd5fd172e6a2ea518f5ff"
+  },
+  "engines/rust/crates/spehr/src/lib.rs": {
+   "source": "engines/rust/crates/spehr/src/lib.rs",
+   "sha256": "7a8c71ecafb5ee62ce8628891c7b3805587c2309ffc37e5bf431ba84ec5419f3"
+  },
+  "engines/rust/crates/spehr/src/observed.rs": {
+   "source": "engines/rust/crates/spehr/src/observed.rs",
+   "sha256": "78190472b9aa00b11c07714dbb066264ce6e8a05196bcde1c06c9a307339ee20"
+  },
+  "engines/rust/crates/spehr/src/schema.rs": {
+   "source": "engines/rust/crates/spehr/src/schema.rs",
+   "sha256": "5a47d133445bff403e9f7c4413afa6b418aa86235dcec5de23722d12c24f9a6d"
+  },
+  "engines/rust/crates/spehr/src/tables.rs": {
+   "source": "engines/rust/crates/spehr/src/tables.rs",
+   "sha256": "e420ed2e4d7fa9bb450b31e18f993f435f40f27d3b30dd1cf2e266f37da004b0"
+  },
+  "engines/rust/crates/spehr/src/truth.rs": {
+   "source": "engines/rust/crates/spehr/src/truth.rs",
+   "sha256": "49f7a634160ccc5529bad1608bbded460d30c00e46badef89882ba70130ef394"
+  },
+  "python/spehs/spehs/data/spehr/Analysis_Concepts.csv": {
+   "source": "python/spehs/spehs/data/spehr/Analysis_Concepts.csv",
+   "sha256": "c037f6afe526cbb5a82873ec5c240ae5dbedf74f392d9e60c9cdcd62209318b4"
+  },
+  "python/spehs/spehs/data/spehr/Analysis_Influence_Types.csv": {
+   "source": "python/spehs/spehs/data/spehr/Analysis_Influence_Types.csv",
+   "sha256": "90a38b98614deddcf2440665ffa2fa59f42bddeb766ea86866d686ff10b27f02"
+  },
+  "python/spehs/spehs/data/spehr/Attribute_Types.csv": {
+   "source": "python/spehs/spehs/data/spehr/Attribute_Types.csv",
+   "sha256": "f0c60e5f9a8524cc4f26ed9153a5cd1d18086dfdcd538c42e3335fd824babb54"
+  },
+  "python/spehs/spehs/data/spehr/Event_Attributes.csv": {
+   "source": "python/spehs/spehs/data/spehr/Event_Attributes.csv",
+   "sha256": "48f81d6a29dd0c456bcf46e03d36cd596000863b1189b3ac8009f273523e6550"
+  },
+  "python/spehs/spehs/data/spehr/Event_Types.csv": {
+   "source": "python/spehs/spehs/data/spehr/Event_Types.csv",
+   "sha256": "bfa4d88d94e212ed2512d4dd4be88db01d8f5cf87bf492b58942b5f028759bb1"
+  },
+  "python/spehs/spehs/data/spehr/Influence_Actions.csv": {
+   "source": "python/spehs/spehs/data/spehr/Influence_Actions.csv",
+   "sha256": "14216af76aa835c680731c2e98f48c61c10e1f386a1b3011533b1984981bfaab"
+  },
+  "python/spehs/spehs/data/spehr/Influence_Types.csv": {
+   "source": "python/spehs/spehs/data/spehr/Influence_Types.csv",
+   "sha256": "49f45c5803129dfbf807cc9a1ec01827e1f296fa22873dbab43dbb0ccb65ae8d"
+  },
+  "python/spehs/spehs/data/spehr/Membership_Types.csv": {
+   "source": "python/spehs/spehs/data/spehr/Membership_Types.csv",
+   "sha256": "a30d5a7d09190e3a6a0dcd204d46569ab725165e5ed52c9f0fffa634ac92e329"
+  },
+  "python/spehs/spehs/data/spehr/Metadata_Version.csv": {
+   "source": "python/spehs/spehs/data/spehr/Metadata_Version.csv",
+   "sha256": "baf024c98c3d7172a87c1234cccfb0ee0ae466d615f8a4c01f5b42fa8fc046b2"
+  },
+  "python/spehs/spehs/data/spehr/Observation_Actions.csv": {
+   "source": "python/spehs/spehs/data/spehr/Observation_Actions.csv",
+   "sha256": "61863658357af4ff6d2b2a2b882cecf7e3ff4a2051487e15f99563818c486abe"
+  },
+  "python/spehs/spehs/data/spehr/State_Attributes.csv": {
+   "source": "python/spehs/spehs/data/spehr/State_Attributes.csv",
+   "sha256": "a4ae95c142b2b9c20607b34f8d5c1a8a10091c111cdb6f84274f30cb52df94a9"
+  },
+  "python/spehs/spehs/data/spehr/State_Types.csv": {
+   "source": "python/spehs/spehs/data/spehr/State_Types.csv",
+   "sha256": "3090f6a27d536d237865a8817f7e06154dafafd1e2b374fedcfb5e07ddb7970c"
+  },
+  "apps/teaching/tests/conftest.py": {
+   "source": "apps/teaching/tests/conftest.py",
+   "sha256": "ed84a43116be54ecc8d0c9ba917d3de1ac93832ae14d843826fc883d1728a4df"
+  },
+  "apps/teaching/tests/snapshots.py": {
+   "source": "apps/teaching/tests/snapshots.py",
+   "sha256": "891997a78e3e174399de8aaabdbdb4f348863dca81433e5e8e481319dc2b6ed0"
+  },
+  "apps/teaching/tests/params.py": {
+   "source": "apps/teaching/tests/params.py",
+   "sha256": "b7d05b7e9fb74c270d99b2cf3bb9e51b83afffdac76554b0bd9c61339dae2a57"
+  },
+  "apps/teaching/tests/test_app_imports.py": {
+   "source": "apps/teaching/tests/test_app_imports.py",
+   "sha256": "8842bfa9b3db000072ddd5554e4433a08f18c2a7686bf914d40a6a1ff0780320"
+  },
+  "apps/teaching/tests/test_guards.py": {
+   "source": "apps/teaching/tests/test_guards.py",
+   "sha256": "05ca7cd4651295a245dd88772cfd36afb2cb36716eeac0e8ed776ddd059f0186"
+  },
+  "apps/teaching/tests/test_guides.py": {
+   "source": "apps/teaching/tests/test_guides.py",
+   "sha256": "49251ae433ca8b618f83f691c6d87d5a26ae0bf9a049ca0e8502df36981209f3"
+  },
+  "apps/teaching/tests/test_models.py": {
+   "source": "apps/teaching/tests/test_models.py",
+   "sha256": "53418cdb62b016a0644af2496e6bef9e0a3ba7461bddf77bb06299c446826dcf"
+  },
+  "apps/teaching/tests/test_networks.py": {
+   "source": "apps/teaching/tests/test_networks.py",
+   "sha256": "f70acb08b996fc9716e7a3b34db2f3cf32d32d846bd5d2938d3a0062ae423dc8"
+  },
+  "apps/teaching/tests/test_observation.py": {
+   "source": "apps/teaching/tests/test_observation.py",
+   "sha256": "7db8d7b631a86371aec8d4413efafee8934f2d73ac32781700c13f8d94f22e4a"
+  },
+  "apps/teaching/tests/test_rust_equivalence.py": {
+   "source": "apps/teaching/tests/test_rust_equivalence.py",
+   "sha256": "edd2b3d9652deca1d53034deb749d9deb3293ccd6c9bc07992c984b460bdae15"
+  },
+  "apps/teaching/tests/test_scenarios.py": {
+   "source": "apps/teaching/tests/test_scenarios.py",
+   "sha256": "d7c8f31984ff7cf3efa2fe8e434697a7dcd32cb612f6bd3a62eaec92f9a11a49"
+  },
+  "apps/teaching/tests/test_spehr_analysis.py": {
+   "source": "apps/teaching/tests/test_spehr_analysis.py",
+   "sha256": "35b2e9646fc70850191de8c7c81f40a87afe24a1acc39f9354afa218401314c5"
+  },
+  "apps/teaching/tests/test_spehs_adapter_rust.py": {
+   "source": "apps/teaching/tests/test_spehs_adapter_rust.py",
+   "sha256": "98b06c0cfbe10398410fdaedf5ee35300ecfcf0dee85605db827bcfcd3c8a35c"
+  },
+  "apps/teaching/tests/test_spehs_rust.py": {
+   "source": "apps/teaching/tests/test_spehs_rust.py",
+   "sha256": "d4f09f845aecce7fb951853520ca0a3d862abf7eb1e1d7e606f9cbab78436794"
+  },
+  "apps/teaching/tests/test_views.py": {
+   "source": "apps/teaching/tests/test_views.py",
+   "sha256": "67b4c9be1f3c5550265d08629ebaa335d2558e149d697f81b016b5f1c2c95d47"
+  },
+  "apps/teaching/tests/test_yearly.py": {
+   "source": "apps/teaching/tests/test_yearly.py",
+   "sha256": "eb60c8e9c0d78e93230abb83a4b5d0b3372463ccaef5c6e8e6666c950a74bc34"
+  },
+  "apps/teaching/tests/reference/ccpm.py": {
+   "source": "apps/teaching/tests/reference/ccpm.py",
+   "sha256": "2fbbe3a2e1d37aee4c65373b4297044fe6eb972953c782eaa5bcf8e56a26a5eb"
+  },
+  "apps/teaching/tests/reference/lifetable.py": {
+   "source": "apps/teaching/tests/reference/lifetable.py",
+   "sha256": "6132342f60eccc607c4906498a64c7baffd0112c47be2fb14d9af86859160a47"
+  },
+  "apps/teaching/tests/reference/migration.py": {
+   "source": "apps/teaching/tests/reference/migration.py",
+   "sha256": "bda9156bf19d7048e2efe84f496ac9760f779d7af82defbe7f4e3e47b99c83f1"
+  },
+  "apps/teaching/tests/reference/observation.py": {
+   "source": "apps/teaching/tests/reference/observation.py",
+   "sha256": "3d8b0f6c99276ec4dc6f7b3524343a5dbd1e5b8836099d18d9971f4e48c625c4"
+  },
+  "apps/teaching/tests/reference/schedules.py": {
+   "source": "apps/teaching/tests/reference/schedules.py",
+   "sha256": "62376c3f2fddb4d937cac082b37b5883c5abd2647263e7febc2ae44230c99796"
+  },
+  "apps/teaching/tests/reference/spehs_rust_build.py": {
+   "source": "apps/teaching/tests/reference/spehs_rust_build.py",
+   "sha256": "5bac74b5c564a2f7b3f641fe629cdb5e423c39690744b14765ed11be0cbf8491"
+  },
+  "apps/teaching/tests/reference/stochastic.py": {
+   "source": "apps/teaching/tests/reference/stochastic.py",
+   "sha256": "3eacfae4e62f0137015ac89e55dbfe3678acd5b978707b37fe1c55047553f860"
+  },
+  "apps/teaching/tests/reference/svdmodel.py": {
+   "source": "apps/teaching/tests/reference/svdmodel.py",
+   "sha256": "93c559185f5e4d895593f527bb4c28da7d4cb7f8ec67f1cbb6eb0f10eebeff81"
+  },
+  "apps/teaching/tools/smoke.py": {
+   "source": "apps/teaching/tools/smoke.py",
+   "sha256": "877a87ddf46ff00d61afac9f24b789e094e284d0a4b63ecc9532eb224872897a"
+  },
+  "apps/teaching/tools/svd_to_rust.py": {
+   "source": "apps/teaching/tools/svd_to_rust.py",
+   "sha256": "3bfb0478532f858e645a331e6418057ca1fd7a2e48357e219288905e2aa2607f"
+  },
+  "apps/teaching/desktop/.gitignore": {
+   "source": "apps/teaching/desktop/.gitignore",
+   "sha256": "9445b8071d0fa8f072c0a2d99a3e797de03ebb820facc421100bdcabc4628950"
+  },
+  "apps/teaching/desktop/README.md": {
+   "source": "apps/teaching/desktop/README.md",
+   "sha256": "a20d683cec6ec13c9549cd7a8f5f3977bac6fc21e6c5c01aab85f9ddf54db7dd"
+  },
+  "apps/teaching/desktop/packaging/entry.py": {
+   "source": "apps/teaching/desktop/packaging/entry.py",
+   "sha256": "06499fe97c75357783f0ae66789307c741274f84698f1167e2fcafe873e6a633"
+  },
+  "apps/teaching/desktop/packaging/macos/entitlements.plist": {
+   "source": "apps/teaching/desktop/packaging/macos/entitlements.plist",
+   "sha256": "02039ce6597a423d8e74f1466d47184cc38204ae4f320e619ce0e7e54ae17abe"
+  },
+  "apps/teaching/desktop/packaging/popsims.spec": {
+   "source": "apps/teaching/desktop/packaging/popsims.spec",
+   "sha256": "a36f9f06a9e012e857819e3ee5283a040c2617ea9f571d24f520266b594e3f82"
+  },
+  "apps/teaching/desktop/packaging/windows/popsims.iss": {
+   "source": "apps/teaching/desktop/packaging/windows/popsims.iss",
+   "sha256": "c68956f78d86418a590981fb2d1cdd4dbc4e0240935e1ab9aec547d868716f62"
+  },
+  "apps/teaching/desktop/pyproject.toml": {
+   "source": "apps/teaching/desktop/pyproject.toml",
+   "sha256": "fba6f29e7459660a293ed50d4d1f6331a92ec919071fbaf046e523a9844da677"
+  },
+  "apps/teaching/desktop/requirements.txt": {
+   "source": "apps/teaching/desktop/requirements.txt",
+   "sha256": "efc2be2c88671bd4e5081a67fb0a16c8911583e038398346da44d9470aaebbc3"
+  },
+  "apps/teaching/desktop/src/popsims_desktop/__init__.py": {
+   "source": "apps/teaching/desktop/src/popsims_desktop/__init__.py",
+   "sha256": "1f3a00afbb381127dcea35a61109476601f53845d03fefe74d110911c9d39da7"
+  },
+  "apps/teaching/desktop/src/popsims_desktop/__main__.py": {
+   "source": "apps/teaching/desktop/src/popsims_desktop/__main__.py",
+   "sha256": "52599717c0fc98e3c25187622b183a83d582b90854d2509bd739eb655844c75e"
+  },
+  "apps/teaching/desktop/src/popsims_desktop/launcher.py": {
+   "source": "apps/teaching/desktop/src/popsims_desktop/launcher.py",
+   "sha256": "ea2e45805117c598e3559ecd40d907bb342b1dd6d86b21622ed93b23fc45ec3d"
+  },
+  "apps/teaching/desktop/src/popsims_desktop/notices.py": {
+   "source": "apps/teaching/desktop/src/popsims_desktop/notices.py",
+   "sha256": "7dc99f35dc9cb82b3d6b84e27c75d25908a401b46c7e7634c00d7120b4f09300"
+  },
+  "apps/teaching/desktop/src/popsims_desktop/paths.py": {
+   "source": "apps/teaching/desktop/src/popsims_desktop/paths.py",
+   "sha256": "ac9448acbf61bffaf2e813c4d7f9cb6e8f587f37307fb14ba4fd58d3473db6f8"
+  },
+  "apps/teaching/desktop/src/popsims_desktop/server.py": {
+   "source": "apps/teaching/desktop/src/popsims_desktop/server.py",
+   "sha256": "77d90e0919c519e2265e4e30aabc627d4da767f0498702d6a0849ba053483ad8"
+  },
+  "apps/teaching/desktop/src/popsims_desktop/window.py": {
+   "source": "apps/teaching/desktop/src/popsims_desktop/window.py",
+   "sha256": "850b688869050f1b3074283b5bd718ec19ab2830e8a1c7b8adf9a4469bf3ce1e"
+  },
+  "apps/teaching/desktop/tests/test_desktop.py": {
+   "source": "apps/teaching/desktop/tests/test_desktop.py",
+   "sha256": "38f0fd7f79924b4e9fa795f76fea65c0a06d13e4ef287a86b00083079807d82d"
+  },
+  "apps/teaching/desktop/tools/build_installer.py": {
+   "source": "apps/teaching/desktop/tools/build_installer.py",
+   "sha256": "d25d93c41c66fba3235e97eb35ba6d64d4547dead37953711a47f1c8744abb0f"
+  },
+  ".github/release-notes.md": {
+   "source": "apps/teaching/release/.github/release-notes.md",
+   "sha256": "ff507244df1a5c31bcc9380241dfe95c5f48fe5ac3705e58a82e3bbef1f663c9"
+  },
+  ".github/workflows/pages.yml": {
+   "source": "apps/teaching/release/.github/workflows/pages.yml",
+   "sha256": "78f8487f5c286bab891cc36411f8174864d1799abd441e52b4ed5cf8ec079dad"
+  },
+  ".github/workflows/release.yml": {
+   "source": "apps/teaching/release/.github/workflows/release.yml",
+   "sha256": "c409107004fa40b7816d2099bd6f52de81ecd4e20f96f6933df4e510dccac402"
+  },
+  ".github/workflows/tests.yml": {
+   "source": "apps/teaching/release/.github/workflows/tests.yml",
+   "sha256": "2787b92a40265635bc40d4e452ead443126387366d5b895ea5cf44bf0bf9e7ad"
+  },
+  ".gitignore": {
+   "source": "apps/teaching/release/.gitignore",
+   "sha256": "58d64880551845003c283e30762c3bef12b397d870cc7f9e19914cdb3bbfa3e0"
+  },
+  "CITATION.cff": {
+   "source": "apps/teaching/release/CITATION.cff",
+   "sha256": "992a51012047ad23a5b38d364bb32dc2752d852ecbca726f02abd445e91c6848"
+  },
+  "LICENSE.md": {
+   "source": "apps/teaching/release/LICENSE.md",
+   "sha256": "fff5784eba4f3ffbe25c6153f0f8ecf9cacd1ef9a1e196c5b4ce35e814639030"
+  },
+  "LICENSES/CC-BY-NC-4.0.txt": {
+   "source": "apps/teaching/release/LICENSES/CC-BY-NC-4.0.txt",
+   "sha256": "41003d4a74749c0220e33dd415042164b5a1093ed401f36277234f772d22d3d0"
+  },
+  "LICENSES/PolyForm-Noncommercial-1.0.0.md": {
+   "source": "apps/teaching/release/LICENSES/PolyForm-Noncommercial-1.0.0.md",
+   "sha256": "c0ea4a896d2c8c394b29f9427589996db826cd501c512279ff0ed3ef48fabbe5"
+  },
+  "NOTICE": {
+   "source": "apps/teaching/release/NOTICE",
+   "sha256": "1d9b32d06bba2288714bbc32bdba6e6e60b1a388f41477df30def14b5b593634"
+  },
+  "README.md": {
+   "source": "apps/teaching/release/README.md",
+   "sha256": "3b54357f5c36e67807a3db814f7ad134f2df7b59c9d183f7c7e059c384f5994d"
+  },
+  "STUDENT-GUIDE.md": {
+   "source": "apps/teaching/release/STUDENT-GUIDE.md",
+   "sha256": "798cd17feea7c93a780101bc20cfdbf3da63fd345b9cc7ec952de683e3e5b7c8"
+  },
+  "requirements.txt": {
+   "source": "apps/teaching/release/requirements.txt",
+   "sha256": "d7ee9f4fb5c7379f584d1b92d8c1972892225b96d9f469de96a6259303885009"
+  },
+  "apps/teaching/app/spehs/__init__.py": {
+   "source": "(written by tools/build_popsims.py)"
+  }
+ }
+}

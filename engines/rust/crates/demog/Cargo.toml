@@ -1,0 +1,16 @@
+[package]
+name = "demog"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Demographic computation for the teaching app: life tables, projections, schedules"
+publish = false
+
+# Standard library only (and the workspace's generator), so it builds for every target
+# (native, WebAssembly).
+[dependencies]
+prng = { path = "../prng" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"

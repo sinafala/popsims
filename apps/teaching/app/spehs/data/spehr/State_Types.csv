@@ -1,0 +1,8 @@
+State_Type_ID,State_Name,State_Description
+1,Place,A defined location on the surface of Earth
+2,Person,A human being
+3,Household,A collection of related human beings
+4,Union,A marriage or an affair between a woman and a man
+5,Residence,A person's membership of a household
+6,Pregnancy,"From conception to birth, miscarriage or the mother's death"
+7,Infection,"An HIV infection, from infection to death"

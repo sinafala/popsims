@@ -1,0 +1,7 @@
+Influence_Action_ID,Influence_Action_Name,Influence_Action_Description
+1,Start,Influence starts a State
+2,During,Influence is during a State
+3,Stop,Influence stops a State
+4,At beginning,Influence at the beginning of a State
+5,At end,Influence at the end of a State
+6,Refers to,Influence refers to a State that may have ended (a posthumous father; the union a child was conceived in)

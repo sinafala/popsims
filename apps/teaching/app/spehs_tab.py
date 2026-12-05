@@ -1,0 +1,1333 @@
+"""The SPEHS tab: the full SPEHS model (households, marriage and affairs, coital acts and
+fecundability, HIV) observed by a simulated HDSS with a serosurvey and verbal autopsy, with
+SPEHR output.
+
+The computation is Rust (docs/design/spehs-tab-rust.md): the engine with its households and
+migration add-on (spehs_rust, through spehs_rs.spehs), the household HDSS (spehs_hdss) and the
+SPEHR tables and their analyses (spehs_spehr). The SQL equivalents of the analyses
+(spehs.spehr_sql, kept equal by test) write the DuckDB download. The Python spehs package
+(vendored in app/spehs/) gives this tab its constants, settings classes, writers and the SQL."""
+
+import time
+
+import duckdb  # noqa: F401  (imported here so Shinylive loads its browser wheel)
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.lines import Line2D
+from shiny import reactive, render, ui
+
+from spehs import hdss, spehr, study
+from spehs import population as S
+
+import fertility_view
+import networks
+import spehs_hdss
+import spehs_rust
+import nuptiality_view
+import spehs_spehr
+import structure_view
+import yearly
+from common import grid, guarded, legend_cols, narrow, num, number
+
+# the model the tab runs: the latest (Sam, 2026-12-04: no choice of version in the app)
+MODEL = "v0.3"
+
+# legends inside the axes: a light frame without a border, so lines do not run through the text
+LEGEND = dict(framealpha=0.85, edgecolor="none")
+# the sources of infection (spec 4.17) in the order drawn, and their colours
+SOURCES = (("spouse", "Spouse", "#2563eb"), ("affair partner", "Affair partner", "#c2410c"),
+           ("mother", "Mother (at birth)", "#7c3aed"), ("outside", "Outside", "#6b7280"),
+           ("other", "Other", "#d1d5db"))
+
+COL_F, COL_M = "#c2410c", "#1d4ed8"
+COL_DET, COL_STO, GREY = "#111827", "#2563eb", "#6b7280"
+COL_TRUE = "#9ca3af"
+FEMALE, MALE = 0, 1
+TABLES = {"intervals": "Observed intervals (A_Observed_Intervals)",
+          "histories": "Event histories (A_Observed_Event_Histories)",
+          "rates": "Fertility and mortality (A_Time_Sex_Age_Rates)",
+          "event_rates": "Rates of every event (A_Time_Sex_Age_Event_Rates)",
+          "hiv_prevalence": "HIV prevalence (A_HIV_Prevalence)",
+          "hiv_incidence": "HIV incidence (A_HIV_Incidence)",
+          "relations": "Relations between persons (A_Relations)",
+          "kin": "Ancestors (A_Kin)",
+          "partners": "Partners (A_Partners)",
+          "networks": "Partner networks (A_Partner_Networks)"}
+
+
+def html_table(headers, rows):
+    head = ui.tags.thead(ui.tags.tr(*[ui.tags.th(h) for h in headers]))
+    body = ui.tags.tbody(*[ui.tags.tr(*[ui.tags.td(c) for c in r]) for r in rows])
+    return ui.tags.table(head, body, class_="table table-sm table-striped")
+
+
+def fmt(x, d=2):
+    return "—" if x is None or not np.isfinite(x) else f"{x:,.{d}f}"
+
+
+def log(pop):
+    """The run's event log as arrays (ev_type, ev_time, roles, ev_cause, ...): the Rust run's
+    own (`log_arrays`), or made from the Python engine's lists."""
+    if hasattr(pop, "log_arrays"):
+        return pop.log_arrays
+    return {"ev_type": np.asarray(pop.ev_type, dtype=np.int64),
+            "ev_time": np.asarray(pop.ev_time, dtype=float),
+            "roles": np.array(pop.roles, dtype=np.int64).reshape(-1, 3),
+            "ev_cause": np.array(list(pop.ev_cause.items()), dtype=np.int64).reshape(-1, 2)}
+
+
+def event_counts(pop):
+    """Events by type; births exclude the recorded births of in-migrants born elsewhere."""
+    L = log(pop)
+    ev = np.bincount(L["ev_type"].astype(np.intp), minlength=15)
+    ev[S.EV_BIRTH] -= int(np.count_nonzero(L["roles"][:, 2] == S.R_NEWCOMER))
+    return ev
+
+
+def page(head=None):
+    # the settings in a sidebar: open beside the results on a desktop, folded away on a phone
+    # (where they would otherwise come before every result)
+    controls = ui.sidebar(
+        ui.input_action_button("ps_run", "Run SPEHS", class_="btn-primary"),
+        ui.output_ui("ps_status"),
+        ui.input_slider("ps_scale", "Starting population (copies of the 2,501 people of the "
+                        "SPEHS Gwembe base population)", 1, 8, 1, step=1),
+        number("ps_years", "Years recorded"),
+        number("ps_burnin", "Burn-in years before the record"),
+        number("ps_seed", "Random seed"),
+        ui.input_slider("ps_seedprev", "HIV prevalence at the start, ages 15–49", 0, 30, 10,
+                        step=1, post="%"),
+        ui.input_checkbox("ps_incidence", "Random HIV incidence (0.00015 a month, 15–48)",
+                          True),
+        ui.input_radio_buttons("ps_mort", "Background mortality",
+                               {"gwembe": "Gwembe (SPEHS)", "tab": "Mortality tab"}),
+        ui.input_checkbox("ps_mig", "Migration from the Migration tab", True),
+        ui.hr(),
+        ui.h6("Fieldwork"),
+        number("ps_rpy", "Rounds per year"),
+        ui.input_slider("ps_months", "Fieldwork per round (months)", 0.5, 12.0, 3.0, step=0.5),
+        ui.input_slider("ps_found", "Share of households found in a round", 50, 100, (90, 98),
+                        step=1, post="%"),
+        ui.input_date("ps_start", "Calendar date of year 0", value="2025-01-01"),
+        number("ps_sero", "Serosurvey every … rounds (0 = none)"),
+        ui.input_slider("ps_consent", "Consent to an HIV test", 50, 100, 80, step=1, post="%"),
+        ui.input_slider("ps_va", "Verbal autopsy done", 0, 100, 90, step=5, post="%"),
+        ui.input_slider("ps_va_sens", "VA sensitivity for AIDS", 50, 100, 80, step=1, post="%"),
+        ui.input_slider("ps_va_spec", "VA specificity for AIDS", 50, 100, 90, step=1, post="%"),
+        ui.hr(),
+        ui.h6("Analysis periods and ages"),
+        ui.input_radio_buttons("ps_period", "Periods (AD_Time_Intervals)",
+                               {"0": "Whole HDSS", "5": "5 years", "1": "1 year"}),
+        ui.input_radio_buttons("ps_ages", "Age groups (AD_Age_Groups)",
+                               {"standard": "0, 1–4, 5–9, …", "five": "5-year",
+                                "single": "Single years"}),
+        ui.output_ui("ps_period_ui"),
+        ui.help_text("Fertility comes from coital acts and fecundability (Gwembe parameters); "
+                     "it is compared with the Fertility tab, not set by it. The base population "
+                     "is the Access SPEHS run at month 1800; under v0.3 its many affairs settle "
+                     "over the first few years, so a few years of burn-in let partnerships "
+                     "settle."),
+        title="SPEHS", id="ps_sidebar", width=340, open="desktop")
+    tabs = ui.navset_card_tab(
+        ui.nav_panel(
+            "Overview",
+            ui.div(ui.output_plot("ps_overview", height="720px"),
+                   ui.output_ui("ps_summary"),
+                   ui.h6("Year by year", class_="mt-3"),
+                   ui.layout_columns(
+                       ui.input_radio_buttons("ps_ytab", None,
+                                              {"truth": "Complete history",
+                                               "observed": "What the HDSS recorded"},
+                                              inline=True),
+                       ui.download_button("ps_ydl", "Download (CSV)", class_="btn-sm"),
+                       col_widths=(9, 3), fill=False),
+                   ui.output_ui("ps_year_table"))),
+        ui.nav_panel(
+            "Structure",
+            ui.div(ui.output_ui("ps_syear_ui"),
+                   ui.output_plot("ps_pyramids", height="420px"),
+                   ui.output_plot("ps_households", height="320px"),
+                   ui.output_plot("ps_structure", height="470px"),
+                   ui.output_ui("ps_structure_note"))),
+        ui.nav_panel("Partnerships", ui.div(ui.output_plot("ps_partners", height="620px"),
+                                            ui.hr(),
+                                            ui.output_ui("ps_nyear_ui"),
+                                            ui.output_plot("ps_married_by_age", height="340px"),
+                                            ui.output_plot("ps_nuptiality", height="470px"),
+                                            ui.output_ui("ps_nuptiality_note"))),
+        ui.nav_panel("HIV", ui.div(ui.output_plot("ps_hiv", height="760px"),
+                                   ui.output_ui("ps_hiv_note"),
+                                   ui.output_plot("ps_sources", height="380px"),
+                                   ui.output_ui("ps_sources_note"))),
+        ui.nav_panel(
+            "Lexis diagram",
+            ui.div(
+                ui.layout_columns(
+                    number("ps_npeople", "People shown"),
+                    ui.output_ui("ps_window_ui"),
+                    number("ps_draw", "Sample"),
+                    ui.input_checkbox("ps_movers", "Only people who left", True),
+                    col_widths=(2, 5, 2, 3), fill=False),
+                ui.output_plot("ps_lexis", height="620px"))),
+        ui.nav_panel("Rates", ui.div(ui.output_plot("ps_rates", height="760px"),
+                                     ui.output_ui("ps_rates_note"),
+                                     ui.hr(),
+                                     ui.output_plot("ps_fertility", height="330px"),
+                                     ui.output_ui("ps_fertility_note"),
+                                     ui.hr(),
+                                     ui.output_ui("ps_kind_ui"),
+                                     ui.output_plot("ps_event_rates", height="420px"))),
+        ui.nav_panel("One person",
+                     ui.div(number("ps_pid", "Person (simulation key)"),
+                            ui.output_ui("ps_person"))),
+        ui.nav_panel(
+            "Networks",
+            ui.div(ui.output_plot("ps_networks", height="330px"),
+                   ui.output_ui("ps_networks_note"),
+                   ui.hr(),
+                   number("ps_gpid", "Person (simulation key)"),
+                   ui.output_plot("ps_family", height="360px"),
+                   ui.output_plot("ps_partner_graph", height="380px"),
+                   ui.output_plot("ps_chain", height="260px"),
+                   ui.output_ui("ps_graph_note"))),
+        ui.nav_panel("Rounds", ui.div(ui.output_ui("ps_rounds"))),
+        ui.nav_panel(
+            "Export",
+            ui.div(
+                ui.layout_columns(
+                    ui.input_radio_buttons("ps_db", "Database",
+                                           {"observed": "Observed (what the HDSS recorded)",
+                                            "truth": "Complete history (truth)",
+                                            "both": "Both"}),
+                    ui.input_radio_buttons("ps_fmt", "Format",
+                                           {"duckdb": "DuckDB database", "json": "JSON",
+                                            "csv": "CSV (a zip of tables)",
+                                            "graphml": "Network (GraphML, for Gephi)"}),
+                    col_widths=(6, 6), fill=False),
+                ui.download_button("ps_dl", "Download database", class_="btn-primary"),
+                ui.hr(),
+                ui.layout_columns(
+                    ui.input_radio_buttons("ps_tab", "Table on its own", TABLES),
+                    ui.input_radio_buttons("ps_tfmt", "Format",
+                                           {"csv": "CSV", "json": "JSON (an array of rows)"}),
+                    col_widths=(7, 5), fill=False),
+                ui.download_button("ps_tdl", "Download table", class_="btn-primary"),
+                ui.output_ui("ps_export_note"))),
+        id="ps_tabs",
+    )
+    return ui.layout_sidebar(controls, ui.div(head, ui.output_ui("ps_placeholder"), tabs))
+
+
+def server(input, params, hidden, hidden_fig):
+    """Register the tab's outputs, and return the reactives the guide reads. params: the app's
+    reactive parameter set; hidden: whether rates are hidden (mystery population)."""
+
+    def start_date():
+        d = input.ps_start()
+        return str(d) if d else "2025-01-01"
+
+    @reactive.calc
+    @reactive.event(input.ps_run)
+    def sim():
+        p = params()
+        n = int(p["n"])
+        background = (n, np.asarray(p["mx"], float)) if input.ps_mort() == "tab" else None
+        migration = ((n, np.asarray(p["out"], float), np.asarray(p["inr"], float))
+                     if input.ps_mig() else None)
+        t = time.time()
+        pop = spehs_rust.simulate(model=MODEL,
+                                  years=num(input, "ps_years"),
+                                  burnin=num(input, "ps_burnin"),
+                                  seed=num(input, "ps_seed"),
+                                  scale=int(input.ps_scale() or 1),
+                                  seed_prevalence=float(input.ps_seedprev() or 0) / 100.0,
+                                  random_incidence=bool(input.ps_incidence()),
+                                  background=background, migration=migration)
+        pop.wall = time.time() - t
+        pop.app_params = params()
+        return pop
+
+    @reactive.calc
+    def ob():
+        pop = sim()
+        lo, hi = input.ps_found() or (90, 98)
+        k = num(input, "ps_sero")
+        fw = study.Fieldwork(
+            rounds_per_year=max(1, min(num(input, "ps_rpy"), 12)),
+            round_months=float(input.ps_months() or 3.0), found=(lo / 100.0, hi / 100.0),
+            start_date=start_date(),
+            sero=hdss.Serosurvey(every=max(k, 1), enabled=k > 0,
+                                 consent=float(input.ps_consent() or 80) / 100.0),
+            va=hdss.VerbalAutopsy(completion=float(input.ps_va() or 0) / 100.0,
+                                  sensitivity=float(input.ps_va_sens() or 80) / 100.0,
+                                  specificity=float(input.ps_va_spec() or 90) / 100.0,
+                                  enabled=float(input.ps_va() or 0) > 0))
+        # the household HDSS in Rust (spehs_hdss), on the fieldwork's own random stream
+        ob = spehs_hdss.observe(pop, fw.rounds_per_year, fw.round_months, tuple(fw.found),
+                                fw.sero, fw.va,
+                                # the run's own seed: the box may have changed since Run
+                                seed=spehs_hdss.stream_seed(int(pop.seed)))
+        ob["start_date"] = fw.start_date
+        return ob
+
+    @reactive.calc
+    def dbs():
+        # the SPEHR tables in Rust (spehs_spehr), one record of the run for both databases
+        pop, o, start = sim(), ob(), start_date()
+        rec = spehs_spehr.record(pop)
+        return {"truth": spehs_spehr.build_truth(pop, start, rec=rec)[0],
+                "observed": spehs_spehr.build_observed(pop, o, start, rec=rec)[0]}
+
+    def ad_args():
+        return int(input.ps_period() or 0), input.ps_ages() or "standard"
+
+    def ad(tabs):
+        # the periods and age groups as rows, for the DuckDB export (the SQL's own driver)
+        return study.ad(tabs, *ad_args())
+
+    # the SPEHR analyses in Rust (Sam, 2026-12-03); the SQL equivalents (spehs/spehr_sql.py)
+    # are kept equal by tests/test_spehr_analysis.py and write the DuckDB export's views
+    @reactive.calc
+    def truth_a():
+        return spehs_spehr.analyse(dbs()["truth"], *ad_args())
+
+    @reactive.calc
+    def obs_a():
+        return spehs_spehr.analyse(dbs()["observed"], *ad_args())
+
+    def period():
+        """The period shown: (its position, its label in the observed database). The periods
+        are calendar periods from the start of the record to its end, so the complete history's
+        have the same labels, but its last runs to the end of the record (a little after the
+        last visit); its periods are matched by position."""
+        labels = list(obs_a()["AD_Time_Intervals"]["Time_Interval"])
+        sel = input.ps_tsel()
+        k = labels.index(sel) if sel in labels else 0
+        return k, labels[k]
+
+    def rows(A, table, k):
+        """The rows of `table` in the database's `k`-th period."""
+        labels = list(A["AD_Time_Intervals"]["Time_Interval"])
+        r = A[table]
+        keep = r["Time_Interval"] == labels[k] if k < len(labels) else np.zeros(
+            len(r["Time_Interval"]), bool)
+        return {c: v[keep] for c, v in r.items()}
+
+    # ---------------------------------------------------------------- status and overview
+
+    @render.ui
+    def ps_placeholder():
+        if input.ps_run():
+            return None
+        return ui.div(
+            ui.p(ui.strong("Nothing simulated yet."), " Choose the model and settings on the "
+                 "left and press ", ui.strong("Run SPEHS"), ". The run simulates the population "
+                 "month by month (marriage, affairs, births, deaths, migration and HIV); a "
+                 "simulated HDSS then visits its households, with a serosurvey and verbal "
+                 "autopsies, and the tabs below compare what the HDSS observed with what "
+                 "happened."),
+            class_="alert alert-info", style="font-size:0.9rem")
+
+    @render.ui
+    def ps_status():
+        if not input.ps_run():
+            return ui.p("Press Run. A run of the default size takes a few seconds (longer in "
+                        "the browser version).", class_="text-muted mt-2",
+                        style="font-size:0.85rem")
+        pop = sim()
+        ev = yearly.totals(yearly_a()["truth"])
+        return ui.p(f"Done in {pop.wall:.1f} s ({pop.engine}): "
+                    f"{pop.series[0]['residents']:,} people at the start, "
+                    f"{pop.series[-1]['residents']:,} at the end. In the area over the record: "
+                    f"{ev['births']:,} births, {ev['deaths']:,} deaths, "
+                    f"{ev['marriages']:,} marriages, {ev['affairs']:,} affairs, "
+                    f"{ev['infections']:,} HIV infections.",
+                    class_="text-muted mt-2", style="font-size:0.85rem")
+
+    @render.ui
+    def ps_period_ui():
+        if not input.ps_run():
+            return None
+        labels = list(obs_a()["AD_Time_Intervals"]["Time_Interval"])
+        return ui.input_select("ps_tsel", "Period shown", labels, selected=labels[0])
+
+    @render.plot(alt="SPEHS overview: people, households, partnerships, polygyny, HIV prevalence and events per year over the record")
+    def ps_overview():
+        pop, o = sim(), ob()
+        S_ = pop.series
+        t = np.array([s["t"] for s in S_])
+        g = lambda k: np.array([s[k] for s in S_], float)  # noqa: E731
+        fig, axes = grid(3, 2, figsize=(10, 7.4))
+        ax = axes[0, 0]
+        ax.plot(t, g("residents"), color=COL_DET, lw=2, label="Living in the area")
+        ax.plot(t, g("away"), color=COL_STO, lw=1.4, label="Away (left, still alive)")
+        ax.set_title("People")
+        ax.legend(**LEGEND)
+        ax = axes[0, 1]
+        ax.plot(t, g("households"), color=COL_DET, lw=2)
+        ax.set_title("Households and mean size (orange)" if narrow() else
+                     "Households (black) and mean size (orange)")
+        ax2 = ax.twinx()
+        ax2.plot(t, g("mean_hh_size"), color=COL_F, lw=1.4)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            ax = axes[1, 0]
+            ax.plot(t, 100 * g("married_women_15_49") / g("women_15_49"), color=COL_F, lw=2,
+                    label="Women 15–49 married")
+            ax.plot(t, 100 * g("in_affair_15_49") / g("adults_15_49"), color=COL_M, lw=1.6,
+                    label="Adults 15–49 in an affair")
+            ax.set_title("Partnerships (%)")
+            ax.legend(**LEGEND)
+            ax = axes[1, 1]
+            ax.plot(t, 100 * g("polygynous_men") / g("married_men"), color=COL_M, lw=2)
+            ax.set_title("Married men with 2+ wives (%)")
+            ax = axes[2, 0]
+            ax.plot(t, 100 * g("hiv_15_49") / g("adults_15_49"), color=COL_TRUE, lw=2,
+                    ls="--", label="Complete history")
+        ts = o["tests"]
+        if len(ts["pid"]):
+            r = o["visits"]["round"][ts["visit"]]
+            done = ts["result"] >= 0
+            R = int(r.max()) + 1
+            tested = np.bincount(r[done], minlength=R)
+            pos = np.bincount(r[done & (ts["result"] == 1)], minlength=R)
+            k = tested > 0
+            ax.plot(np.arange(R)[k] * o["cycle"] + o["fieldwork"] / 2,
+                    100 * pos[k] / tested[k], color=COL_STO, lw=1.6, marker="o", ms=3,
+                    label="Serosurvey (tested)")
+        ax.set_title("HIV prevalence, ages 15–49 (%)")
+        ax.legend(**LEGEND)
+        ax = axes[2, 1]
+        # the year-by-year table's counts: events in the area, by calendar year of the record
+        H = yearly.history(pop, yearly_a()["truth"])
+        Y = len(H["year"]) - 1                         # the years; the last row is "End"
+        for key, col, lab in (("births", COL_F, "Births"), ("deaths", COL_DET, "Deaths"),
+                              ("infections", "#7c3aed", "HIV infections")):
+            ax.plot(np.arange(Y) + 0.5, H[key][:Y], color=col, lw=1.6, label=lab)
+        ax.set_title("Events per year in the area (complete history)")
+        ax.set_ylim(0, ax.get_ylim()[1] * 1.35)        # room for the legend above the lines
+        ax.legend(**LEGEND, loc="upper center", ncol=legend_cols(3))
+        for a in axes.ravel():
+            a.grid(alpha=0.25)
+            a.set_xlabel("Years since the HDSS started")
+        return fig
+
+    @render.ui
+    def ps_summary():
+        pop = sim()
+        a, b = pop.series[0], pop.series[-1]
+        ev = yearly.totals(yearly_a()["truth"])
+        pct = lambda x, y: f"{100 * x / y:.1f}%" if y else "—"  # noqa: E731
+        rows_ = [["People living in the area", f"{a['residents']:,}", f"{b['residents']:,}"],
+                 ["Away (alive, may return)", f"{a['away']:,}", f"{b['away']:,}"],
+                 ["Households", f"{a['households']:,}", f"{b['households']:,}"],
+                 ["Mean household size", fmt(a["mean_hh_size"]), fmt(b["mean_hh_size"])],
+                 ["Women 15–49 married", pct(a["married_women_15_49"], a["women_15_49"]),
+                  pct(b["married_women_15_49"], b["women_15_49"])],
+                 ["Adults 15–49 in an affair", pct(a["in_affair_15_49"], a["adults_15_49"]),
+                  pct(b["in_affair_15_49"], b["adults_15_49"])],
+                 ["HIV prevalence 15–49", pct(a["hiv_15_49"], a["adults_15_49"]),
+                  pct(b["hiv_15_49"], b["adults_15_49"])]]
+        events = [["Births", f"{ev['births']:,}"],
+                  ["Pregnancy losses", f"{ev['losses']:,}"],
+                  ["Deaths", f"{ev['deaths']:,}"],
+                  ["  of them AIDS", f"{ev['aids']:,}"],
+                  ["Marriages", f"{ev['marriages']:,}"],
+                  ["Separations", f"{ev['separations']:,}"],
+                  ["Affairs", f"{ev['affairs']:,}"],
+                  ["HIV infections", f"{ev['infections']:,}"],
+                  ["Out-migrations", f"{ev['out']:,}"],
+                  ["In-migrations", f"{ev['in']:,}"]]
+        note = "Model " + ", ".join(pop.p.switches.on()) + " (the Rust engine)."
+        return ui.div(ui.layout_columns(
+            html_table(["", "Start", "End"], rows_),
+            html_table(["Events in the area over the record (complete history)", "Number"],
+                       events),
+            col_widths=(7, 5)), ui.p(note, class_="text-muted", style="font-size:0.85rem"))
+
+    # ---------------------------------------------------------------- partnerships
+
+    @render.plot(alt="SPEHS partnerships at the end of the run by age and sex")
+    def ps_partners():
+        pop = sim()
+        P, H, U = pop.P, pop.H, pop.U
+        res = P.view("status") == S.RES
+        sex = P.view("sex")
+        age = pop.t - P.view("dob")
+        fig, axes = grid(2, 2, figsize=(10, 6.2))
+        ax = axes[0, 0]
+        edges = np.arange(10, 85, 5)
+        for s, col, lab in ((FEMALE, COL_F, "Women"), (MALE, COL_M, "Men")):
+            sel = res & (sex == s)
+            tot = np.histogram(age[sel], edges)[0]
+            for k, ls, what in (("n_marr", "-", "married"), ("n_aff", ":", "in an affair")):
+                yes = np.histogram(age[sel & (P.view(k) > 0)], edges)[0]
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    ax.plot(edges[:-1] + 2.5, 100 * yes / tot, color=col, lw=2, ls=ls,
+                            label=f"{lab}, {what}")
+        ax.set_title("By age at the end (%)")
+        ax.set_xlabel("Age")
+        ax.legend(**LEGEND)
+        ax = axes[0, 1]
+        nw = P.view("n_marr")[res & (sex == MALE) & (P.view("n_marr") > 0)]
+        if len(nw):
+            k = np.bincount(nw)[1:]
+            ax.bar(np.arange(1, len(k) + 1), k, color=COL_M, alpha=0.7)
+        ax.set_title("Married men by number of wives, at the end")
+        ax.set_xlabel("Wives")
+        ax = axes[1, 0]
+        sz = H.view("size")[H.view("size") > 0]
+        if len(sz):
+            k = np.bincount(sz)
+            ax.bar(np.arange(len(k)), k, color=COL_DET, alpha=0.6)
+            ax.set_title(f"Household size at the end (mean {sz.mean():.1f})")
+        ax.set_xlabel("People")
+        ax = axes[1, 1]
+        rec = U.view("start_ev") >= 0
+        ended = rec & ~np.isnan(U.view("end")) & (U.view("end_type") == S.SEPARATED)
+        for typ, col, lab in ((S.MARRIAGE, COL_DET, "Marriages"), (S.AFFAIR, COL_M, "Affairs")):
+            k = ended & (U.view("type") == typ)
+            d = (U.view("end") - U.view("start"))[k] * 12
+            if len(d):
+                ax.hist(np.minimum(d, 60), bins=np.arange(0, 62, 2), histtype="step", lw=1.6,
+                        color=col, label=f"{lab} ({k.sum():,} ended)", density=True)
+        ax.set_title("Length of partnerships that ended by separation (months)")
+        ax.legend(**LEGEND)
+        for a in axes.ravel():
+            a.grid(alpha=0.25)
+        return fig
+
+    # ---------------------------------------------------------------- HIV
+
+    @render.plot(alt="HIV prevalence and incidence by age from the complete history and the serosurvey, and deaths by cause")
+    def ps_hiv():
+        if hidden():
+            return hidden_fig("Mystery population: rates are hidden.")
+        kp, label = period()
+        At, Ao = truth_a(), obs_a()
+        ag = Ao["AD_Age_Groups"]
+        lab = list(ag["Age_Group"])
+        x = np.arange(len(lab))
+        fig, axes = plt.subplots(3, 1, figsize=(10, 9.5), layout="constrained")
+        pt, po = rows(At, "A_HIV_Prevalence", kp), rows(Ao, "A_HIV_Prevalence", kp)
+        ax = axes[0]
+        for s, col in (("Female", COL_F), ("Male", COL_M)):
+            k = pt["Sex"] == s
+            ax.plot(x, 100 * _f(pt["Prevalence_Person_Time"][k]), color=col, lw=1.3, ls="--",
+                    label=f"{s}s, complete history")
+            k = po["Sex"] == s
+            ax.plot(x, 100 * _f(po["Prevalence_Tested"][k]), color=col, lw=2, marker="o",
+                    ms=3, label=f"{s}s, serosurvey")
+        ax.set_title(f"HIV prevalence by age (%), {label}")
+        ax.legend(**LEGEND, ncol=2)
+        it, io = rows(At, "A_HIV_Incidence", kp), rows(Ao, "A_HIV_Incidence", kp)
+        ax = axes[1]
+        for s, col in (("Female", COL_F), ("Male", COL_M)):
+            k = (it["Sex"] == s) & (it["Source"] == "infections")
+            ax.plot(x, _f(it["Incidence_per_1000"][k]), color=col, lw=1.3, ls="--",
+                    label=f"{s}s, complete history")
+            k = (io["Sex"] == s) & (io["Source"] == "serosurvey")
+            ax.plot(x, _f(io["Incidence_per_1000"][k]), color=col, lw=2, marker="o", ms=3,
+                    label=f"{s}s, serosurvey")
+        ax.set_title(f"HIV incidence by age (per 1,000 person-years at risk), {label}")
+        ax.legend(**LEGEND, ncol=2)
+        for a in axes[:2]:
+            a.set_xticks(x)
+            a.set_xticklabels([v.replace(" Years", "") for v in lab], rotation=60, fontsize=7)
+            a.grid(alpha=0.25)
+        ax = axes[2]
+        et_, eo = rows(At, "A_Time_Sex_Age_Event_Rates", kp), \
+            rows(Ao, "A_Time_Sex_Age_Event_Rates", kp)
+        cats = ["AIDS", "Other"]
+        tv = [et_["Events"][et_["Event_Kind"] == f"Death: {c}"].sum() for c in cats]
+        ov = [eo["Events"][eo["Event_Kind"] == f"Death (VA): {c}"].sum() for c in cats]
+        nv = eo["Events"][eo["Event_Kind"] == "Death (VA): no VA"].sum()
+        xx = np.arange(2)
+        ax.bar(xx - 0.2, tv, 0.4, color=COL_TRUE, label="Complete history (true cause)")
+        ax.bar(xx + 0.2, ov, 0.4, color=COL_STO, label=f"Verbal autopsy ({int(nv):,} recorded "
+               "deaths without one)")
+        ax.set_xticks(xx)
+        ax.set_xticklabels(["AIDS", "Other causes"])
+        ax.set_title(f"Deaths by cause, {label}")
+        ax.legend(**LEGEND)
+        ax.grid(alpha=0.25, axis="y")
+        return fig
+
+    @render.ui
+    def ps_hiv_note():
+        o = ob()
+        ts = o["tests"]
+        done = ts["result"] >= 0
+        kp, label = period()
+        it = rows(truth_a(), "A_HIV_Incidence", kp)
+        mtct = int(it["New_Infections"][it["Source"] == "mother-to-child"].sum())
+        return ui.p(f"Serosurvey: {len(ts['pid']):,} tests offered, {done.sum():,} done, "
+                    f"{(ts['result'] == 1).sum():,} positive. Incidence from the serosurvey "
+                    "puts each seroconversion at the midpoint between the last negative and "
+                    "the first positive test (a person seroconverts at most once), and counts "
+                    "the time at risk between tests only while the person is observed. In the "
+                    "complete history, incidence counts infections after birth among those "
+                    f"not yet infected; mother-to-child infections at birth ({mtct:,} in "
+                    f"{label}) are counted apart.",
+                    class_="text-muted mt-2", style="font-size:0.85rem")
+
+    # ---------------------------------------------------------------- Lexis
+
+    @render.ui
+    def ps_window_ui():
+        H_ = float(sim().horizon)
+        return ui.input_slider("ps_window", "Years shown", 0.0, H_, (0.0, H_), step=1.0)
+
+    @render.plot(alt="Lexis diagram of sampled people: lives in the area, observed intervals, visits, tests, moves and deaths")
+    def ps_lexis():
+        pop, o = sim(), ob()
+        P = pop.P
+        Hz = pop.horizon
+        w0, w1 = input.ps_window() or (0.0, Hz)
+        ep = o["episodes"]
+        e_end = np.where(np.isfinite(ep["end"]), ep["end"], Hz)
+        inwin = (ep["start"] <= w1) & (e_end >= w0)
+        cand = np.unique(ep["pid"][inwin])
+        if input.ps_movers():
+            cand = np.intersect1d(cand, np.unique(ep["pid"][ep["end_kind"] == S.EV_OUT]))
+        fig, ax = plt.subplots(figsize=(10, 6.6), layout="constrained")
+        if not len(cand):
+            ax.text(0.5, 0.5, "Nobody to show", transform=ax.transAxes, ha="center", color=GREY)
+            return fig
+        k = max(1, min(num(input, "ps_npeople"), 200, len(cand)))
+        rng = np.random.default_rng([num(input, "ps_draw"), 7])
+        pick = np.sort(rng.choice(cand, k, replace=False))
+        dob = P.view("dob")
+        for i in np.flatnonzero(np.isin(ep["pid"], pick)):
+            p_ = ep["pid"][i]
+            x0, x1 = ep["start"][i], e_end[i]
+            ax.plot([x0, x1], [x0 - dob[p_], x1 - dob[p_]], color="#cbd5e1", lw=1.2, zorder=1)
+            if ep["end_kind"][i] == S.EV_OUT:
+                ax.scatter([x1], [x1 - dob[p_]], marker=">", s=26, color="#9ca3af", zorder=4)
+            if ep["start_kind"][i] == S.EV_IN:
+                ax.scatter([x0], [x0 - dob[p_]], marker=">", s=26, color="#059669", zorder=4)
+            if ep["end_kind"][i] == S.EV_DEATH:
+                ax.scatter([x1], [x1 - dob[p_]], marker="x", s=36, zorder=4,
+                           color="#111827" if ep["death_rec"][i] else "#9ca3af")
+        per = o["periods"]
+        for j in np.flatnonzero(np.isin(per["pid"], pick)):
+            p_ = per["pid"][j]
+            s0, s1 = per["start"][j], per["end"][j]
+            ax.plot([s0, s1], [s0 - dob[p_], s1 - dob[p_]], color=COL_STO, lw=2.6, zorder=2,
+                    solid_capstyle="butt")
+        hv = P.view("hiv")[pick] & (P.view("doi")[pick] < Hz)
+        for p_ in pick[hv]:
+            d = max(P.doi[p_], 0.0)
+            ax.scatter([d], [d - dob[p_]], marker="*", s=40, color="#dc2626", zorder=5)
+        oo = o["obs"]
+        so = np.isin(oo["pid"], pick)
+        ax.scatter(oo["t"][so], oo["t"][so] - dob[oo["pid"][so]], s=9, color=COL_STO, zorder=3,
+                   lw=0)
+        ts = o["tests"]
+        st = np.isin(ts["pid"], pick) & (ts["result"] >= 0)
+        ax.scatter(ts["t"][st], ts["t"][st] - dob[ts["pid"][st]], s=28, facecolors="none",
+                   edgecolors=np.where(ts["result"][st] == 1, "#dc2626", "#059669"), lw=1,
+                   zorder=4)
+        handles = [
+            Line2D([], [], color="#cbd5e1", lw=1.2, label="Living in the area (truth)"),
+            Line2D([], [], color=COL_STO, lw=2.6, label="Observed interval"),
+            Line2D([], [], marker="o", ls="", color=COL_STO, ms=4, label="Visit: found"),
+            Line2D([], [], marker="o", ls="", mfc="none", mec="#059669", ms=6,
+                   label="HIV test: negative"),
+            Line2D([], [], marker="o", ls="", mfc="none", mec="#dc2626", ms=6,
+                   label="HIV test: positive"),
+            Line2D([], [], marker="*", ls="", color="#dc2626", ms=8, label="HIV infection"),
+            Line2D([], [], marker=">", ls="", color="#9ca3af", label="Left the area"),
+            Line2D([], [], marker=">", ls="", color="#059669", label="Arrived or came back"),
+            Line2D([], [], marker="x", ls="", color="#111827", label="Death, recorded"),
+            Line2D([], [], marker="x", ls="", color="#9ca3af", label="Death, not recorded"),
+        ]
+        ax.legend(handles=handles, frameon=False, loc="upper center", ncol=legend_cols(5),
+                  bbox_to_anchor=(0.5, -0.11))
+        ax.set_xlim(w0, w1)
+        ax.set_xlabel("Years since the HDSS started" if narrow() else
+                      f"Years since the HDSS started ({start_date()})")
+        ax.set_ylabel("Age")
+        ax.set_title(f"Lexis diagram: {k} people")
+        ax.grid(alpha=0.2)
+        return fig
+
+    # ---------------------------------------------------------------- rates
+
+    @render.plot(alt="Death and fertility rates by age: input, complete history and observed")
+    def ps_rates():
+        if hidden():
+            return hidden_fig("Mystery population: rates are hidden.\n"
+                              "Estimate them from the exported observed data.")
+        pop = sim()
+        At, Ao = truth_a(), obs_a()
+        kp, label = period()
+        ag = Ao["AD_Age_Groups"]
+        edges = np.append(ag["Start_Age"], min(float(ag["Stop_Age"][-1]), 105.0))
+        p = pop.app_params
+        ages = np.asarray(p["ages"], float)
+        e_in = np.append(ages, ages[-1] + p["n"])
+        rt, ro = rows(At, "A_Time_Sex_Age_Rates", kp), rows(Ao, "A_Time_Sex_Age_Rates", kp)
+        order = {g: i for i, g in enumerate(ag["Age_Group"])}
+
+        def by_age(r, sex, col):
+            k = r["Sex"] == sex
+            out = np.full(len(order), np.nan)
+            for g, v, py in zip(r["Age_Group"][k], r[col][k], r["Person_Years_Observed"][k]):
+                out[order[g]] = v / 1000.0 if py > 0 else np.nan
+            return out
+
+        fig, axes = plt.subplots(3, 1, figsize=(10, 9.5), layout="constrained")
+        bg = pop.p.background_mx
+        for s_, sex, ax, col in ((FEMALE, "Female", axes[0], COL_F),
+                                 (MALE, "Male", axes[1], COL_M)):
+            if bg is not None:
+                ax.stairs(np.where(bg[s_] > 0, bg[s_], np.nan), e_in, baseline=None,
+                          color=COL_DET, lw=2.6, label="Mortality tab (background)")
+            else:
+                g = np.r_[0, 1, np.arange(5, 120, 5)]
+                q = -np.log1p(-pop.p.mx[s_]) * 12
+                ax.stairs(q[:len(g) - 1], g, baseline=None, color=COL_DET, lw=2.6,
+                          label="Gwembe background (SPEHS)")
+            for r, kw in ((rt, dict(color=COL_TRUE, lw=1.3, ls="--",
+                                    label="Complete history (truth)")),
+                          (ro, dict(color=col, lw=1.4, label="Observed (HDSS)"))):
+                y = by_age(r, sex, "Mx_per_1000")
+                ax.stairs(np.where(y > 0, y, np.nan), edges, baseline=None, **kw)
+            ax.set_yscale("log")
+            ax.set_xlim(0, 105)
+            ax.set_title(f"Death rates, {sex.lower()}s, {label} (all causes, HIV included)")
+            ax.set_ylabel("Deaths per person-year")
+            ax.legend(**LEGEND, loc="upper left")
+            ax.grid(alpha=0.25)
+        ax = axes[2]
+        ax.stairs(p["fx"], e_in, color=COL_DET, lw=2.6, label="Fertility tab (for comparison)")
+        tfr = {}
+        for name, r, kw in (("truth", rt, dict(color=COL_TRUE, lw=1.3, ls="--",
+                                                label="Complete history (truth)")),
+                            ("observed", ro, dict(color=COL_F, lw=1.4, label="Observed (HDSS)"))):
+            y = np.nan_to_num(by_age(r, "Female", "Fx_per_1000"))
+            ax.stairs(y, edges, **kw)
+            tfr[name] = float(np.sum(y * np.diff(edges)))
+        # births count for each parent: men's fertility, from the fathers' births
+        y = np.nan_to_num(by_age(ro, "Male", "Fx_per_1000"))
+        ax.stairs(y, edges, color=COL_M, lw=1.2, label="Men, observed (fathers' births)")
+        ax.set_xlim(10, 75)
+        ax.set_title(f"Fertility rates, {label}. TFR: Fertility tab {p['n'] * p['fx'].sum():.2f}"
+                     f", complete history {tfr['truth']:.2f}, observed {tfr['observed']:.2f}")
+        ax.set_xlabel("Age")
+        ax.set_ylabel("Births per woman-year")
+        ax.legend(**LEGEND)
+        ax.grid(alpha=0.25)
+        return fig
+
+    @render.ui
+    def ps_rates_note():
+        kp, label = period()
+        t, o = rows(truth_a(), "A_Time_Sex_Age_Rates", kp), \
+            rows(obs_a(), "A_Time_Sex_Age_Rates", kp)
+        s = lambda r, c: float(np.sum(r[c]))  # noqa: E731
+        # births count for each parent: a birth once, from the mothers' rows
+        b = lambda r: float(np.sum(r["Births_Observed"][r["Sex"] == "Female"]))  # noqa: E731
+        te, oe = s(t, "Person_Years_Observed"), s(o, "Person_Years_Observed")
+        return ui.p(
+            f"{label}. Complete history: {s(t, 'Deaths_Observed'):,.0f} deaths and "
+            f"{b(t):,.0f} births in {te:,.0f} person-years lived in the "
+            f"area. Observed: {s(o, 'Deaths_Observed'):,.0f} deaths and "
+            f"{b(o):,.0f} births in {oe:,.0f} observed person-years "
+            f"({100 * oe / max(te, 1e-9):.1f}% of the time lived in the area). Births and "
+            "deaths count when the person was observed; births count for both parents, so "
+            "men's fertility comes from the fathers' births.",
+            class_="text-muted mt-2", style="font-size:0.85rem")
+
+    @render.ui
+    def ps_kind_ui():
+        if not input.ps_run():
+            return None
+        kinds = sorted(set(obs_a()["A_Time_Sex_Age_Event_Rates"]["Event_Kind"]) |
+                       set(truth_a()["A_Time_Sex_Age_Event_Rates"]["Event_Kind"]))
+        sel = "Marriage" if "Marriage" in kinds else kinds[0]
+        return ui.input_select("ps_kind", "Rate of (A_Time_Sex_Age_Event_Rates)", kinds,
+                               selected=sel)
+
+    @render.plot(alt="Event rates by age from the SPEHR analysis")
+    def ps_event_rates():
+        if hidden():
+            return hidden_fig("Mystery population: rates are hidden.")
+        kp, label = period()
+        kind = input.ps_kind()
+        At, Ao = truth_a(), obs_a()
+        ag = Ao["AD_Age_Groups"]
+        lab = list(ag["Age_Group"])
+        x = np.arange(len(lab))
+        fig, ax = plt.subplots(figsize=(10, 4.2), layout="constrained")
+        for A, ls, name in ((At, "--", "complete history"), (Ao, "-", "observed")):
+            r = rows(A, "A_Time_Sex_Age_Event_Rates", kp)
+            for s, col in (("Female", COL_F), ("Male", COL_M)):
+                m = (r["Sex"] == s) & (r["Event_Kind"] == kind)
+                if m.any():
+                    ax.plot(x, _f(r["Rate_per_1000"][m]), color=col, ls=ls, lw=1.6,
+                            label=f"{s}s, {name}")
+        ax.set_xticks(x)
+        ax.set_xticklabels([v.replace(" Years", "") for v in lab], rotation=60, fontsize=7)
+        ax.set_title(f"{kind}: events per 1,000 person-years, {label}")
+        ax.legend(**LEGEND, ncol=2)
+        ax.grid(alpha=0.25)
+        return fig
+
+    # ---------------------------------------------------------------- one person
+
+    HEAD = ["Interval", "Start", "Stop", "Began with", "Ended with", "Years"]
+    HHEAD = ["Date", "Influence", "Observation", "Detail", "Other person", "Recorded"]
+
+    @reactive.calc
+    def state_keys():
+        out = {}
+        for name, T in dbs().items():
+            n = T["State_Numbers"]
+            k = n["Attribute_Type_ID"] == spehr.AT_KEY
+            out[name] = dict(zip(n["State_ID"][k].tolist(), n["State_Number"][k].tolist()))
+        return out
+
+    @reactive.effect
+    @reactive.event(sim)
+    @guarded
+    def _default_person():
+        # after each run (only then: not when the periods change), show someone with a full
+        # life: the most event kinds in the complete history (marriages, births, affairs,
+        # moves...), the lowest key among ties
+        h = truth_a()["A_Observed_Event_Histories"]
+        keys = [k for k, kind in zip(h["Person_Key"].tolist(), h["Kind"])
+                if kind is not None and k is not None]
+        if keys:
+            counts = np.bincount(np.asarray(keys, dtype=np.intp))   # intp: int32 in Pyodide
+            ui.update_numeric("ps_pid", value=int(np.argmax(counts)))
+        # the Networks panel: someone whose family, partners and infection draw readably
+        x = networks.example_person(truth_a(), networks.infection_types(dbs()["truth"]))
+        key = graph_people()["truth"].get(x, (None, None))[0] if x is not None else None
+        if key is not None:
+            ui.update_numeric("ps_gpid", value=key)
+
+    def interval_rows(A, key):
+        iv = A["A_Observed_Intervals"]
+        k = iv["Person_Key"] == key
+        return [[int(n_), str(a)[:10], str(b)[:10], sa, sb, fmt(y, 2)] for n_, a, b, sa, sb, y in
+                zip(iv["Interval"][k], iv["Start"][k], iv["Stop"][k], iv["Start_Type"][k],
+                    iv["Stop_Type"][k], iv["Years"][k])]
+
+    def history_rows(A, key, keys):
+        """The person's event history; the other person shown by simulation key (`keys`: SPEHR
+        state ID to key), as people are chosen here."""
+        h = A["A_Observed_Event_Histories"]
+        k = h["Person_Key"] == key
+        out = []
+        for n_, d, inf, oa, det, oth, rec in zip(h["Interval"][k], h["Event_Timestamp"][k],
+                                                  h["Influence_Name"][k],
+                                                  h["Observation_Action"][k], h["Detail"][k],
+                                                  h["Other_Person_ID"][k],
+                                                  h["Recorded_Timestamp"][k]):
+            o = keys.get(int(oth)) if oth is not None and oth == oth else None
+            out.append([f"{int(n_)}: {str(d)[:10]}", inf, oa, det or "",
+                        "" if o is None else str(o), str(rec)[:10]])
+        return out
+
+    @render.ui
+    def ps_person():
+        pop = sim()
+        i = num(input, "ps_pid")
+        P = pop.P
+        if not (0 <= i < P.n):
+            return ui.p(f"Keys go up to {P.n - 1:,}.", class_="text-muted")
+        sex = "female" if P.sex[i] == FEMALE else "male"
+        born = str(spehr.timestamps([P.dob[i]], start_date())[0])[:10]
+        extra = []
+        if P.mother[i] >= 0:
+            extra.append(f"mother {int(P.mother[i])}")
+        extra.append(f"sex drive {int(P.sex_drive[i])}")
+        if P.hiv[i]:
+            extra.append("HIV+ from " + str(spehr.timestamps([P.doi[i]], start_date())[0])[:10])
+        out = [ui.p(f"Person {i}: {sex}, born {born}; " + ", ".join(extra), class_="mt-2"),
+               ui.h6("Complete history: intervals in the area and the events within them")]
+        At, Ao = truth_a(), obs_a()
+        ti = interval_rows(At, i)
+        if not ti:
+            out.append(ui.p("Not in the record (born and died, or left for good, before it "
+                            "started).", class_="text-muted"))
+            return ui.div(*out)
+        out.append(html_table(HEAD, ti))
+        out.append(ui.div(html_table(HHEAD, history_rows(At, i, state_keys()["truth"])),
+                          class_="scroll-box", style="max-height:300px"))
+        out.append(ui.h6("What the HDSS recorded: observed intervals and event histories",
+                         class_="mt-3"))
+        oi = interval_rows(Ao, i)
+        if not oi:
+            out.append(ui.p("Never registered.", class_="text-muted"))
+            return ui.div(*out)
+        out.append(html_table(HEAD, oi))
+        out.append(ui.div(html_table(HHEAD, history_rows(Ao, i, state_keys()["observed"])),
+                          class_="scroll-box", style="max-height:340px"))
+        out.append(ui.p("Rows come from A_Observed_Intervals and A_Observed_Event_Histories: "
+                        "every event of the person within each interval, which starts and "
+                        "ends with a legal event. 'Other person' is the person on the other "
+                        "side of the event (the baby for a parent, the mother for a baby, the "
+                        "other spouse at a wedding or separation, the deceased for a widow, "
+                        "the source of an infection), shown by simulation key; 'Recorded' is "
+                        "the date of the visit that recorded it.",
+                        class_="text-muted", style="font-size:0.85rem"))
+        return ui.div(*out)
+
+    # ---------------------------------------------------------------- year by year
+
+    @reactive.calc
+    def yearly_a():
+        """Both databases' analyses with 1-year periods (the tab's own when those are chosen:
+        the age groups do not change the sums)."""
+        if ad_args()[0] == 1:
+            return {"truth": truth_a(), "observed": obs_a()}
+        return {name: spehs_spehr.analyse(T, 1, "standard") for name, T in dbs().items()}
+
+    def year_table():
+        if (input.ps_ytab() or "truth") == "truth":
+            return yearly.history(sim(), yearly_a()["truth"]), yearly.HISTORY
+        return yearly.recorded(yearly_a()["observed"]), yearly.RECORDED
+
+    @render.ui
+    def ps_year_table():
+        t, cols = year_table()
+        head, body = yearly.rows(t, cols)
+        truth = (input.ps_ytab() or "truth") == "truth"
+        note = ("The population on 1 January comes from the run's yearly snapshots (End: at the "
+                "end of the record). The year's events and rates come from the SPEHR analyses "
+                "of the complete history with 1-year periods: events to people while they are "
+                "in the area, per 1,000 person-years in the area. HIV infections include "
+                "mother-to-child ones." if truth else
+                "From the SPEHR analyses of the observed database with 1-year periods: what "
+                "the HDSS recorded, per 1,000 person-years observed. AIDS deaths are as the "
+                "verbal autopsies classified them; tests and positives come from the "
+                "serosurvey. The HDSS does not count the population on a date: compare "
+                "person-years.")
+        once = ("Marriages, separations and affairs are" if truth else
+                "Marriages and separations are")
+        return ui.div(ui.div(html_table(head, body), class_="scroll-box year-table",
+                             style="max-height:480px"),
+                      ui.p(f"{note} {once} counted for the woman, so once each.",
+                           class_="text-muted", style="font-size:0.85rem"))
+
+    def ydl_name():
+        return f"spehs_year_by_year_{input.ps_ytab() or 'truth'}.csv"
+
+    @render.download(filename=ydl_name)
+    def ps_ydl():
+        t, cols = year_table()
+        yield yearly.csv(t, cols)
+
+    # ---------------------------------------------------------------- nuptiality
+
+    def nyear():
+        ys = structure_view.years(structure_a()["truth"])
+        y = input.ps_nyear() if "ps_nyear" in input else None
+        return y if y in ys else ys[len(ys) // 2]
+
+    @render.ui
+    def ps_nyear_ui():
+        if not input.ps_run():
+            return None
+        ys = structure_view.years(structure_a()["truth"])
+        return ui.input_select("ps_nyear", "Marital status on 1 January of", ys,
+                               selected=ys[len(ys) // 2])
+
+    @render.plot(alt="Proportions currently married by age, women and men, on 1 January of the "
+                     "chosen year: the complete history, the record and the Gwembe sample")
+    def ps_married_by_age():
+        A = structure_a()
+        fig, axes = grid(1, 2, figsize=(10, 3.4))
+        nuptiality_view.draw_by_age(np.ravel(axes), (
+            (A["truth"], "Complete history", COL_DET, "-"),
+            (A["observed"], "Recorded", COL_STO, "--")), nyear())
+        return fig
+
+    @render.plot(alt="By year: women married, polygyny, the singulate mean age at marriage and "
+                     "women formerly married")
+    def ps_nuptiality():
+        A = structure_a()
+        fig, axes = grid(2, 2, figsize=(10, 4.7))
+        nuptiality_view.draw_by_year(axes, ((A["truth"], "Complete history", COL_DET, "-"),
+                                            (A["observed"], "Recorded", COL_STO, "--")))
+        return fig
+
+    @render.ui
+    def ps_nuptiality_note():
+        if not input.ps_run():
+            return None
+        return ui.p("Marital status on 1 January of each year: married (to one spouse, or to two "
+                    "or more), formerly married (widowed or separated), or never married. The "
+                    "black marks are the Gwembe Tonga sample's proportions married, averaged over "
+                    "1957–95 (Clark 2001, Tables 31–32), which v0.3's marriage odds were fitted "
+                    "to. The singulate mean age at marriage comes from the proportions never "
+                    "married (Hajnal). A marriage that ended before the record began is not in "
+                    "the record, so a few of the 'never married' had married before. From "
+                    "A_Time_Sex_Age_Marital_Status.",
+                    class_="text-muted mt-2", style="font-size:0.85rem")
+
+    # ---------------------------------------------------------------- fertility by year
+
+    @render.plot(alt="By year: the total fertility rate and the mean age at childbearing, the "
+                     "complete history and the record against the Gwembe sample; and conceptions, "
+                     "births and pregnancy losses per 1,000 women 15-49")
+    def ps_fertility():
+        if hidden():
+            return hidden_fig("Mystery population: rates are hidden.\n"
+                              "Estimate them from the exported observed data.")
+        A = structure_a()
+        fig, axes = grid(1, 3, figsize=(10, 3.3))
+        fertility_view.draw(np.ravel(axes), ((A["truth"], "Complete history", COL_DET, "-"),
+                                             (A["observed"], "Recorded", COL_STO, "--")))
+        return fig
+
+    @render.ui
+    def ps_fertility_note():
+        if not input.ps_run() or hidden():
+            return None
+        lost = fertility_view.lost(structure_a()["truth"])
+        start = ("" if num(input, "ps_burnin") else
+                 " With no burn-in, the first year's births include pregnancies under way at the "
+                 "start, some of them to girls under 15, so its mean age is low; a burn-in of a "
+                 "few years removes them.")
+        return ui.p("Fertility by year, from the age-specific rates of 5-year age groups (women "
+                    "of every age): the total fertility rate, and the mean age of the fertility "
+                    "schedule. The grey bands are the Gwembe Tonga sample's (Clark 2001, Table "
+                    "39). The HDSS records births, but not conceptions or pregnancy losses, so "
+                    "only the complete history has them"
+                    + (f": {100 * lost:.0f} losses per 100 conceptions in this run."
+                       if np.isfinite(lost) else ".")
+                    + start + " From A_Time_Sex_Age_Rates and A_Time_Sex_Age_Event_Rates with "
+                    "1-year periods.",
+                    class_="text-muted mt-2", style="font-size:0.85rem")
+
+    # ---------------------------------------------------------------- sources of infection
+
+
+    def sources_by(A, by):
+        """Infections by source and `by` (Time_Interval or Age_Group, in the analysis's order),
+        both sexes or one: {source: {key: count}} for 'all', 'Female', 'Male'."""
+        S = A["A_Time_Sex_Age_Infection_Sources"]
+        src, key = np.asarray(S["Source"], dtype=object), np.asarray(S[by], dtype=object)
+        sex, n = np.asarray(S["Sex"], dtype=object), np.asarray(S["Infections"], float)
+        keys = list(A["AD_Time_Intervals" if by == "Time_Interval" else "AD_Age_Groups"][by])
+        out = {}
+        for s, *_ in SOURCES:
+            for x in ("all", "Female", "Male"):
+                k = (src == s) & ((sex == x) if x != "all" else True)
+                out[(s, x)] = np.array([n[k & (key == g)].sum() for g in keys])
+        return keys, out
+
+    @render.plot(alt="New HIV infections by source: by year, and by age and sex over the record "
+                     "(complete history)")
+    def ps_sources():
+        if hidden():
+            return hidden_fig("Mystery population: rates are hidden.")
+        A = yearly_a()["truth"]
+        fig, axes = grid(1, 2, figsize=(10, 3.8))
+        ys, by_y = sources_by(A, "Time_Interval")
+        x = np.arange(len(ys))
+        bottom = np.zeros(len(ys))
+        for s, label, col in SOURCES:
+            axes[0].bar(x, by_y[(s, "all")], bottom=bottom, color=col, label=label, width=0.8)
+            bottom += by_y[(s, "all")]
+        step = max(1, -(-len(ys) // 8))           # at most 8 labels
+        axes[0].set_xticks(x[::step], [y.split("-")[0] for y in ys][::step], fontsize=8)
+        axes[0].set_title("New infections a year, by source", fontsize=10)
+        axes[0].grid(alpha=0.25, axis="y")
+        A5 = structure_a()["truth"]
+        ages, by_a = sources_by(A5, "Age_Group")
+        start = structure_view.starts(A5)
+        keep = [i for i, g in enumerate(ages) if start[g] < 65]     # few infections after 65
+        y = np.arange(len(keep))
+        for side, sex in ((-1, "Male"), (1, "Female")):
+            left = np.zeros(len(keep))
+            for s, _label, col in SOURCES:
+                v = by_a[(s, sex)][keep] * side
+                axes[1].barh(y, v, left=left, color=col, height=0.85)
+                left += v
+        axes[1].set_yticks(y, [f"{start[ages[i]]:.0f}" for i in keep], fontsize=8)
+        axes[1].set_ylabel("Age")
+        axes[1].axvline(0, color=GREY, lw=0.6)
+        ticks = axes[1].get_xticks()
+        axes[1].set_xticks(ticks, [f"{abs(int(t))}" for t in ticks], fontsize=8)
+        axes[1].set_title("Over the record, by age: men left, women right", fontsize=10)
+        handles, labels = axes[0].get_legend_handles_labels()
+        axes[1].legend(handles, labels, fontsize=8, frameon=False, loc="upper right")
+        return fig
+
+    @render.ui
+    def ps_sources_note():
+        if not input.ps_run() or hidden():
+            return None
+        _, by_y = sources_by(yearly_a()["truth"], "Time_Interval")
+        tot = {s: by_y[(s, "all")].sum() for s, *_ in SOURCES}
+        n = sum(tot.values())
+        share = "; ".join(f"{label.lower()} {100 * tot[s] / n:.0f}%" for s, label, _ in SOURCES
+                          if tot[s]) if n else "none"
+        return ui.p(f"Who infected whom, in the complete history ({int(n):,} infections: "
+                    f"{share}). The source is the person who transmitted the infection: a "
+                    "spouse or an affair partner (by their union), the mother at birth, or no "
+                    "one (infection from outside the population). The HDSS records no "
+                    "infections or sources: a serosurvey sees only who tests positive. From "
+                    "A_Time_Sex_Age_Infection_Sources.",
+                    class_="text-muted mt-2", style="font-size:0.85rem")
+
+    # ---------------------------------------------------------------- structure
+
+    @reactive.calc
+    def structure_a():
+        """Both databases' analyses with 1-year periods and 5-year age groups (the tab's own
+        when those are chosen)."""
+        if ad_args() == (1, "five"):
+            return {"truth": truth_a(), "observed": obs_a()}
+        return {name: spehs_spehr.analyse(T, 1, "five") for name, T in dbs().items()}
+
+    def syear():
+        ys = structure_view.years(structure_a()["truth"])
+        y = input.ps_syear() if "ps_syear" in input else None
+        return y if y in ys else ys[len(ys) // 2]
+
+    @render.ui
+    def ps_syear_ui():
+        if not input.ps_run():
+            return None
+        ys = structure_view.years(structure_a()["truth"])
+        return ui.input_select("ps_syear", "Year (the counts are on 1 January)", ys,
+                               selected=ys[len(ys) // 2])
+
+    @render.plot(alt="Age-sex pyramids on 1 January of the chosen year: the complete history "
+                     "and what the HDSS recorded")
+    def ps_pyramids():
+        A, y = structure_a(), syear()
+        fig, axes = grid(1, 2, figsize=(10, 4.2))
+        lim = structure_view.draw_pyramid(axes[0], A["truth"], y, "Complete history")
+        structure_view.draw_pyramid(axes[1], A["observed"], y, "What the HDSS recorded",
+                                    xmax=lim)
+        np.ravel(axes)[0].legend(fontsize=8, frameon=False, loc="upper right")
+        return fig
+
+    @render.plot(alt="People by the size of their household on 1 January of the chosen year: "
+                     "the complete history and what the HDSS recorded")
+    def ps_households():
+        A, y = structure_a(), syear()
+        fig, ax = plt.subplots(figsize=(10, 3.2), layout="constrained")
+        structure_view.draw_households(ax, ((A["truth"], "Complete history", COL_TRUE),
+                                            (A["observed"], "Recorded", COL_STO)), y)
+        return fig
+
+    @render.plot(alt="By year: the dependency ratio, the mean household size, and children "
+                     "under 15 living with their mother and whose mother has died")
+    def ps_structure():
+        A = structure_a()
+        fig, axes = grid(2, 2, figsize=(10, 4.7))
+        structure_view.draw_by_year(axes, ((A["truth"], "Complete history", COL_DET, "-"),
+                                           (A["observed"], "Recorded", COL_STO, "--")))
+        return fig
+
+    @render.ui
+    def ps_structure_note():
+        if not input.ps_run():
+            return None
+        return ui.p("Counted on 1 January of each year: everyone alive and in the area (complete "
+                    "history), or under observation then (recorded). On 1 January of the first "
+                    "year the HDSS has seen no one: its first round takes months. A household is "
+                    "where a person's residence is current then; the record knows a residence "
+                    "only between the visits that saw it, so some people, children among them, "
+                    "have no household recorded on a date and count as not with their mother. A "
+                    "mother is the one recorded at the child's birth. From "
+                    "A_Time_Sex_Age_Population, A_Time_Household_Sizes and A_Time_Age_Mothers.",
+                    class_="text-muted mt-2", style="font-size:0.85rem")
+
+    # ---------------------------------------------------------------- networks
+
+    @render.plot(alt="Partner networks: the share of people with a partner by the size of "
+                     "their network, in the complete history and as the HDSS recorded it")
+    def ps_networks():
+        fig, axes = grid(1, 2, figsize=(10, 3.3))
+        for ax, (A, title) in zip(axes, ((truth_a(), "Complete history"),
+                                         (obs_a(), "What the HDSS recorded"))):
+            share, n, _ = networks.size_shares(A)
+            x = np.arange(len(networks.SIZE_BINS))
+            ax.bar(x, share, color=COL_STO, width=0.75)
+            slant = dict(rotation=40, ha="right") if narrow() else {}
+            ax.set_xticks(x, [b[2].replace("\n", " ") if slant else b[2]
+                              for b in networks.SIZE_BINS], fontsize=8, **slant)
+            ax.set_ylim(0, 100)
+            ax.set_xlabel("Size of the person's network")
+            ax.set_ylabel("% of people with a partner")
+            ax.set_title(f"{title}\n{n:,} people with a partner", fontsize=10)
+            ax.grid(alpha=0.25, axis="y")
+        return fig
+
+    @render.ui
+    def ps_networks_note():
+        _, nt, lt = networks.size_shares(truth_a())
+        _, no, lo = networks.size_shares(obs_a())
+        pct = f" ({100 * lt / nt:.0f}% of them)" if nt else ""
+        return ui.p(f"A partner network links people through their partners, their partners' "
+                    f"partners, and so on, over the whole record (not at one moment). In the "
+                    f"complete history {nt:,} people had a partner, in a marriage or an affair, "
+                    f"and the largest network holds {lt:,}{pct}. The HDSS records marriages but "
+                    f"not affairs: it saw {no:,} people with a spouse, and its largest network "
+                    f"holds {lo:,}. HIV spreads through the network the HDSS cannot see. From "
+                    "A_Partner_Networks.", class_="text-muted mt-2", style="font-size:0.85rem")
+
+    @reactive.calc
+    def graph_people():
+        return {name: networks.people(T) for name, T in dbs().items()}
+
+    def graph_ids():
+        """The chosen person's Person_ID in each database (None if not in it)."""
+        key = num(input, "ps_gpid")
+        return {name: next((pid for pid, (k, _) in who.items() if k == key), None)
+                for name, who in graph_people().items()}
+
+    @render.plot(alt="The chosen person's family tree: ancestors to great-grandparents, "
+                     "children and grandchildren, in the complete history and as recorded")
+    def ps_family():
+        ids = graph_ids()
+        fig, axes = grid(1, 2, figsize=(10, 3.6))
+        who = graph_people()
+        networks.draw_family(axes[0], truth_a(), who["truth"], ids["truth"],
+                             "Family: complete history")
+        networks.draw_family(axes[1], obs_a(), who["observed"], ids["observed"],
+                             "Family: recorded")
+        return fig
+
+    @render.plot(alt="The chosen person's partners and their partners, in the complete "
+                     "history and as recorded; marriages solid, affairs dashed")
+    def ps_partner_graph():
+        ids = graph_ids()
+        fig, axes = grid(1, 2, figsize=(10, 3.8))
+        who = graph_people()
+        networks.draw_partners(axes[0], truth_a(), who["truth"], ids["truth"],
+                               "Partners: complete history")
+        networks.draw_partners(axes[1], obs_a(), who["observed"], ids["observed"],
+                               "Partners: recorded")
+        return fig
+
+    @render.plot(alt="The HIV transmission chain through the chosen person, in the complete "
+                     "history and as recorded")
+    def ps_chain():
+        ids = graph_ids()
+        fig, axes = grid(1, 2, figsize=(10, 2.6))
+        who = graph_people()
+        for ax, name, A, title in ((axes[0], "truth", truth_a(), "Infections: complete history"),
+                                   (axes[1], "observed", obs_a(), "Infections: recorded")):
+            networks.draw_chain(ax, A, who[name], ids[name],
+                                networks.infection_types(dbs()[name]), title)
+        return fig
+
+    @render.ui
+    def ps_graph_note():
+        return ui.p("Drawn from the graph extracts: the family from A_Kin (parents come from "
+                    "the birth's mother and father influences, the counterparts of the "
+                    "baby's birth); partners from A_Partners (memberships of unions); the "
+                    "chain from A_Relations (the source of each infection). Women orange, men "
+                    "blue; numbers are simulation keys, the chosen person ringed. The "
+                    "Export tab downloads the whole network as GraphML, for Gephi or "
+                    "Cytoscape.", class_="text-muted mt-2", style="font-size:0.85rem")
+
+    # ---------------------------------------------------------------- rounds and export
+
+    @render.ui
+    def ps_rounds():
+        rs = spehs_spehr.rounds_table(ob())
+        st = spehr.timestamps(rs["start"], start_date())
+        en = spehr.timestamps(rs["end"], start_date())
+        r_ = [[int(r), str(a)[:10], str(b)[:10], f"{100 * f:.1f}%", f"{v:,}", f"{fo:,}",
+               f"{po:,}", f"{to:,}", f"{td:,}"] for r, a, b, f, v, fo, po, to, td in
+              zip(rs["round"], st, en, rs["found_rate"], rs["households_visited"],
+                  rs["households_found"], rs["people_observed"], rs["tests_offered"],
+                  rs["tests_done"])]
+        return ui.div(html_table(["Round", "Starts", "Fieldwork ends", "Found rate",
+                                  "Households visited", "Found", "People observed",
+                                  "Tests offered", "Tests done"], r_),
+                      class_="scroll-box", style="max-height:600px")
+
+    @render.ui
+    def ps_export_note():
+        if not input.ps_run():
+            return ui.p("Run SPEHS first.", class_="text-muted mt-2")
+        T, O = dbs()["truth"], dbs()["observed"]
+        nt, no = spehr.counts(T), spehr.counts(O)
+        return ui.div(
+            ui.p(f"Complete history: {nt['States']:,} states, {nt['Events']:,} events, "
+                 f"{nt['Influences']:,} influences. Observed: {no['States']:,} states, "
+                 f"{no['Events']:,} events, {no['Influences']:,} influences.",
+                 class_="text-muted mt-3"),
+            ui.p("Both databases follow the SPEHR 2.0 example schema, with SPEHS's partnerships, "
+                 "pregnancies, infections and HIV tests added. Their meaning is in the metadata "
+                 "tables each one carries (the *_Types tables, the analysis concepts, "
+                 "Metadata_Version). They hold the results of the analyses for the periods and "
+                 "age groups chosen on the left. A_Observed_Event_Histories lists every event of "
+                 "each person within each observed interval; A_Observed_Intervals is enough to "
+                 "compute fertility and mortality rates.", class_="text-muted"),
+            ui.p("The app computes the analyses in Rust. The DuckDB file also holds them as SQL, "
+                 "kept equal to the Rust: the Select_ views and the tmp_ and A_ tables, and the "
+                 "views Check_Influences, Check_State_Lives and Check_During, which list any "
+                 "breach of the metadata's rules (they are empty). A_Dropped_Influences lists "
+                 "any influence row the analyses could not read (it is empty too). "
+                 "A_Partner_Networks is a view, computed when queried. GraphML holds the "
+                 "persons and the relations and partnerships between them, for Gephi or "
+                 "Cytoscape.",
+                 class_="text-muted"))
+
+    def db_choice():
+        db = input.ps_db() or "observed"
+        out = {}
+        if db in ("observed", "both"):
+            out["observed"] = (dbs()["observed"], obs_a)
+        if db in ("truth", "both"):
+            out["truth"] = (dbs()["truth"], truth_a)
+        return out
+
+    def dl_name():
+        db, f = input.ps_db() or "observed", input.ps_fmt() or "duckdb"
+        return f"spehs_{db}_{f}.zip" if db == "both" or f == "csv" else f"spehs_{db}.{f}"
+
+    @render.download(filename=dl_name)
+    def ps_dl():
+        f = input.ps_fmt() or "duckdb"
+        files = {}
+        for name, (tabs, analysis) in db_choice().items():
+            if f == "duckdb":
+                files[f"spehs_{name}.duckdb"] = spehr.to_duckdb(tabs, ad=ad(tabs))
+                continue
+            if f == "graphml":
+                files[f"spehs_{name}.graphml"] = spehr.to_graphml(tabs, analysis())
+                continue
+            full = dict(tabs, **analysis())
+            if f == "json":
+                files[f"spehs_{name}.json"] = spehr.to_json(full)
+            else:
+                for k, v in full.items():
+                    files[f"{name}/{k}.csv"] = spehr.table_csv(v)
+        yield next(iter(files.values())) if len(files) == 1 else spehr.zip_files(files)
+
+    def tdl_name():
+        db, t, f = input.ps_db() or "observed", input.ps_tab() or "intervals", \
+            input.ps_tfmt() or "csv"
+        return f"spehs_{t}_{f}.zip" if db == "both" else f"spehs_{db}_{t}.{f}"
+
+    @render.download(filename=tdl_name)
+    def ps_tdl():
+        t, f = input.ps_tab() or "intervals", input.ps_tfmt() or "csv"
+        files = {}
+        for name, (_tabs, analysis) in db_choice().items():
+            tab = analysis()[study.KEY_TABLES[t]]
+            files[f"spehs_{name}_{t}.{f}"] = spehr.table_csv(tab) if f == "csv" else \
+                spehr.table_json(tab)
+        yield next(iter(files.values())) if len(files) == 1 else spehr.zip_files(files)
+
+    # what the guide's texts read (guides.FACTS["ps"])
+    return {"sim": sim, "yearly_a": yearly_a, "structure_a": structure_a, "syear": syear,
+            "nyear": nyear, "sources_by": sources_by}
+
+
+def _f(a):
+    """Object arrays with None -> floats with NaN."""
+    return np.array([np.nan if v is None else v for v in np.asarray(a, dtype=object)], float)

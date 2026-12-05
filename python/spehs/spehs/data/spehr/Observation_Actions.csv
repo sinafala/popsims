@@ -1,0 +1,5 @@
+Observation_Action_ID,Observation_Action_Name,Observation_Action_Description
+1,Start,Observation of the state starts
+2,Stop-Start,Observation stops and restarts (a routine observation)
+3,Stop,Observation of the state stops
+4,No change,No effect on observation

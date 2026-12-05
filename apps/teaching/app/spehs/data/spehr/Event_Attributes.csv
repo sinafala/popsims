@@ -1,0 +1,13 @@
+Event_Type_ID,Attribute_Type_ID,Event_Attribute_Name,Event_Attribute_Description
+1,1,Initiation name,Name of initiation
+2,1,Observation name,Name of observation
+3,1,Birth name,Name of birth
+4,1,Death name,Name of death
+5,1,Move name,Name of move
+2,7,Observation round,Fieldwork round of a visit
+2,8,Observation found,Whether the visit found the household
+5,9,Move kind,Return or first arrival
+4,13,Death cause,True cause of death
+4,14,Death VA cause,Cause of death by verbal autopsy
+13,15,HIV test result,Result of the test
+14,1,End of record name,Name of the end of the record

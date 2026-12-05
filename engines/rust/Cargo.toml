@@ -1,0 +1,47 @@
+[package]
+name = "spehs"
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.85"
+description = "SPEHS: the Access SPEHS population simulator (v0.0) and its versions (engines/VERSIONS.md)"
+publish = false
+
+[lib]
+name = "spehs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "spehs-rust"
+path = "src/main.rs"
+
+# The workspace: this package (the SPEHS engine) at the root, so its paths stay as the contracts
+# and docs give them, and the other crates under crates/ (docs/design/app-rust.md).
+[workspace]
+members = ["crates/prng", "crates/demog", "crates/hdss", "crates/spehr", "crates/population", "crates/py"]
+# `cargo test` and `cargo build` at the root: the pure-Rust crates. The Python extension builds
+# with maturin (Makefile: rust-py, rust-wasm).
+default-members = [".", "crates/prng", "crates/demog", "crates/hdss", "crates/spehr", "crates/population"]
+
+# The main crate uses the standard library only, and the workspace's generator.
+[dependencies]
+prng = { path = "crates/prng" }
+
+[dev-dependencies]
+# Reads engines/tests/golden-v0.0.json. `float_roundtrip` makes number parsing correctly rounded,
+# so golden doubles are compared bit for bit.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+# Unwind, not abort: Python bindings (PyO3) turn a panic into a Python exception only when the
+# panic unwinds; with abort it would kill the interpreter. No input makes the library panic, so
+# this matters only for a bug. Measured cost: 0.5% of a 480-month run (CHANGELOG.md, 0.1.1).
+panic = "unwind"
+# No fast-math of any kind: Rust never contracts a*b+c into a fused multiply-add, and this crate
+# never calls mul_add (contract section 4).
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"

@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use popsims, please cite the dissertation and this repository."
+title: "popsims: population simulations for teaching"
+type: software
+authors:
+  - family-names: Clark
+    given-names: Samuel J.
+license-url: "https://polyformproject.org/licenses/noncommercial/1.0.0"
+repository-code: "https://github.com/sinafala/popsims"
+url: "https://sinafala.github.io/popsims/"
+preferred-citation:
+  type: thesis
+  thesis-type: "PhD dissertation"
+  title: "An investigation into the impact of HIV on population dynamics in Africa"
+  authors:
+    - family-names: Clark
+      given-names: Samuel J.
+  institution:
+    name: "University of Pennsylvania"
+  year: 2001

@@ -1,0 +1,25 @@
+# The app's tests on every push and pull request: the Rust extension built from the source, then
+# the tests of apps/teaching/tests (which run every guided example in Shiny's test server).
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Packages and the Rust extension
+        run: |
+          python -m pip install -r requirements.txt maturin==1.16.0
+          cd engines/rust/crates/py && maturin build --release --out dist && pip install dist/*.whl
+      - name: Tests
+        run: python -m pytest -q -p no:cacheprovider apps/teaching/tests

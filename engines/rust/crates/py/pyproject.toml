@@ -1,0 +1,11 @@
+# The Python extension `spehs_rs`, built by maturin: natively for the app's Python
+# (make rust-py) and for Pyodide, the browser build's Python (make rust-wasm).
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "spehs-rs"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["numpy"]

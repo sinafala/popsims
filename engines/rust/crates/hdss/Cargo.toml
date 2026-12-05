@@ -1,0 +1,16 @@
+[package]
+name = "hdss"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Observation by a simulated HDSS or census: exact event dates, fieldwork rounds, observed rates"
+publish = false
+
+# Standard library only (and the workspace's crates), so it builds for every target.
+[dependencies]
+demog = { path = "../demog" }
+prng = { path = "../prng" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"

@@ -1,0 +1,252 @@
+"""Constants and helpers shared by the app's UI and server modules."""
+
+import functools
+import inspect
+import itertools
+import json
+import sys
+import traceback
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np
+import warnings
+from shiny import ui
+from shiny.session import get_current_session
+
+# render.download still works in every Shiny version we target; silence its deprecation note
+warnings.filterwarnings("ignore", message=".*render.download is deprecated.*")
+
+# fixed dpi: shiny sizes the image in pixels from it, so text size is the same everywhere
+plt.rcParams.update({"figure.dpi": 96, "font.size": 10, "axes.titlesize": 11,
+                     "axes.labelsize": 10, "legend.fontsize": 9, "xtick.labelsize": 9,
+                     "ytick.labelsize": 9})
+
+FEMALE, MALE = 0, 1
+COL_F, COL_M = "#c2410c", "#1d4ed8"
+COL_DET, COL_STO = "#111827", "#2563eb"
+GREY = "#6b7280"
+MAX_KEEP_MICRO = 20
+RUN_TOKENS = itertools.count()
+MAX_ALIVE = 400_000
+PLOTLY_JS = "https://cdn.plot.ly/plotly-2.35.2.min.js"
+
+# schedule plots: axes fill this fraction of the width, and the nudge buttons line up with it
+AX_LEFT, AX_RIGHT = 0.08, 0.99
+LABELS5 = [f"{a}-{a + 4}" for a in range(0, 100, 5)] + ["100+"]
+
+CSS = """
+.nudge-grid {display:grid; gap:0; margin-top:2px;}
+.nudge-cell {display:flex; flex-direction:column; align-items:center; min-width:0;}
+.nudge-cell .btn {padding:0 !important; font-size:9px !important; line-height:1.25 !important;
+                  width:92%; min-width:0; margin:1px 0 !important;}
+.nudge-lab {font-size:10px; color:#4b5563; white-space:nowrap; overflow:hidden;}
+.readout {font-size:0.85rem;}
+.card .nav-tabs .nav-link {padding:.45rem .6rem;}   /* sub-tabs fit one row at 1,440 px */
+/* long tables scroll in a box, their header kept in view */
+.scroll-box {overflow:auto; border-bottom:1px solid #dee2e6; margin-bottom:.75rem;}
+.scroll-box table {margin-bottom:0;}
+.about-text {max-width:52rem;}   /* a readable line length for the About text */
+.nudge-choice .shiny-input-container {margin-bottom:0 !important; width:auto;}
+.scroll-box thead th {position:sticky; top:0; background:#fff; z-index:1;}
+/* the year-by-year table: wide, so smaller, with the year kept in view when it scrolls across */
+.year-table table {font-size:0.8rem;}
+.year-table td:first-child, .year-table th:first-child {position:sticky; left:0;
+                                                        background:#fff; z-index:2;}
+.year-table thead th:first-child {z-index:3;}
+/* on a phone, figures of side-by-side panels are drawn stacked (common.grid): taller boxes */
+@media (max-width: 600px) {
+  #ps_overview {height:1500px !important;}
+  #ps_partners {height:1100px !important;}
+  #ob_mx {height:760px !important;}
+  #ps_networks {height:640px !important;}
+  #ps_family {height:700px !important;}
+  #ps_partner_graph {height:760px !important;}
+  #ps_chain {height:480px !important;}
+  #ps_pyramids {height:800px !important;}
+  #ps_sources {height:760px !important;}
+  #ps_fertility {height:900px !important;}
+  #ps_married_by_age {height:680px !important;}
+  #ps_nuptiality {height:1000px !important;}
+  #ps_structure {height:1000px !important;}
+}
+"""
+
+
+# on a phone the menu folds behind a button: close it once a tab is chosen, so the tab shows
+NAV_JS = """
+document.addEventListener('click', function (e) {
+  var a = e.target.closest('.navbar-collapse .nav-link');
+  if (!a) return;
+  var c = a.closest('.navbar-collapse');
+  if (c && c.classList.contains('show') && window.bootstrap) {
+    window.bootstrap.Collapse.getOrCreateInstance(c).hide();
+  }
+});
+"""
+
+
+# ----------------------------------------------------------------------------- helpers
+
+def html_table(headers, rows):
+    head = "".join(f"<th>{h}</th>" for h in headers)
+    body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
+    return ui.HTML(f'<table class="table table-sm table-striped" style="font-size:0.82rem">'
+                   f"<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>")
+
+
+def age_labels(ages, n):
+    return [f"{a}+" if i == len(ages) - 1 else (f"{a}" if n == 1 else f"{a}-{a + n - 1}")
+            for i, a in enumerate(ages)]
+
+
+# The number boxes: id -> (smallest, largest, default, step). A box's min and max guide its
+# arrows but not typing (a negative seed reached the Rust as an unsigned number and ended the
+# session: found by tools/explore.py, 2026-12-04). So every box is made by number(), its value
+# is read through num(), which clamps it, and keep_numbers() puts a clamped value back in the box.
+SEED_MAX = 2**31 - 1
+NUMBERS = {
+    "years": (5, 300, 100, 5), "n0": (10, 200_000, 1000, 100), "reps": (1, 100, 10, 1),
+    "seed": (0, SEED_MAX, 1, 1), "sf_run": (1, 100, 1, 1), "sp_run": (1, 100, 1, 1),
+    "rep_show": (1, 100, 1, 1), "sr_run": (1, 100, 1, 1),
+    "ob_rpy": (1, 12, 2, 1), "ob_npeople": (5, 200, 40, 5), "ob_draw": (1, 10**6, 1, 1),
+    "ob_pid": (0, 10**9, 0, 1),
+    "ps_years": (1, 60, 15, 1), "ps_burnin": (0, 100, 0, 1), "ps_seed": (0, SEED_MAX, 1, 1),
+    "ps_rpy": (1, 12, 2, 1), "ps_sero": (0, 12, 2, 1), "ps_npeople": (5, 200, 30, 5),
+    "ps_draw": (1, 10**6, 1, 1), "ps_pid": (0, 10**9, 0, 1), "ps_gpid": (0, 10**9, 0, 1),
+    "sc_years": (5, 40, 20, 1), "sc_seed": (0, SEED_MAX, 1, 1)}
+
+
+def number(id, label):
+    """A number box with its NUMBERS range, default and step."""
+    lo, hi, default, step = NUMBERS[id]
+    return ui.input_numeric(id, label, default, min=lo, max=hi, step=step)
+
+
+def num(input, id):
+    """A number box's value as the app uses it: a whole number in its range; the default if the
+    box is empty or holds something else."""
+    lo, hi, default, _ = NUMBERS[id]
+    try:
+        v = float(input[id]())
+    except (TypeError, ValueError):
+        return default
+    if not np.isfinite(v):
+        return default
+    return int(max(lo, min(hi, round(v))))
+
+
+def guarded(fn):
+    """A reactive effect that must not end the session. Shiny closes the session when an
+    effect raises (a run whose database failed its checks did so: found by tools/explore.py,
+    2026-12-04); this one prints the error, with its traceback, to the server's log and stops,
+    and the outputs that need the same values show the error. Shiny's silent exceptions (from
+    req()) pass through. Put it under @reactive.effect (and any @reactive.event)."""
+    from shiny.types import SilentCancelOutputException, SilentException
+
+    silent = (SilentException, SilentCancelOutputException)
+
+    def report(e):
+        print(f"guarded effect {fn.__name__}: {type(e).__name__}: {e}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+
+    if inspect.iscoroutinefunction(fn):
+        @functools.wraps(fn)
+        async def run_async(*a, **k):
+            try:
+                return await fn(*a, **k)
+            except silent:
+                raise
+            except Exception as e:
+                report(e)
+        return run_async
+
+    @functools.wraps(fn)
+    def run(*a, **k):
+        try:
+            return fn(*a, **k)
+        except silent:
+            raise
+        except Exception as e:
+            report(e)
+    return run
+
+
+def keep_numbers(input):
+    """Put each number box's clamped value back in the box when it was typed out of range or
+    as a fraction, so the box shows what the app uses (once, from app.server)."""
+    from shiny import reactive
+
+    def watch(i):
+        @reactive.effect
+        @reactive.event(input[i], ignore_init=True)
+        def _():
+            v = input[i]()
+            if v is None:
+                return
+            n = num(input, i)
+            if v != n:
+                ui.update_numeric(i, value=n)
+
+    for i in NUMBERS:
+        watch(i)
+
+
+def narrow(limit=600):
+    """Whether the plot being drawn is narrower than `limit` pixels (a phone)."""
+    s = get_current_session()
+    try:
+        w = s.clientdata.output_width() if s is not None else None
+    except Exception:          # not inside a render function
+        return False
+    return w is not None and w < limit
+
+
+def legend_cols(n):
+    """Columns for a legend below the axes: all n, or two on a narrow screen."""
+    return min(n, 2) if narrow() else n
+
+
+def grid(rows, cols, **kw):
+    """plt.subplots(rows, cols) with constrained layout; on a narrow screen the panels are
+    stacked in one column (in the same order, row by row) and `axes` keeps its rows × cols
+    shape, so the caller indexes it as before."""
+    if narrow() and cols > 1:
+        fig, axes = plt.subplots(rows * cols, 1, layout="constrained", **kw)
+        return fig, np.asarray(axes).reshape(rows, cols) if rows > 1 else np.asarray(axes)
+    return plt.subplots(rows, cols, layout="constrained", **kw)
+
+
+def plural(n, word, words=None):
+    """"1 run", "10 runs": a count and its noun, singular or plural."""
+    return f"{n:,} {word if n == 1 else (words or word + 's')}"
+
+
+def fmt(x, d=2):
+    return "—" if x is None or not np.isfinite(x) else f"{x:,.{d}f}"
+
+
+def desaturate(hex_color, amount=0.75):
+    rgb = np.array([int(hex_color[i:i + 2], 16) for i in (1, 3, 5)], float)
+    grey = np.full(3, rgb.mean())
+    mixed = (1 - amount) * rgb + amount * (0.55 * grey + 0.45 * 170)
+    return "#" + "".join(f"{int(round(v)):02x}" for v in mixed)
+
+
+def nan_to_none(a):
+    a = np.asarray(a, dtype=float)
+    return [[None if not np.isfinite(v) else float(v) for v in row] for row in a] if a.ndim == 2 \
+        else [None if not np.isfinite(v) else float(v) for v in a]
+
+
+def plotly_frame(data, layout, height=620):
+    """A Plotly chart in a sandboxed iframe (works in shiny and in shinylive)."""
+    spec = json.dumps({"data": data, "layout": layout})
+    doc = ("<!DOCTYPE html><html><head><meta charset='utf-8'>"
+           f"<script src='{PLOTLY_JS}'></script>"
+           "<style>html,body{margin:0;height:100%;font-family:sans-serif}#p{width:100%;height:100%}"
+           "</style></head><body><div id='p'></div><script>"
+           f"var s={spec};Plotly.newPlot('p',s.data,s.layout,"
+           "{responsive:true,displaylogo:false});</script></body></html>")
+    return ui.tags.iframe(srcdoc=doc, style=f"width:100%;height:{height}px;border:0;")

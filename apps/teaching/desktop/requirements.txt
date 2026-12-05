@@ -1,0 +1,7 @@
+# The desktop program's own packages, with the app's (../../../requirements.txt at the top of the
+# public repository: shiny, numpy, matplotlib, duckdb, uvicorn)
+pywebview==6.2.1
+platformdirs==4.14.9
+packaging==26.4
+pyinstaller==6.22.3
+maturin==1.16.0

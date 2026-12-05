@@ -1,0 +1,153 @@
+"""SPEHS scenarios A | B with replicates (docs/design/scenarios.md; the app list's items 2 and 7).
+
+A scenario is the v0.3 parameter tables with a few values changed (LEVERS), written to a folder
+the Rust engine reads; nothing in the engine changes, and it works in the browser. Each run is
+the Rust engine, its truth database and the SPEHR analyses with 1-year periods and 5-year age
+groups (Rust): `run_one` keeps the yearly lines (`yearly.history`) and the age × year grids.
+`combine` pools the replicates: grids summed (rates from pooled numerators and denominators),
+lines as mean, minimum and maximum. A and B use the same seeds (common random numbers), so B − A
+shows the levers and not the luck of the draw."""
+
+import csv
+import os
+import shutil
+import tempfile
+import warnings
+
+import numpy as np
+
+import spehs_rust
+import spehs_spehr
+import yearly
+
+# (key, label, table, columns (a name, or a prefix ending in "*"), "scale" or "set", minimum,
+# maximum, default, step, unit): a slider's value v sets each column to v · unit ("set") or
+# multiplies it by v ("scale")
+LEVERS = (
+    ("affairs", "Affair activity (× v0.3)", "tblAffairs", ("LevelWomen", "LevelMen"), "scale",
+     0.0, 2.0, 1.0, 0.1, 1.0),
+    ("casual", "Casual share of affairs", "tblAffairs", ("CasualShare",), "set",
+     0.0, 1.0, 0.6, 0.05, 1.0),
+    ("transmission", "Transmission per sex act (× v0.3)", "tblHIV", ("tm", "tf"), "scale",
+     0.25, 2.0, 1.0, 0.05, 1.0),
+    ("outside", "Infection from outside (per 10,000 a month, 15–48)", "tblHIV",
+     ("RandomIncidence",), "set", 0.0, 5.0, 1.5, 0.25, 1e-4),
+    ("marriage", "Marriage (× v0.3 odds, every age)", "tblNuptiality", ("Odds*",), "scale",
+     0.5, 1.5, 1.0, 0.05, 1.0),
+)
+DEFAULTS = {k: d for k, *_, d, _step, _unit in LEVERS}
+# what each surface shows: (label, z title)
+MEASURES = {"population": ("Population (person-years)", "Person-years"),
+            "prevalence": ("HIV prevalence (%)", "HIV+ (%)"),
+            "incidence": ("HIV incidence (per 1,000 at risk)", "Per 1,000"),
+            "mortality": ("Death rate (per 1,000)", "Per 1,000")}
+# the yearly lines kept from each run (yearly.history's keys)
+LINES = ("people", "hiv", "married", "py", "births", "deaths", "cbr", "cdr", "infections",
+         "affairs")
+
+_DIRS = {}
+
+
+def params_dir(values, model="v0.3"):
+    """A folder with the model's parameter tables, the levers' values applied (an unchanged
+    lever leaves its table byte for byte). Made once per set of values."""
+    key = (model,) + tuple(sorted((k, float(v)) for k, v in values.items()))
+    if key in _DIRS and os.path.isdir(_DIRS[key]):
+        return _DIRS[key]
+    base = spehs_rust.data_dir() / spehs_rust.PARAMS[model]
+    out = tempfile.mkdtemp(prefix="spehs-scenario-")
+    for f in os.listdir(base):
+        shutil.copy(base / f, out)
+    for k, _label, table, cols, how, *_rest, default, _step, unit in LEVERS:
+        v = float(values.get(k, default))
+        if v == default:
+            continue
+        path = os.path.join(out, table + ".csv")
+        with open(path, newline="") as f:
+            rows = list(csv.reader(f))
+        head = rows[0]
+        idx = [j for j, h in enumerate(head)
+               if any(h == c or (c.endswith("*") and h.startswith(c[:-1])) for c in cols)]
+        if not idx:
+            raise ValueError(f"{table}: no column {cols}")
+        for r in rows[1:]:
+            for j in idx:
+                r[j] = "%.10g" % (float(r[j]) * v if how == "scale" else v * unit)
+        with open(path, "w", newline="") as f:
+            csv.writer(f, lineterminator="\n").writerows(rows)
+    _DIRS[key] = out
+    return out
+
+
+def _grid(A, table, column, where=None):
+    """`column` of `table` summed over sexes, as (periods, age groups) in the analysis's
+    orders."""
+    periods = list(A["AD_Time_Intervals"]["Time_Interval"])
+    ages = list(A["AD_Age_Groups"]["Age_Group"])
+    t = A[table]
+    keep = np.ones(len(t[column]), bool) if where is None else where(t)
+    p = np.array([periods.index(x) for x in np.asarray(t["Time_Interval"], object)[keep]],
+                 dtype=np.intp)
+    a = np.array([ages.index(x) for x in np.asarray(t["Age_Group"], object)[keep]],
+                 dtype=np.intp)
+    Z = np.zeros((len(periods), len(ages)))
+    np.add.at(Z, (p, a), np.asarray(t[column], float)[keep])
+    return Z
+
+
+def run_one(values, years, seed, scale=1, seed_prevalence=0.1, migration=None,
+            start="2025-01-01"):
+    """One run of a scenario: its yearly lines and age × year grids, and the run's size."""
+    pop = spehs_rust.simulate(model="v0.3", years=years, seed=seed, scale=scale,
+                              seed_prevalence=seed_prevalence, random_incidence=True,
+                              migration=migration, params_dir=params_dir(values))
+    rec = spehs_spehr.record(pop)
+    A = spehs_spehr.analyse(spehs_spehr.build_truth(pop, start, rec=rec)[0], 1, "five")
+    h = yearly.history(pop, A)
+    src = lambda s: lambda t: np.asarray(t["Source"], object) == s  # noqa: E731
+    inc = "A_HIV_Incidence"
+    grids = {"py": _grid(A, "A_Time_Sex_Age_Rates", "Person_Years_Observed"),
+             "deaths": _grid(A, "A_Time_Sex_Age_Rates", "Deaths_Observed"),
+             "pos": _grid(A, "A_HIV_Prevalence", "Positive_Person_Years"),
+             "new": _grid(A, inc, "New_Infections", src("infections")),
+             "risk": _grid(A, inc, "Person_Years_At_Risk", src("infections"))}
+    starts = np.asarray(A["AD_Age_Groups"]["Start_Age"], float)
+    return {"years": h["year"], "lines": {k: np.asarray(h[k], float) for k in LINES},
+            "grids": grids, "ages": starts}
+
+
+def combine(runs):
+    """The replicates of one scenario: lines as mean, minimum and maximum (by year), grids
+    summed. Runs of different lengths are cut to the shortest."""
+    n = min(len(r["years"]) for r in runs)
+    lines = {}
+    for k in LINES:
+        X = np.vstack([r["lines"][k][:n] for r in runs])
+        with warnings.catch_warnings():       # the "End" row has no events: all NaN
+            warnings.simplefilter("ignore", RuntimeWarning)
+            lines[k] = (np.nanmean(X, 0), np.nanmin(X, 0), np.nanmax(X, 0))
+    g = min(r["grids"]["py"].shape[0] for r in runs)
+    grids = {k: sum(r["grids"][k][:g] for r in runs) for k in runs[0]["grids"]}
+    return {"years": runs[0]["years"][:n], "lines": lines, "grids": grids,
+            "ages": runs[0]["ages"], "reps": len(runs)}
+
+
+# surfaces stop at this age (the prototype's open age), and a rate needs this many
+# person-years, pooled over the replicates, in its cell (fewer: missing, not a spike)
+MAX_AGE, MIN_PY = 80, 10.0
+
+
+def surface(S, measure):
+    """The age × year surface of a combined scenario for one of MEASURES, and the age groups'
+    starts: groups starting below MAX_AGE."""
+    g, keep = S["grids"], S["ages"] < MAX_AGE
+    with np.errstate(divide="ignore", invalid="ignore"):
+        if measure == "population":
+            Z = g["py"] / S["reps"]
+        elif measure == "prevalence":
+            Z = np.where(g["py"] >= MIN_PY, 100 * g["pos"] / g["py"], np.nan)
+        elif measure == "incidence":
+            Z = np.where(g["risk"] >= MIN_PY, 1000 * g["new"] / g["risk"], np.nan)
+        else:
+            Z = np.where(g["py"] >= MIN_PY, 1000 * g["deaths"] / g["py"], np.nan)
+    return Z[:, keep], S["ages"][keep]

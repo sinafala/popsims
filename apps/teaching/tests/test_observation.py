@@ -1,0 +1,180 @@
+import numpy as np
+import pytest
+
+import observation as O
+from params import svd_params
+from rust import demog
+
+BORN, DIED, EMIGRATED, IMMIGRATED = demog.BORN, demog.DIED, demog.EMIGRATED, demog.IMMIGRATED
+
+
+def params(n=5, level=0.0, tfr=3.5):
+    p = svd_params(n, tfr, 0.0, 0.0, 0.0, 0.0, 0.0, 1.05)
+    p["nu"] = demog.migration_schedule(level, 23.0, 0.3, 0.8, n)
+    return p
+
+
+def one_run(p, size=3000, years=60, seed=5, run=0):
+    K0 = demog.initial_population(p, size, "stable")
+    res = demog.run_replicates(p, K0, years // p["n"], run + 1, seed, keep=(run,))
+    micro = res["micro"][run]
+    H = O.horizon_years(res["counts"][run], p["n"])
+    r_t, r_o = O.seeds(seed, run)
+    return res, micro, H, O.event_times(micro, p, r_t), r_o
+
+
+@pytest.mark.parametrize("n", [1, 5])
+@pytest.mark.parametrize("level", [-12.0, 0.0, 10.0])
+def test_exact_dates_reproduce_counts_and_respect_steps(n, level):
+    p = params(n, level)
+    res, micro, H, t, _ = one_run(p, size=2000, years=40)
+    G = len(p["fx"])
+    ext = np.where(np.isfinite(t["exit"]), t["exit"], np.inf)
+    for k in range(res["counts"].shape[1]):
+        tk = k * n
+        here = (t["entry"] <= tk) & (ext > tk)
+        g = np.minimum(np.floor((tk - t["birth"][here]) / n + 1e-9), G - 1).astype(int)
+        c = np.bincount(micro["sex"][here].astype(int) * G + g, minlength=2 * G).reshape(2, G)
+        assert np.array_equal(c, res["counts"][0][k]), k
+
+    assert np.all(t["entry"] >= t["birth"])
+    left = micro["exit"] != 0
+    xi = micro["exit_int"][left]
+    assert np.all((t["exit"][left] >= xi * n) & (t["exit"][left] <= (xi + 1) * n))
+    assert np.all(t["exit"][left] >= t["entry"][left])
+    arrived = micro["entry"] == IMMIGRATED
+    ei = micro["entry_int"][arrived]
+    assert np.all((t["entry"][arrived] >= ei * n) & (t["entry"][arrived] < (ei + 1) * n))
+    # babies are born while their mother is there
+    kids = np.flatnonzero((micro["entry"] == BORN) & (micro["mother"] >= 0))
+    mom = micro["mother"][kids]
+    mex = np.where(np.isfinite(t["exit"][mom]), t["exit"][mom], np.inf)
+    assert np.all((t["birth"][kids] >= t["entry"][mom]) & (t["birth"][kids] <= mex))
+
+
+@pytest.mark.parametrize("n", [1, 5])
+def test_exact_dates_recover_input_rates(n):
+    p = params(n, -6.0)
+    res, micro, H, t, r_o = one_run(p, size=30_000 if n == 1 else 40_000, years=30, seed=9)
+    ob = O.observe(t, micro, H, r_o)
+    rt = O.rates(t, ob, micro, p, H)["true"]
+    for s in (0, 1):
+        big = rt["D"][s] > 100
+        assert big.sum() >= 5
+        tol = 4 / np.sqrt(rt["D"][s][big]) + 0.03          # chance plus a little approximation
+        assert np.all(np.abs(rt["mx"][s][big] / p["mx"][s][big] - 1) < tol)
+    assert n * np.nansum(rt["fx"]) == pytest.approx(n * p["fx"].sum(), rel=0.03)
+    if n == 1:      # 1-year steps place births by exact age closely
+        k = 5
+        B5 = np.add.reduceat(rt["B"][:100], np.arange(0, 100, k))
+        W5 = np.add.reduceat(rt["E"][0][:100], np.arange(0, 100, k))
+        F5 = np.add.reduceat(p["fx"][:100], np.arange(0, 100, k)) / k
+        big = F5 > 0.03
+        # chance plus a little approximation, as for mortality: 40-44 has about 800 births
+        # (Poisson s.d. 3.5%), so a flat 6% failed about 1 seed in 10 (20 seeds each, Rust and
+        # the reference Python, 2026-12-03)
+        tol = 4 / np.sqrt(B5[big]) + 0.02
+        assert np.all(np.abs((B5 / W5)[big] / F5[big] - 1) < tol)
+    else:           # 5-year steps smooth the schedule a little at its edges
+        mid = p["fx"] > 0.1
+        assert np.all(np.abs(rt["fx"][mid] / p["fx"][mid] - 1) < 0.08)
+    assert np.all(rt["fx"][p["fx"] == 0] < 0.003)
+
+
+def test_everyone_found_when_found_rate_is_one():
+    p = params(5, -10.0)
+    res, micro, H, t, r_o = one_run(p, size=1500, years=40)
+    ob = O.observe(t, micro, H, r_o, rounds_per_year=2, round_months=3, found=(1.0, 1.0))
+    C, L = ob["cycle"], ob["fieldwork"]
+    ext = np.where(np.isfinite(t["exit"]), t["exit"] * O.DAYS, np.inf)
+    initial = micro["entry"] == 0
+    # everyone alive at their round-0 visit is enrolled in the census round
+    a = ob["attempts"]
+    r0 = a["round"] == 0
+    assert np.all(a["hit"][r0])
+    assert np.all(ob["registered"][a["pid"][r0 & ~a["dead"]]])
+    assert np.all(ob["enroll"][a["pid"][r0 & ~a["dead"]]] < L)
+    # visits to a person are exactly one cycle apart
+    v = ob["visits"]
+    seen = v["result"] != 3
+    pid, day = v["pid"][seen], v["day"][seen]
+    same = pid[1:] == pid[:-1]
+    gaps = np.diff(day)[same]
+    assert np.allclose(gaps[gaps > 1], C)
+    # deaths of registered people are recorded at the next visit, so within one cycle
+    dk = ob["death_known"]
+    assert np.all(ob["death_rec"][dk] >= ext[dk])
+    assert np.all(ob["death_rec"][dk] - ext[dk] <= C + 1e-6)
+    died_reg = ob["registered"] & (micro["exit"] == DIED) & (ext + C < ob["horizon_day"] - L)
+    assert np.all(dk[died_reg])
+    # emigrants are last seen before they leave
+    em = ob["registered"] & (micro["exit"] == EMIGRATED)
+    assert np.all(ob["obs_end"][em] < ext[em])
+    assert initial[ob["registered"]].sum() > 0.95 * initial.sum()
+
+
+@pytest.mark.parametrize("n", [1, 5])
+def test_observation_invariants(n):
+    p = params(n, 8.0)
+    res, micro, H, t, r_o = one_run(p, size=2000, years=40)
+    ob = O.observe(t, micro, H, r_o, found=(0.85, 0.95))
+    reg = ob["registered"]
+    d0, d1 = ob["obs_start"][reg], ob["obs_end"][reg]
+    assert np.all(d0 <= d1)
+    ent = t["entry"] * O.DAYS
+    ext = np.where(np.isfinite(t["exit"]), t["exit"] * O.DAYS, np.inf)
+    assert np.all(d0 >= ent[reg] - 1e-6) and np.all(d1 <= ext[reg] + 1e-6)
+    assert np.all(d1 <= ob["horizon_day"] + 1e-6)
+    v = ob["visits"]
+    assert set(np.unique(v["pid"])) == set(np.flatnonzero(reg))
+    assert np.all(v["day"] >= ob["obs_start"][v["pid"]] - 1e-6)
+    assert np.all(v["day"] < ob["horizon_day"])
+    # found alive only while present
+    alive_rows = v["result"] == 2
+    assert np.all(v["day"][alive_rows] < ext[v["pid"][alive_rows]])
+    # the share found matches the round found rates
+    a = ob["attempts"]
+    here = ~a["dead"]
+    p_r = ob["rounds"]["found_rate"][a["round"][here]]
+    assert a["hit"][here].mean() == pytest.approx(p_r.mean(), abs=0.01)
+
+
+def test_observed_rates_match_complete_history():
+    """Observed occurrence/exposure rates are unbiased for the complete-history rates."""
+    p = params(5, -10.0)
+    D = {"true": 0.0, "obs": 0.0}
+    E = {"true": 0.0, "obs": 0.0}
+    B = {"true": 0.0, "obs": 0.0}
+    W = {"true": 0.0, "obs": 0.0}
+    for run in range(4):
+        res, micro, H, t, r_o = one_run(p, size=8000, years=40, seed=21, run=run)
+        ob = O.observe(t, micro, H, r_o, found=(0.80, 0.90))
+        rt = O.rates(t, ob, micro, p, H)
+        for k in ("true", "obs"):
+            D[k] += rt[k]["D"].sum()
+            E[k] += rt[k]["E"].sum()
+            B[k] += rt[k]["B"].sum()
+            W[k] += rt[k]["E"][0][3:10].sum()
+    cdr_t, cdr_o = D["true"] / E["true"], D["obs"] / E["obs"]
+    assert cdr_o == pytest.approx(cdr_t, rel=0.02)
+    assert B["obs"] / W["obs"] == pytest.approx(B["true"] / W["true"], rel=0.01)
+    assert 0.9 < E["obs"] / E["true"] < 1.0
+
+
+def test_same_seed_same_fieldwork_and_tables():
+    p = params(5, 5.0)
+    res, micro, H, t, _ = one_run(p, size=800, years=20, seed=3)
+    _, r1 = O.seeds(3, 0)
+    _, r2 = O.seeds(3, 0)
+    a = O.observe(t, micro, H, r1)
+    b = O.observe(t, micro, H, r2)
+    assert np.array_equal(a["visits"]["day"], b["visits"]["day"])
+    cols, rows = O.observed_people_table(t, a, micro, start="2030-01-01")
+    assert len(rows) == a["registered"].sum() and cols[0] == "person_id"
+    assert rows[0][cols.index("obs_start_date")] >= "2030-01-01"
+    cols, rows = O.visits_table(a)
+    assert len(rows) == len(a["visits"]["pid"])
+    cols, rows = O.event_history_table(t, micro, H)
+    assert sum(r[2] == "birth" for r in rows) == len(micro["sex"])
+    assert O.iso_dates(np.array([0.0, 365.0, np.nan]), "2025-01-01").tolist() == [
+        "2025-01-01", "2026-01-01", None]

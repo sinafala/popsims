@@ -1,0 +1,226 @@
+"""The Scenarios tab: two SPEHS scenarios, A and B, each run several times with the same seeds,
+compared by year (the mean and range over the runs) and as age × year surfaces (A, B and
+B − A). docs/design/scenarios.md; the computation is in scenarios.py (Rust runs and analyses)."""
+
+import time
+
+import numpy as np
+from shiny import reactive, render, ui
+
+import scenarios as SC
+import surfaces
+from common import grid, guarded, html_table, num, number
+
+COL_A, COL_B = "#2563eb", "#c2410c"
+# B's starting values: half the affair activity, the rest as A (v0.3)
+B_START = {"affairs": 0.5}
+# the yearly lines drawn: (key, title, a stock on 1 January or the year's events)
+PANELS = (("people", "People in the area, 1 January", True),
+          ("hiv", "HIV prevalence 15–49 (%)", True),
+          ("infections", "New HIV infections a year", False),
+          ("cbr", "Births per 1,000", False),
+          ("cdr", "Deaths per 1,000", False),
+          ("married", "Women 15–49 married (%)", True))
+
+
+def _sliders(side):
+    out = []
+    for k, label, *_r, lo, hi, default, step, _unit in SC.LEVERS:
+        v = B_START.get(k, default) if side == "b" else default
+        out.append(ui.input_slider(f"sc_{side}_{k}", label, lo, hi, v, step=step))
+    return out
+
+
+def page(head=None):
+    controls = ui.sidebar(
+        ui.input_action_button("sc_run", "Run scenarios", class_="btn-primary"),
+        ui.output_ui("sc_status"),
+        number("sc_years", "Years"),
+        ui.input_slider("sc_scale", "Starting population (copies of the 2,501 people)", 1, 4,
+                        1, step=1),
+        ui.input_slider("sc_prev", "HIV prevalence at the start, ages 15–49", 0, 30, 10,
+                        step=1, post="%"),
+        ui.input_slider("sc_reps", "Runs of each scenario", 1, 8, 3, step=1),
+        number("sc_seed", "First seed"),
+        ui.input_checkbox("sc_mig", "Migration from the Migration tab", True),
+        ui.help_text("The model is v0.3 (the Rust engine, monthly). A and B use the same seeds, "
+                     "so the differences between them come from the settings, not from "
+                     "chance. More runs narrow the bands of chance within each scenario."),
+        title="Scenarios", id="sc_sidebar", width=320, open="desktop")
+    levers = ui.layout_columns(
+        ui.card(ui.card_header("Scenario A"), *_sliders("a")),
+        ui.card(ui.card_header("Scenario B"), *_sliders("b")),
+        col_widths=(6, 6))
+    tabs = ui.navset_card_tab(
+        ui.nav_panel("By year", ui.div(ui.output_plot("sc_bands", height="640px"),
+                                       ui.output_ui("sc_table"))),
+        ui.nav_panel(
+            "Surfaces",
+            ui.div(ui.layout_columns(
+                       ui.input_radio_buttons("sc_measure", "Show",
+                                              {k: v[0] for k, v in SC.MEASURES.items()},
+                                              selected="prevalence", inline=True),
+                       ui.input_checkbox("sc_coh", "Birth cohorts", False),
+                       col_widths=(9, 3), fill=False),
+                   ui.layout_columns(surfaces.panel("sc_pa", height=440),
+                                     surfaces.panel("sc_pb", height=440), col_widths=(6, 6)),
+                   surfaces.panel("sc_pd", height=440),
+                   ui.output_ui("sc_surface_note"))),
+        id="sc_tabs",
+    )
+    return ui.layout_sidebar(controls, ui.div(head, ui.output_ui("sc_placeholder"), levers,
+                                              tabs))
+
+
+def server(input, session, params):
+    """Register the tab's outputs, and return the reactives the guide reads. params: the app's
+    reactive parameters (the Migration tab's rates)."""
+
+    def levers(side):
+        return {k: float(input[f"sc_{side}_{k}"]()) for k, *_ in SC.LEVERS}
+
+    @reactive.calc
+    @reactive.event(input.sc_run)
+    def results():
+        p = params()
+        n = int(p["n"])
+        mig = ((n, np.asarray(p["out"], float), np.asarray(p["inr"], float))
+               if input.sc_mig() else None)
+        years = max(5, min(num(input, "sc_years"), 40))
+        reps = max(1, min(int(input.sc_reps() or 3), 8))
+        seed = num(input, "sc_seed")
+        scale = int(input.sc_scale() or 1)
+        prev = float(input.sc_prev() or 0) / 100.0
+        t = time.time()
+        out = {}
+        with ui.Progress(min=0, max=2 * reps) as bar:
+            for i, side in enumerate(("a", "b")):
+                runs = []
+                for r in range(reps):
+                    bar.set(i * reps + r, message="Running the scenarios",
+                            detail=f"{side.upper()}, run {r + 1} of {reps}")
+                    runs.append(SC.run_one(levers(side), years, seed + r, scale, prev, mig))
+                out[side] = SC.combine(runs)
+        out["wall"], out["reps"], out["years"] = time.time() - t, reps, years
+        return out
+
+    @render.ui
+    def sc_placeholder():
+        if input.sc_run():
+            return None
+        return ui.div(
+            ui.p(ui.strong("Nothing run yet."), " Set scenarios A and B below (B starts with "
+                 "half the affairs of A) and press ", ui.strong("Run scenarios"), ". Each "
+                 "scenario runs the SPEHS model several times with the same seeds; the results "
+                 "compare the two year by year, with the range over the runs, and as surfaces "
+                 "by age and year."),
+            class_="alert alert-info", style="font-size:0.9rem")
+
+    @render.ui
+    def sc_status():
+        if not input.sc_run():
+            return ui.p("Press Run. Two scenarios of three 20-year runs take a few seconds "
+                        "(longer in the browser version).", class_="text-muted mt-2",
+                        style="font-size:0.85rem")
+        R = results()
+        return ui.p(f"Done in {R['wall']:.1f} s: 2 scenarios × {R['reps']} runs of "
+                    f"{R['years']} years.", class_="text-muted mt-2", style="font-size:0.85rem")
+
+    @render.plot(alt="Scenarios A and B by year: people, HIV prevalence, new infections, birth "
+                     "and death rates and women married, each the mean and range over the runs")
+    def sc_bands():
+        R = results()
+        fig, axes = grid(2, 3, figsize=(10, 6.2))
+        for ax, (k, title, stock) in zip(np.ravel(axes), PANELS):
+            for side, col in (("a", COL_A), ("b", COL_B)):
+                S = R[side]
+                m, lo, hi = S["lines"][k]
+                n = len(S["years"]) - 1                   # the years; the last row is "End"
+                x, sl = (np.arange(n + 1), slice(0, n + 1)) if stock else \
+                    (np.arange(n) + 0.5, slice(0, n))
+                ax.fill_between(x, lo[sl], hi[sl], color=col, alpha=0.18, lw=0)
+                ax.plot(x, m[sl], color=col, lw=1.8, label=f"{side.upper()}: mean, and range "
+                        f"of {R['reps']} runs" if R["reps"] > 1 else side.upper())
+            ax.set_title(title, fontsize=10)
+            ax.set_xlabel("Years since the start")
+            ax.grid(alpha=0.25)
+            ax.set_ylim(bottom=0)
+        np.ravel(axes)[0].legend(loc="lower right", fontsize=8, framealpha=0.85,
+                                 edgecolor="none")
+        return fig
+
+    @render.ui
+    def sc_table():
+        R = results()
+        A, B = R["a"], R["b"]
+        n = len(A["years"]) - 1
+
+        def at(S, k, i):
+            return S["lines"][k][0][i]
+
+        def total(S, k):
+            return float(np.nansum(S["lines"][k][0][:n]))
+
+        rows = [("People in the area at the end", lambda S: at(S, "people", n), 0),
+                ("HIV prevalence 15–49 at the end (%)", lambda S: at(S, "hiv", n), 1),
+                ("Women 15–49 married at the end (%)", lambda S: at(S, "married", n), 1),
+                ("New HIV infections, last year", lambda S: at(S, "infections", n - 1), 1),
+                ("Births per 1,000, last year", lambda S: at(S, "cbr", n - 1), 1),
+                ("Deaths per 1,000, last year", lambda S: at(S, "cdr", n - 1), 1),
+                ("HIV infections, whole record", lambda S: total(S, "infections"), 0),
+                ("Deaths, whole record", lambda S: total(S, "deaths"), 0),
+                ("Affairs begun, whole record", lambda S: total(S, "affairs"), 0)]
+
+        def f(v, d):
+            return "—" if not np.isfinite(v) else f"{v:,.{d}f}"
+
+        body = [[name, f(g(A), d), f(g(B), d), f(g(B) - g(A), d)] for name, g, d in rows]
+        return ui.div(
+            ui.h6("The end of the record: means over the runs", class_="mt-3"),
+            html_table(["", "A", "B", "B − A"], body),
+            ui.p("Events and rates come from the SPEHR analyses of each run's complete history "
+                 "(1-year periods): events to people while they are in the area. The "
+                 "population on 1 January comes from the runs' yearly snapshots.",
+                 class_="text-muted", style="font-size:0.85rem"))
+
+    @reactive.effect
+    @guarded
+    async def _surfaces():
+        R = results()
+        m = input.sc_measure() or "prevalence"
+        label, zt = SC.MEASURES[m]
+        (Za, ages), (Zb, _) = SC.surface(R["a"], m), SC.surface(R["b"], m)
+        g = min(Za.shape[0], Zb.shape[0])
+        Za, Zb = Za[:g], Zb[:g]
+        years = 2025 + np.arange(g)
+        hi = max([float(np.nanmax(Z)) for Z in (Za, Zb) if np.isfinite(Z).any()] or [1.0])
+        for side, Z in (("a", Za), ("b", Zb)):
+            data = [surfaces.surface(Z, years, ages, zt, zmin=0, zmax=hi,
+                                     showscale=side == "b")]
+            if input.sc_coh():
+                data += surfaces.cohorts(Z, years, ages, 5)
+            await surfaces.send(session, f"sc_p{side}", data,
+                                surfaces.layout(f"{side.upper()}: {label}", zt, (0, hi)),
+                                group="sc")
+        D = Zb - Za
+        d = float(np.nanmax(np.abs(D))) if np.isfinite(D).any() else 1.0
+        d = d if d > 0 else 1.0
+        await surfaces.send(session, "sc_pd",
+                            [surfaces.surface(D, years, ages, "B − A", colorscale="RdBu",
+                                              zmin=-d, zmax=d, zmid=0)],
+                            surfaces.layout(f"B − A: {label} (red: B higher, blue: B lower)",
+                                            "B − A"), group="sc")
+
+    @render.ui
+    def sc_surface_note():
+        if not input.sc_run():
+            return None
+        return ui.p("By year and 5-year age group, to age 79, pooled over the runs: population "
+                    "is person-years a run; prevalence the HIV-positive share of person-years; "
+                    "incidence new infections (not mother-to-child) per 1,000 person-years at "
+                    "risk; deaths per 1,000 person-years. A rate is left out where the runs "
+                    f"have fewer than {SC.MIN_PY:.0f} person-years. Rotate one panel and the "
+                    "others follow.", class_="text-muted mt-2", style="font-size:0.85rem")
+
+    # what the guide's texts read (guides.FACTS["sc"])
+    return {"results": results}

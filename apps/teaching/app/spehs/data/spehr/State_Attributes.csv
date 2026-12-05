@@ -1,0 +1,16 @@
+State_Type_ID,Attribute_Type_ID,State_Attribute_Name,State_Attribute_Description
+1,1,Place name,Name of place
+2,1,Person name,Name of person
+2,2,Person sex,Sex of person
+2,3,Person line number,Line number of person
+2,4,Person household number,Household number of person
+2,5,Person village number,Village number of person
+3,1,Household name,Name of household
+2,6,Person key,Simulation key of person
+2,10,Person entry,How the person entered the record
+3,6,Household key,Simulation key of household
+4,1,Union name,Name of marriage or affair
+4,6,Union key,Simulation key of the union
+2,11,Person sex drive,Sex-drive class of person
+2,12,Person circumcised,Whether the person is circumcised
+4,16,Union type,Marriage or affair

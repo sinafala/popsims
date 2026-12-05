@@ -1,0 +1,161 @@
+"""The inputs of the app's page, read from its HTML: each input's kind, its default, its range and
+step (sliders and number boxes) or its choices (selects and radio buttons), and each navset's
+tabs. The guides use it to set an input with the right `ui.update_*` and to put a guide's inputs
+back to their defaults; the tests, to check every guide's steps and to give Shiny's test server
+the values a browser would send at the start. Inputs drawn later by the server (a
+`ui.output_ui`) are not on the page and not here."""
+
+from dataclasses import dataclass, field
+from html.parser import HTMLParser
+
+
+@dataclass
+class Input:
+    """One input: its `kind` (slider, range, numeric, select, radio, checkbox, checkbox_group,
+    date, text, file or action) and its `value` at the start; `lo`, `hi` and `step` for sliders
+    and number boxes; `choices` for selects, radio buttons and checkbox groups."""
+
+    kind: str
+    value: object = None
+    lo: float | None = None
+    hi: float | None = None
+    step: float | None = None
+    choices: list = field(default_factory=list)
+
+
+def _num(x):
+    v = float(x)
+    return int(v) if v.is_integer() and "." not in str(x) else v
+
+
+class _Reader(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.inputs, self.navsets = {}, {}
+        self.select = self.nav = self.date = None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        cls = (a.get("class") or "").split()
+        i = a.get("id")
+        if tag == "input" and "js-range-slider" in cls:
+            lo, hi, step = (_num(a[k]) for k in ("data-min", "data-max", "data-step"))
+            v = _num(a["data-from"])
+            if a.get("data-type") == "double":
+                self.inputs[i] = Input("range", (v, _num(a["data-to"])), lo, hi, step)
+            else:
+                self.inputs[i] = Input("slider", v, lo, hi, step)
+        elif tag == "input" and a.get("type") == "number" and i:
+            self.inputs[i] = Input("numeric", _num(a["value"]), _num(a["min"]), _num(a["max"]),
+                                   _num(a["step"]))
+        elif tag == "input" and "shiny-input-checkbox" in cls:
+            self.inputs[i] = Input("checkbox", "checked" in a)
+        elif tag == "input" and "shiny-input-text" in cls:
+            self.inputs[i] = Input("text", a.get("value", ""))
+        elif tag == "input" and a.get("type") == "file" and i:
+            self.inputs[i] = Input("file")
+        elif tag == "input" and a.get("type") in ("radio", "checkbox") and a.get("name") in \
+                self.inputs:
+            group = self.inputs[a["name"]]
+            group.choices.append(a["value"])
+            if "checked" in a:
+                if group.kind == "radio":
+                    group.value = a["value"]
+                else:
+                    group.value.append(a["value"])
+        elif tag == "input" and self.date is not None:
+            self.inputs[self.date].value = a.get("data-initial-date")
+            self.date = None
+        elif tag == "div" and i and "shiny-input-radiogroup" in cls:
+            self.inputs[i] = Input("radio")
+        elif tag == "div" and i and "shiny-input-checkboxgroup" in cls:
+            self.inputs[i] = Input("checkbox_group", [])
+        elif tag == "div" and i and "shiny-date-input" in cls:
+            self.inputs[i] = Input("date")
+            self.date = i
+        elif tag == "select" and i:
+            self.inputs[i] = Input("select")
+            self.select = i
+        elif tag == "option" and self.select is not None:
+            s = self.inputs[self.select]
+            s.choices.append(a.get("value"))
+            if "selected" in a or s.value is None:
+                s.value = a.get("value")
+        elif tag == "button" and i and "action-button" in cls:
+            self.inputs[i] = Input("action", 0)
+        elif tag == "ul" and i and "shiny-tab-input" in cls:
+            self.navsets[i] = []
+            self.nav = i
+        elif tag == "a" and self.nav is not None and "data-value" in a:
+            self.navsets[self.nav].append(a["data-value"])
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if tag == "select":
+            self.select = None
+        elif tag == "ul":
+            self.nav = None
+
+
+@dataclass
+class Page:
+    """The page's inputs ({id: Input}) and navsets ({id: [tab titles]})."""
+
+    inputs: dict
+    navsets: dict
+
+    def defaults(self, ids):
+        """{id: its value at the start} for `ids`."""
+        return {i: self.inputs[i].value for i in ids}
+
+
+def read(page):
+    """The inputs and navsets of `page` (a Shiny UI object, or its HTML)."""
+    r = _Reader()
+    r.feed(str(page))
+    return Page(r.inputs, r.navsets)
+
+
+def valid(inp, value):
+    """Whether `value` is one `inp` can hold: in its range and on its step, or among its
+    choices."""
+    if inp.kind == "numeric":
+        # a box takes any number in its range (its step guides only its arrows); whole
+        # numbers where the step is whole
+        v = float(value)
+        return inp.lo <= v <= inp.hi and (v.is_integer() or not float(inp.step).is_integer())
+    if inp.kind == "slider":
+        v = float(value)
+        k = (v - inp.lo) / inp.step
+        return inp.lo <= v <= inp.hi and abs(k - round(k)) < 1e-6
+    if inp.kind == "range":
+        lo, hi = value
+        return lo <= hi and all(valid(Input("slider", None, inp.lo, inp.hi, inp.step), v)
+                                for v in value)
+    if inp.kind in ("select", "radio"):
+        return str(value) in inp.choices
+    if inp.kind == "checkbox_group":
+        return all(str(v) in inp.choices for v in value)
+    if inp.kind == "checkbox":
+        return isinstance(value, bool)
+    return inp.kind in ("text", "date")
+
+
+def same(kind, a, b):
+    """Whether the browser's value `a` of an input of `kind` is the value `b` set."""
+    if a is None:
+        return False
+    if kind in ("slider", "numeric"):
+        try:
+            return abs(float(a) - float(b)) <= 1e-9 * max(1.0, abs(float(b)))
+        except (TypeError, ValueError):
+            return False
+    if kind == "range":
+        return len(a) == 2 and all(same("slider", x, y) for x, y in zip(a, b))
+    if kind == "checkbox":
+        return bool(a) == bool(b)
+    if kind == "checkbox_group":
+        return sorted(map(str, a)) == sorted(map(str, b))
+    return str(a) == str(b)

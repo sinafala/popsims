@@ -1,0 +1,5 @@
+Membership_Type_ID,Membership_Name,Membership_Description,Collection_State_Type_ID,Member_State_Type_ID
+1,Household residence,A person living in a household,3,2
+2,Wife,The woman in a marriage,4,2
+3,Husband,The man in a marriage,4,2
+4,Affair partner,A woman or man in an affair,4,2

@@ -1,0 +1,15 @@
+[package]
+name = "population"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "A finished SPEHS run (the engine's tables and the households add-on) as the record of the Python engine's Population"
+publish = false
+
+# Standard library only (and the workspace's engine), so it builds for every target.
+[dependencies]
+spehs = { path = "../.." }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
