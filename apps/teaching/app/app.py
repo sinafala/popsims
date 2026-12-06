@@ -126,7 +126,7 @@ mig_controls = source_controls(
         ui.input_slider("g_in", "Peak in-migration rate (per 1,000 residents per year)", 0.0,
                         40.0, 15.0, step=0.5),
         ui.input_slider("g_peak", "Age at the labour-migration peak", 15.0, 35.0, 23.0, step=0.5),
-        ui.input_slider("g_child", "Child migration (relative to the peak)", 0.0, 1.0, 0.3,
+        ui.input_slider("g_child", "Child migration at birth (relative to the peak)", 0.0, 1.0, 0.3,
                         step=0.05),
         ui.input_slider("g_ratio", "Female rate as a share of the male rate", 0.5, 1.5, 1.0,
                         step=0.05),

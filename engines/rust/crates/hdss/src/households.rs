@@ -24,6 +24,11 @@
 //! 5. **The household a period ends in**, when a person's residences end at the same instant
 //!    as the period, is the earliest of them (a stable order): the household lived in before
 //!    a move at that same instant. The Python's unstable `np.argsort` chose arbitrarily.
+//! 6. **A birth at the instant the mother's observed period ends** is inside it (Sam,
+//!    2026-12-06), as in the Projection tab's HDSS (`fieldwork`): a baby born as its mother dies
+//!    would be observed from birth, reported with her death. The Python required the birth to
+//!    fall strictly before the period's end. No run seen has such a birth (every event has its
+//!    own exact time: none in 45,000 births of v0.0, v0.1 and v0.3), so no result moves.
 //!
 //! # The fieldwork (from the Python's docstring)
 //!
@@ -1082,7 +1087,7 @@ pub fn observe<U: Uniforms + ?Sized>(
         let mut silent = 0;
         for b in &babies {
             let (fp, lp) = (p_first[b.period], p_last[b.period]);
-            let cover = b.mother_ok && reg[fp] && start_e[fp] <= b.birth && b.birth < end_e[lp];
+            let cover = b.mother_ok && reg[fp] && start_e[fp] <= b.birth && b.birth <= end_e[lp];
             let end_rep = if death_rec[lp] {
                 death_v[lp]
             } else if out_rec[lp] {
@@ -1990,5 +1995,37 @@ mod tests {
         assert_eq!((ob.episodes.pid[e], ob.episodes.end[e]), (2, 0.9));
         assert_eq!(ob.episode_obs.end_hh[e], 1);
         assert_eq!(ob.visits.t[ob.episode_obs.notice_v[e] as usize], 1.0);
+    }
+
+    #[test]
+    fn fix6_a_baby_born_as_its_mother_dies_is_observed_from_birth() {
+        // the mother dies in childbirth: her death (event 4) at the birth's instant, 0.6
+        let mut f = fixture();
+        f.ev_type = vec![EV_INITIATE, EV_OUT, 7, EV_BIRTH, EV_DEATH, EV_OUT];
+        f.ev_time = vec![0.0, 0.3, 0.4, 0.6, 0.6, 0.9];
+        f.moves = vec![
+            [1, 2, 1, -1],
+            [2, 2, -1, 1],
+            [3, 1, -1, 0],
+            [4, 0, 0, -1],
+            [5, 2, 1, -1],
+        ];
+        let rec = f.record();
+        let ob = observe_all(&rec).unwrap();
+        // her observed period ends at her recorded death, 0.6, reported at household 0's
+        // visit at 0.625; the baby is observed from birth and reported with her death
+        assert_eq!((ob.episodes.pid[0], ob.episodes.pid[1]), (0, 1));
+        assert!(ob.episode_obs.death_rec[0]);
+        assert_eq!(ob.periods.end[0], 0.6);
+        assert!(ob.episode_obs.from_birth[1]);
+        assert_eq!(ob.episode_obs.report_v[1], ob.episode_obs.death_v[0]);
+        assert_eq!(ob.visits.t[ob.episode_obs.report_v[1] as usize], 0.625);
+        assert_eq!(ob.periods.start[1], 0.6);
+        // so the birth counts in the observed rates, as in the true ones
+        assert_eq!(true_rates(&rec, 5.0, 21).b[5], 1.0);
+        assert_eq!(
+            observed_rates(&rec, &ob.observed_periods(), 5.0, 21).b[5],
+            1.0
+        );
     }
 }

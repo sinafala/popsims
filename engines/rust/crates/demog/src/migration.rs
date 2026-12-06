@@ -1,8 +1,14 @@
 //! Migration schedules: a Rogers–Castro model age shape times a level (Rogers and Castro 1981,
 //! Model Migration Schedules, IIASA RR-81-30).
 //!
-//! shape(x) = child · exp(−a1 x) + exp(−a2 (x − peak) − exp(−λ2 (x − peak))) + c, at the middle
-//! of each single year, scaled so its largest value is 1. Then
+//! shape(a) = child · exp(−a1 (a + ½)) + labour(a − peak) + c at single ages a = 0..100, scaled
+//! so its largest value is 1, where labour(u) = exp(−a2 u − (a2/λ2)(exp(−λ2 u) − 1)) is the
+//! labour-force component written so that it peaks at u = 0 with value 1. So the sliders mean
+//! what their labels say: the labour peak is at single age `peak`, `child` is the childhood
+//! component at birth as a share of that peak, and `c` is the constant as a share of it.
+//! (Until 1.0.2 the component was exp(−a2 (x − peak) − exp(−λ2 (x − peak))) at x = a + ½: it
+//! peaked 3.0 years after `peak`, at 0.516, so `child` and `c` were relative to 0.516, and for
+//! `child` above about 0.6 the rate at age 0 became the largest.) Then
 //! - rate_male(x) = level / 1000 · shape(x), rate_female(x) = ratio · rate_male(x);
 //! - net rates (in − out, per person-year) can have either sign; out- and in-migration rates,
 //!   both per resident person-year, are each such a schedule with its own level.
@@ -18,15 +24,23 @@ pub const A1: f64 = 0.10;
 pub const A2: f64 = 0.12;
 /// Rate of the labour-force component's rise before its peak (λ2).
 pub const L2: f64 = 0.40;
-/// The constant component (c).
-pub const CONST: f64 = 0.04;
+/// The constant component (c), as a share of the labour-force peak (0.04 of the old component's
+/// peak of 0.516 until 1.0.2, so the level at older ages is about the same).
+pub const CONST: f64 = 0.08;
 
-/// The Rogers–Castro shape at single ages 0..100 (at each year's middle), largest value 1.
+/// The labour-force component at `u` years from its peak: 1 at u = 0, its maximum.
+fn labour(u: f64) -> f64 {
+    (-A2 * u - A2 / L2 * ((-L2 * u).exp() - 1.0)).exp()
+}
+
+/// The Rogers–Castro shape at single ages 0..100, largest value 1: the labour-force component
+/// peaks at single age `peak`, the childhood component (at each year's middle) starts at `child`
+/// times that peak.
 pub fn rogers_castro_shape(peak: f64, child: f64) -> Vec<f64> {
     let s: Vec<f64> = (0..SINGLE_AGES)
         .map(|a| {
-            let x = a as f64 + 0.5;
-            child * (-A1 * x).exp() + (-A2 * (x - peak) - (-L2 * (x - peak)).exp()).exp() + CONST
+            let a = a as f64;
+            child * (-A1 * (a + 0.5)).exp() + labour(a - peak) + CONST
         })
         .collect();
     let top = s.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
@@ -84,6 +98,21 @@ mod tests {
         let top = s.iter().cloned().fold(0.0, f64::max);
         assert_eq!(top, 1.0);
         assert!(s.iter().all(|&v| v > 0.0));
+    }
+
+    #[test]
+    fn sliders_mean_what_they_say() {
+        // The labour peak is at the slider's age, whatever the child component (0 to 1).
+        for &(peak, child) in &[(23.0, 0.3), (15.0, 0.0), (35.0, 0.0), (30.0, 1.0)] {
+            let s = rogers_castro_shape(peak, child);
+            let top = (0..s.len()).max_by(|&i, &j| s[i].total_cmp(&s[j])).unwrap();
+            assert_eq!(top, peak as usize, "peak {peak}, child {child}");
+        }
+        assert_eq!(labour(0.0), 1.0);
+        assert!(labour(-0.5) < 1.0 && labour(0.5) < 1.0);
+        // With no childhood component, the rate at age 0 is the constant's share of the peak.
+        let s = rogers_castro_shape(35.0, 0.0);
+        assert!((s[0] - CONST / (1.0 + CONST)).abs() < 1e-6);
     }
 
     #[test]

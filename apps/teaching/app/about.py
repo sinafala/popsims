@@ -94,6 +94,9 @@ woman were less than nine months apart in the audit.
     standardised weights spanning the 1st to 99th percentile of the WPP country-years.
 - **A Rogers–Castro model migration schedule** for migration (Rogers & Castro 1981).
   - It has a childhood component, a labour-force peak and a small constant.
+  - The labour-force peak is at the age you set. The childhood component starts at birth at
+    the share of that peak you set, and falls by about a tenth with each year of age. The constant is 8% of
+    the peak.
   - It is scaled so its largest value equals the chosen level.
   - It has a female-to-male ratio.
 - **Mystery population** (sidebar). A code picks a real WPP country-year and hides its
@@ -117,15 +120,19 @@ The projection steps are n years long, so the models say only in which step a bi
 or move happens. For the stochastic runs the app also draws an exact date for every event,
 consistent with what happened in the step:
 
-- People alive at the start have exact ages spread evenly within their age group.
+- People alive at the start have exact ages spread within their age group as in a life
+  table: a little denser at the young end, noticeably so only where the death rate is high. In the open group
+  (100+) the years above 100 are drawn from its death rate, at most 30.
 - A death falls at a time drawn from the death rates by exact age, given that the person
   died in that step.
 - Moves fall evenly within the step.
-- A birth falls in the part of the step when the mother was there and in the right age
-  group. The model gives each woman births at her current age group and, if she is still
-  there at the end, at the next one. The first kind fall before she moves up a group and
-  the second kind after. Each birth's date is drawn on its own, so two births of one woman
-  can be close together (see the limit above).
+- A birth falls in the part of the step when the mother was there. The model gives each
+  woman births at her current age group and, if she is still there at the end, at the next
+  one, but the run does not keep which kind each birth was. So each birth falls before or
+  after her birthday into the next group at random, in proportion to her time in each group
+  times its fertility rate. Weights make the births by exact age match the input rates on
+  average. Each birth's date is drawn on its own, so two births of one woman can be close
+  together (see the limit above).
 
 Counting people by exact age at each step boundary gives back the run's numbers exactly, and
 rates computed from the exact dates recover the input rates (up to chance). The dates use
@@ -230,7 +237,7 @@ births include pregnancies under way at the start (some to girls under 15), so u
   an AIDS death AIDS with the sensitivity, and another death "other" with the specificity.
 
 **Observed intervals** begin at birth (a baby born inside one of its mother's observed
-intervals) or at the first observation (enrollment, or the first observation after moving
+intervals, its end included) or at the first observation (enrollment, or the first observation after moving
 in), and end at a recorded death, a recorded out-migration (its reported date) or the last
 observation.
 

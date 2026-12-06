@@ -31,7 +31,7 @@ EDGES = {
     "one-year": dict(model="v0.1", years=1, seed=4),
     "one-year-migration-seeded": dict(model="v0.3", years=1, seed=5, seed_prevalence=0.1,
                                       migration=MIG),
-    "30-years-v0.3": dict(model="v0.3", years=30, seed=5, seed_prevalence=0.1, migration=MIG),
+    "30-years-v0.3": dict(model="v0.3", years=30, seed=7, seed_prevalence=0.1, migration=MIG),
     "30-years-v0.1": dict(model="v0.1", years=30, seed=7),
     "scale-4": dict(model="v0.3", years=15, burnin=3, scale=4, seed=8, seed_prevalence=0.1,
                     migration=MIG),

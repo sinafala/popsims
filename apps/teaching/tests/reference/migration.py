@@ -2,8 +2,10 @@
 
 Migration schedules: a Rogers-Castro model age shape times a level.
 
-  shape(x) = child * exp(-a1 x) + exp(-a2 (x - peak) - exp(-l2 (x - peak))) + const
-scaled so its largest value is 1, then
+  shape(a) = child * exp(-a1 (a + 1/2)) + labour(a - peak) + const,  a = 0..100,
+  labour(u) = exp(-a2 u - (a2/l2) (exp(-l2 u) - 1))   (1 at u = 0, its peak),
+scaled so its largest value is 1 (since 1.0.2: before, the labour component was
+exp(-a2 (x - peak) - exp(-l2 (x - peak))) at x = a + 1/2 and const was 0.04), then
   nu_male(x)   = level / 1000 * shape(x)
   nu_female(x) = ratio * nu_male(x)
 nu is a net migration rate per person-year: positive = net in-migration, negative = net out.
@@ -16,13 +18,14 @@ import numpy as np
 
 from schedules import age_groups
 
-A1, A2, L2, CONST = 0.10, 0.12, 0.40, 0.04
+A1, A2, L2, CONST = 0.10, 0.12, 0.40, 0.08
 SINGLE_AGES = np.arange(0, 101)
 
 
 def rogers_castro_shape(peak, child, ages=SINGLE_AGES):
-    x = np.asarray(ages, float) + 0.5
-    s = child * np.exp(-A1 * x) + np.exp(-A2 * (x - peak) - np.exp(-L2 * (x - peak))) + CONST
+    a = np.asarray(ages, float)
+    u = a - peak
+    s = child * np.exp(-A1 * (a + 0.5)) + np.exp(-A2 * u - A2 / L2 * (np.exp(-L2 * u) - 1)) + CONST
     return s / s.max()
 
 

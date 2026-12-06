@@ -1,14 +1,14 @@
 {
- "commit": "c4d22e0a36d08ee9031c25f357d61b2059d65cd7",
+ "commit": "50f34fc0b68d82e66a5ac5e3c984a13e4f704167",
  "uncommitted_changes": false,
  "files": {
   "apps/teaching/app/about.py": {
    "source": "apps/teaching/app/about.py",
-   "sha256": "1f0eed71a0a0adb21aed7079199a7f918a1ee8453661d93e943e11ccfcd0f11e"
+   "sha256": "8ca6b3fca58ac029647a49bbbf405adc12332d7481ff0d64ae5dd4d9c7478ac8"
   },
   "apps/teaching/app/app.py": {
    "source": "apps/teaching/app/app.py",
-   "sha256": "634b4caed511ea9f67ce2f707facf3beb2f5a0e007cd15b2f441041728c41589"
+   "sha256": "36d2a8a44d68ebda4216680a450f31e8e4d31b875bbb358c922184df237ac339"
   },
   "apps/teaching/app/common.py": {
    "source": "apps/teaching/app/common.py",
@@ -280,7 +280,7 @@
   },
   "apps/teaching/app/wheels/spehs_rs-0.1.0-cp312-cp312-pyemscripten_2024_0_wasm32.whl": {
    "source": "apps/teaching/app/wheels/spehs_rs-0.1.0-cp312-cp312-pyemscripten_2024_0_wasm32.whl",
-   "sha256": "7633fc60f6167f99617c6bb1df8f1951601ebc7dc402cd5bfb6b4cf3a72feb2e"
+   "sha256": "91d3afcde82b0f424e8f34a8060a72a46eeb7fd868072d89428f72d76897e25a"
   },
   "apps/teaching/app/spehs/hdss.py": {
    "source": "apps/teaching/app/spehs/hdss.py",
@@ -448,7 +448,7 @@
   },
   "engines/rust/crates/demog/src/migration.rs": {
    "source": "engines/rust/crates/demog/src/migration.rs",
-   "sha256": "a2e56a92256d92e2088b1bcb23703d76a254bc5c6642c0ef6544394be7645321"
+   "sha256": "30e54870de98bd8dd4ac9b9ff8c9df7eb7794cf6229b225cfdc02f7ff327076d"
   },
   "engines/rust/crates/demog/src/nudges.rs": {
    "source": "engines/rust/crates/demog/src/nudges.rs",
@@ -484,7 +484,7 @@
   },
   "engines/rust/crates/hdss/src/households.rs": {
    "source": "engines/rust/crates/hdss/src/households.rs",
-   "sha256": "593dabf159424eeef366bbfa1f3bae6001f07ecbeeace3ce311eafb02c56aba9"
+   "sha256": "b744b355c2e2ac3d2cefc96a4280f95b6ea14cbfa9c254e008ec4768a65df60a"
   },
   "engines/rust/crates/hdss/src/lib.rs": {
    "source": "engines/rust/crates/hdss/src/lib.rs",
@@ -740,7 +740,7 @@
   },
   "apps/teaching/tests/test_spehs_adapter_rust.py": {
    "source": "apps/teaching/tests/test_spehs_adapter_rust.py",
-   "sha256": "98b06c0cfbe10398410fdaedf5ee35300ecfcf0dee85605db827bcfcd3c8a35c"
+   "sha256": "0ae41657e6e23c2b6153f863c352704df6b02625f19967c6d846119cb0649a6e"
   },
   "apps/teaching/tests/test_spehs_rust.py": {
    "source": "apps/teaching/tests/test_spehs_rust.py",
@@ -780,7 +780,7 @@
   },
   "apps/teaching/tests/reference/migration.py": {
    "source": "apps/teaching/tests/reference/migration.py",
-   "sha256": "bda9156bf19d7048e2efe84f496ac9760f779d7af82defbe7f4e3e47b99c83f1"
+   "sha256": "1526a21c0d2075b0c747193aa925aa5a438c7fa28128a4dc02c19e1deb20b8b6"
   },
   "apps/teaching/tests/reference/observation.py": {
    "source": "apps/teaching/tests/reference/observation.py",
@@ -804,7 +804,7 @@
   },
   "apps/teaching/tools/smoke.py": {
    "source": "apps/teaching/tools/smoke.py",
-   "sha256": "7c630823221bdbc435ec047d1986b815e633fd137248356806fe7e6ad3ac7abc"
+   "sha256": "441f7700109a3ffe24dbcb30ef49beaed8d1600f3f8ddb02d7f5ef3f9a232659"
   },
   "apps/teaching/tools/svd_to_rust.py": {
    "source": "apps/teaching/tools/svd_to_rust.py",
@@ -840,7 +840,7 @@
   },
   "apps/teaching/desktop/pyproject.toml": {
    "source": "apps/teaching/desktop/pyproject.toml",
-   "sha256": "dafee53703c6767f399ac8975da121eef5f523a587d4bccda77da80ab07aff7a"
+   "sha256": "cb266b4a7f9802d891e8e6ad4a8f059b2ad43bcaa2395b3c6a9abc7ff1d9e423"
   },
   "apps/teaching/desktop/requirements.txt": {
    "source": "apps/teaching/desktop/requirements.txt",
@@ -848,7 +848,7 @@
   },
   "apps/teaching/desktop/src/popsims_desktop/__init__.py": {
    "source": "apps/teaching/desktop/src/popsims_desktop/__init__.py",
-   "sha256": "a4e4b4ea94b1ea3623dd2730c16f21e37103be39f12fb4f0064132e2e89c6297"
+   "sha256": "040eb301ee9b71ac243c175adbca941d025083f5f58de215ee216baeeb9bb651"
   },
   "apps/teaching/desktop/src/popsims_desktop/__main__.py": {
    "source": "apps/teaching/desktop/src/popsims_desktop/__main__.py",

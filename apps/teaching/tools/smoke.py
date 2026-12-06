@@ -3,7 +3,7 @@ and record each output's fingerprint (a hash of its image or its text) and any S
 errors. Two apps that should behave the same (say, before and after a refactor) give the same
 fingerprints, because the app is seeded.
 
-    ~/.venvs/ccpm-teach/bin/python apps/teaching/tools/smoke.py APP_DIR OUT.json [--port 8765]
+    ~/.venvs/ccpm-teach/bin/python apps/teaching/tools/smoke.py APP_DIR OUT.json [--port 8855]
     ~/.venvs/ccpm-teach/bin/python apps/teaching/tools/smoke.py --site SITE_DIR OUT.json
 
 APP_DIR is the folder holding app.py, run with `shiny run`. With --site, SITE_DIR is a Shinylive
@@ -207,7 +207,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     a.add_argument("app_dir", help="the folder with app.py, or with --site a Shinylive export")
     a.add_argument("out")
-    a.add_argument("--port", type=int, default=8765)
+    a.add_argument("--port", type=int, default=8855)
     a.add_argument("--site", action="store_true", help="APP_DIR is a Shinylive export")
     args = a.parse_args()
     args.port = free_port(args.port)
