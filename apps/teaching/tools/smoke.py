@@ -16,6 +16,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -256,6 +257,8 @@ def main():
                 proc.kill()
                 proc.wait(timeout=5)
         log.close()
+        # a Chrome profile is about 240 MB: never leave one behind
+        shutil.rmtree(profile, ignore_errors=True)
     result["outputs"] = {k: hashlib.sha256(v.encode()).hexdigest()[:16]
                          for k, v in sorted(result["outputs"].items())}
     Path(args.out).write_text(json.dumps(result, indent=1))

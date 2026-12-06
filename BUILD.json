@@ -1,5 +1,5 @@
 {
- "commit": "78d134a8304c67916943f59d103253050a7c9f7c",
+ "commit": "c4d22e0a36d08ee9031c25f357d61b2059d65cd7",
  "uncommitted_changes": false,
  "files": {
   "apps/teaching/app/about.py": {
@@ -804,7 +804,7 @@
   },
   "apps/teaching/tools/smoke.py": {
    "source": "apps/teaching/tools/smoke.py",
-   "sha256": "877a87ddf46ff00d61afac9f24b789e094e284d0a4b63ecc9532eb224872897a"
+   "sha256": "7c630823221bdbc435ec047d1986b815e633fd137248356806fe7e6ad3ac7abc"
   },
   "apps/teaching/tools/svd_to_rust.py": {
    "source": "apps/teaching/tools/svd_to_rust.py",
