@@ -34,9 +34,30 @@ UPLOAD_COLUMNS = {
 LEGACY_MIGRATION = ["age", "nu_female", "nu_male"]   # net rates, as in version 2
 
 
+def _number(row, k, column, name, decimal_comma):
+    """The number in `column` of data row `k` (1 is the first), or a message a student can act
+    on."""
+    raw = (row.get(column) or "").strip()
+    if decimal_comma:
+        raw = raw.replace(",", ".")
+    try:
+        return float(raw)
+    except ValueError:
+        what = f"'{raw}' is not a number" if raw else "the cell is empty"
+        raise ValueError(f"row {k}, column {name}: {what}") from None
+
+
 def read_upload(text, kind, n):
-    """Parse an uploaded schedule and convert it to n-year groups. Returns dict of arrays."""
-    rows = list(csv.DictReader(io.StringIO(text.lstrip("﻿"))))
+    """Parse an uploaded schedule and convert it to n-year groups. Returns dict of arrays.
+
+    A file exported with semicolons or tabs between columns is read too (with semicolons,
+    decimal commas are accepted)."""
+    text = text.lstrip("\ufeff")
+    head = text.split("\n", 1)[0]
+    delimiter = ","
+    if "," not in head:
+        delimiter = ";" if ";" in head else "\t" if "\t" in head else ","
+    rows = list(csv.DictReader(io.StringIO(text), delimiter=delimiter))
     if not rows:
         raise ValueError("the file has no data rows")
     cols = {c.strip().lower(): c for c in rows[0].keys() if c is not None}
@@ -45,16 +66,27 @@ def read_upload(text, kind, n):
         need = LEGACY_MIGRATION
     missing = [c for c in need if c not in cols]
     if missing:
-        raise ValueError("missing column(s): " + ", ".join(missing))
-    ages = np.array([float(r[cols["age"]]) for r in rows])
+        raise ValueError("missing column(s): " + ", ".join(missing) + ". The first line must "
+                         "name the columns (" + ", ".join(need) + "), separated by commas")
+    comma = delimiter == ";"
+
+    def column(c):
+        return np.array([_number(r, k, cols[c], c, comma) for k, r in enumerate(rows, 1)])
+
+    ages = column("age")
     if np.any(np.diff(ages) <= 0):
         raise ValueError("ages must increase")
     if kind != "fertility" and ages[0] != 0:
         raise ValueError("ages must start at 0")
     out = {"ages": ages}
     for c in need[1:]:
-        v = np.array([float(r[cols[c]]) for r in rows])
+        v = column(c)
         single = demog.single_year(ages, v)
+        if kind == "fertility":
+            # ages not listed get zero: below the first row (single_year) and above the last
+            # row's group, which is as wide as the one before it (n if there is only one row)
+            width = ages[-1] - ages[-2] if len(ages) > 1 else n
+            single[np.arange(len(single)) >= ages[-1] + width] = 0.0
         if kind == "mortality":
             if np.any(v <= 0):
                 raise ValueError("mortality rates must be positive")

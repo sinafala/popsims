@@ -65,12 +65,21 @@ def register(input, output, session, ctx):
         md, mr, res = meas_det(), meas_runs(), stoch()
         final_d = md["total"][-1]
         tot_s = mr["total"][:, -1]
-        txt = (f"After {steps() * n_width()} years the CCPM gives {final_d:,.0f} people. "
-               f"The {plural(res['reps'], 'stochastic run')} give"
-               f"{'s' if res['reps'] == 1 else ''} an average of {np.nanmean(tot_s):,.0f}")
-        if res["reps"] > 1:
-            txt += (f" (s.d. {np.nanstd(tot_s, ddof=1):,.0f}, range {np.nanmin(tot_s):,.0f}–"
-                    f"{np.nanmax(tot_s):,.0f})")
+        txt = f"After {steps() * n_width()} years the CCPM gives {final_d:,.0f} people. "
+        done = tot_s[np.isfinite(tot_s)]
+        if len(done) == 0:
+            # every run stopped early (too many people alive): there is no final size
+            txt += (f"None of the {plural(res['reps'], 'stochastic run')} reached the end, so "
+                    "there is no final size to compare: use a smaller starting population or "
+                    "fewer steps")
+        else:
+            some = f" that reached the end ({len(done)} of {res['reps']})" \
+                if len(done) < res["reps"] else ""
+            txt += (f"The {plural(res['reps'], 'stochastic run')}{some} give"
+                    f"{'s' if len(done) == 1 else ''} an average of {done.mean():,.0f}")
+            if len(done) > 1:
+                txt += (f" (s.d. {done.std(ddof=1):,.0f}, range {done.min():,.0f}–"
+                        f"{done.max():,.0f})")
         txt += "."
         extinct = int(np.sum(tot_s == 0))
         if extinct:

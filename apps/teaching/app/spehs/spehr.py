@@ -31,6 +31,7 @@ import io
 import json
 import math
 import os
+import shutil
 import tempfile
 import zipfile
 from pathlib import Path
@@ -490,12 +491,10 @@ def to_duckdb(tables, path=None, ad=None):
         with open(path, "rb") as f:
             data = f.read()
     finally:
+        con.close()                 # also after a failure (closing twice is harmless)
         if tmpdir:
-            try:
-                os.remove(path)
-                os.rmdir(tmpdir)
-            except OSError:
-                pass
+            # the whole folder: a failed build can leave DuckDB's .wal file beside the database
+            shutil.rmtree(tmpdir, ignore_errors=True)
     return data
 
 

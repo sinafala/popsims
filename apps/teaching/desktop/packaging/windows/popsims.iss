@@ -42,3 +42,8 @@ Name: "{userdesktop}\popsims"; Filename: "{app}\popsims.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\popsims.exe"; Description: "Start popsims"; Flags: nowait postinstall skipifsilent
+
+; the program's own log and caches (platformdirs: %LOCALAPPDATA%\popsims), so that an uninstall
+; leaves nothing of them behind
+[UninstallDelete]
+Type: filesandordirs; Name: "{localappdata}\popsims"

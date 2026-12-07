@@ -7,8 +7,8 @@
 #
 # - The app's modules (apps/teaching/app/*.py) are top-level modules of the program, found on
 #   `pathex` and named in `hiddenimports` (the launcher imports `app` by name at run time).
-# - Their data go beside them, where they look for it: engine_data/ (spehs_rust.py) and
-#   spehs/data/spehr/ (the SPEHR metadata, spehs/spehr.py).
+# - Their data go beside them, where they look for it: engine_data/ (spehs_rust.py),
+#   spehs/data/spehr/ (the SPEHR metadata, spehs/spehr.py) and www/ (Plotly, common.py).
 # - Shiny and htmltools are data folders read at run time (the page's JavaScript and CSS);
 #   uvicorn picks its protocol modules by name, and matplotlib its backends.
 # - Tk, the test tools and the build tools are left out.
@@ -41,6 +41,8 @@ spehs_modules = ["spehs." + m for m in ("hdss", "history", "output", "population
 datas = []
 datas += [(str(APP / "engine_data"), "engine_data")]
 datas += [(str(APP / "spehs" / "data" / "spehr"), "spehs/data/spehr")]
+# Plotly, for the 3D views without the internet (vendor/README.md): app/common.py looks in www/
+datas += [(str(DESKTOP / "vendor" / "plotly-2.35.2.min.js"), "www")]
 datas += [(str(TOP / name), "popsims_resources") for name in ("LICENSE.md", "NOTICE")
           if (TOP / name).is_file()]
 if (TOP / "LICENSES").is_dir():

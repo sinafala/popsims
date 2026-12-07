@@ -5,6 +5,7 @@ import inspect
 import itertools
 import json
 import sys
+from pathlib import Path
 import traceback
 import matplotlib
 
@@ -30,7 +31,13 @@ GREY = "#6b7280"
 MAX_KEEP_MICRO = 20
 RUN_TOKENS = itertools.count()
 MAX_ALIVE = 400_000
-PLOTLY_JS = "https://cdn.plot.ly/plotly-2.35.2.min.js"
+# Plotly (the rotatable 3D views): the desktop program carries a copy in `www/` beside the
+# app's modules (apps/teaching/desktop/vendor), so that it works without the internet; the
+# browser version and a run from the source load the same version from Plotly's CDN
+PLOTLY_FILE = "plotly-2.35.2.min.js"
+WWW = Path(__file__).resolve().parent / "www"
+PLOTLY_LOCAL = (WWW / PLOTLY_FILE).is_file()
+PLOTLY_JS = f"www/{PLOTLY_FILE}" if PLOTLY_LOCAL else f"https://cdn.plot.ly/{PLOTLY_FILE}"
 
 # schedule plots: axes fill this fraction of the width, and the nudge buttons line up with it
 AX_LEFT, AX_RIGHT = 0.08, 0.99

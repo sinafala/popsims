@@ -239,6 +239,36 @@ def test_legacy_net_migration_upload():
     assert np.allclose(up["nu_male"][:10], -0.003)
 
 
+@pytest.mark.parametrize("n", [1, 5])
+def test_fertility_upload_ages_not_listed_get_zero(n):
+    """A fertility file's last row covers its own group only (review 2026-12-06: a 15-49 file
+    ran on to age 99, so TFR 3.30 was read as 3.80), whatever the projection's width."""
+    text = "age,fx\n15,0.05\n20,0.15\n25,0.16\n30,0.13\n35,0.10\n40,0.06\n45,0.01\n"
+    up = inputs.read_upload(text, "fertility", n)
+    ages = demog.age_groups(n)
+    assert n * up["fx"].sum() == pytest.approx(3.30)
+    assert np.all(up["fx"][(ages < 15) | (ages >= 50)] == 0)
+    # single-year rows: the last row is one year wide
+    one = inputs.read_upload("age,fx\n20,0.1\n21,0.2\n", "fertility", 1)
+    assert one["fx"].sum() == pytest.approx(0.3)
+    # mortality's last row is the open group and does run on
+    mx = inputs.read_upload("age,mx_female,mx_male\n0,0.05,0.05\n60,0.03,0.04\n", "mortality", n)
+    assert mx["mx_female"][-1] == pytest.approx(0.03)
+
+
+def test_upload_messages_and_separators():
+    """Problems are named by row and column; semicolon files with decimal commas are read."""
+    with pytest.raises(ValueError, match="row 2, column fx: 'abc' is not a number"):
+        inputs.read_upload("age,fx\n15,0.1\n20,abc\n", "fertility", 5)
+    with pytest.raises(ValueError, match="row 1, column fx: the cell is empty"):
+        inputs.read_upload("age,fx\n15,\n", "fertility", 5)
+    with pytest.raises(ValueError, match="missing column"):
+        inputs.read_upload("x,y\n1,2\n", "fertility", 5)
+    semi = inputs.read_upload("age;fx\n15;0,05\n20;0,15\n", "fertility", 5)
+    comma = inputs.read_upload("age,fx\n15,0.05\n20,0.15\n", "fertility", 5)
+    assert np.array_equal(semi["fx"], comma["fx"])
+
+
 @pytest.mark.parametrize("kind", ["fertility", "mortality", "migration"])
 @pytest.mark.parametrize("n_in,n_out", [(5, 5), (1, 1), (1, 5), (5, 1)])
 def test_upload_roundtrip_and_conversion(kind, n_in, n_out):

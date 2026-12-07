@@ -249,7 +249,10 @@ GUIDES = {
             "On 1 January {year}, {married}% of women 15–49 are married, and {married2024}% of "
             "women 20–24, against {gwembe2024}% in the Gwembe sample. {poly}% of married men "
             "have two or more wives, and the singulate mean age at marriage of women is {smam} "
-            "years."),
+            "years. The Gwembe sample is from before HIV, and the model's marriage odds were "
+            "fitted without it. In this run HIV is present: an infected partner makes a "
+            "couple much more likely to separate, so fewer are married than in Gwembe. Set "
+            "HIV at the start to 0 and untick Random HIV incidence to see the fit."),
             {"ps_burnin": 5}, show="Partnerships", run=True),
         Step("Fertility, and what no burn-in does", (
             "This run has no burn-in. Its first year's TFR is {tfr0}, and girls 10–14 have "
@@ -273,7 +276,7 @@ GUIDES = {
             "the bands {overlap}."),
             {"sc_reps": 8}, show="By year", run=True),
         Step("Transmission doubled in both", (
-            "Transmission per sex act is now twice v0.3's in both scenarios. Prevalence at the "
+            "Transmission per sex act is now twice the model's in both scenarios. Prevalence at the "
             "end is {hiv_a}% in A and {hiv_b}% in B, and B has {fewer} fewer infections than A "
             "over the record ({inf_a} against {inf_b})."),
             {"sc_a_transmission": 2.0, "sc_b_transmission": 2.0}, show="By year", run=True),

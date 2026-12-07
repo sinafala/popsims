@@ -3,11 +3,12 @@
 import exporters
 import numpy as np
 import observation
+import provenance
 import spehs_spehr
 from rust import demog
 from shiny import render, req, ui
 from spehs import spehr, study
-from common import FEMALE, MALE, plural
+from common import FEMALE, MALE, num, plural
 
 
 def register(input, output, session, ctx):
@@ -22,6 +23,7 @@ def register(input, output, session, ctx):
     observed = ctx.observed
     params = ctx.params
     params_model = ctx.params_model
+    steps = ctx.steps
     stoch = ctx.stoch
     times_for = ctx.times_for
     # ---------------------------------------------------------------- export
@@ -46,6 +48,10 @@ def register(input, output, session, ctx):
     }
     PER_RUN = ("micro", "events", "obs_people", "obs_visits", "obs_rounds", "spehr_episodes",
                "spehr_intervals", "spehr_truth_episodes")
+    # the tables made from the inputs as they are now, not from the stochastic runs
+    FROM_INPUTS = ("summary_ccpm", "counts_ccpm", "inputs", "lifetables")
+    # the one-run tables that use the calendar date of year 0 only, not the fieldwork
+    DATES_ONLY = ("micro", "events", "spehr_truth_episodes")
     # the SPEHR tables (Sam, 2026-12-05): each is (database, analysis table)
     SPEHR_TABLES = {"spehr_episodes": ("observed", "A_Observed_Episodes"),
                     "spehr_intervals": ("observed", "A_Observed_Intervals"),
@@ -59,9 +65,8 @@ def register(input, output, session, ctx):
         res = stoch()
         kept = sorted(res["micro"].keys())
         ds = dict(DATASETS)
-        if hidden():
-            ds["inputs"] += " (hidden)"
-            ds["lifetables"] += " (hidden)"
+        if hidden():        # a mystery population's schedules and life tables: not offered
+            del ds["inputs"], ds["lifetables"]
         return ui.div(
             ui.layout_columns(
                 ui.input_select("ex_data", "What to export", ds),
@@ -70,12 +75,21 @@ def register(input, output, session, ctx):
                                 {str(i): f"Run {i + 1}" for i in kept}),
                 col_widths=(5, 4, 3)),
             ui.download_button("ex_dl", "Download", class_="btn-primary"),
-            ui.p("Summary tables have one row per year. Population, sex ratio and dependency "
-                 "ratios refer to that year; births, deaths, migrants and rates refer to the step "
-                 "that starts in that year. 'Everything' gives one workbook with a sheet per "
-                 "table (Excel), one JSON object, or a zip of files (CSV, text). One-run tables "
+            ui.p("Summary tables have one row per step of the projection. Population, sex "
+                 "ratio and dependency ratios refer to that year; births, deaths, migrants and "
+                 "rates refer to the step that starts in that year. 'Everything' gives one "
+                 "workbook with a sheet per table (Excel), one JSON object, or a zip of files "
+                 "(CSV, text). One-run tables "
                  f"are available for the first {plural(len(kept), 'run')}. The HDSS tables use the "
                  "settings on the Observation tab.", class_="text-muted mt-3"),
+            ui.p(ui.strong("Every download says what made it and what its columns mean: "),
+                 "the app's version, the date, the seed and the settings, and the data "
+                 "dictionary of About. CSV and text come as a zip, the data file beside a "
+                 f"{provenance.README}; an Excel workbook, a JSON file and a DuckDB database "
+                 f"hold them as the tables {provenance.SETTINGS_TABLE} and "
+                 f"{provenance.DICTIONARY_TABLE}. The stochastic tables record the settings "
+                 "of the last Run, which can differ from those on screen.",
+                 class_="text-muted"),
             ui.hr(),
             ui.h6("The run as a SPEHR database"),
             ui.p("The same database and analyses as the SPEHS tab's: the complete history "
@@ -84,7 +98,9 @@ def register(input, output, session, ctx):
                  "observed interval cut at every birth, death or move in it, with the event that "
                  "starts and the event that stops it, and the ages then. Exposure and events by "
                  "age and time follow from it. This simulator has no pregnancy, so one woman's "
-                 "births can be weeks apart: use SPEHS for birth intervals.",
+                 "births can be weeks apart: use SPEHS for birth intervals. A person's "
+                 "Person_ID differs between the two databases; Person_Key is the same in "
+                 "both, so link them by Person_Key.",
                  class_="text-muted"),
             ui.layout_columns(
                 ui.input_radio_buttons("ex_spehr_db", "Database",
@@ -215,6 +231,41 @@ def register(input, output, session, ctx):
                                 for db, tabs in (("truth", T), ("observed", Ob))}
         return spehr_cache[key]
 
+    # ---------------------------------------------------------------- what made a download
+
+    def inputs_rows(suffix=""):
+        """The schedules and the projection's settings as they are now: what the
+        deterministic CCPM's tables are made from."""
+        p = params()
+        return provenance.projection_rows(p.get("made_from"), hidden(), p["n"], steps(),
+                                          num(input, "n0"), input.init(), suffix)
+
+    def run_rows(suffix=""):
+        """The same for the stochastic runs: the settings of the last Run, kept with it."""
+        res = stoch()
+        p = res["params"]
+        n0, init = res["start"]
+        return provenance.projection_rows(p.get("made_from"), hidden(), p["n"], res["steps"],
+                                          n0, init, suffix)
+
+    def export_settings(names, run=None, fieldwork=None):
+        """The settings rows of a download of the tables `names`. `run`: the run of a one-run
+        table; `fieldwork`: whether it uses the Observation tab's fieldwork (True) or its
+        date only (False). If the inputs have changed since the last Run, the stochastic
+        tables and the CCPM's have different settings, and both are given."""
+        own = [k for k in names if k in FROM_INPUTS]
+        if len(own) == len(names):
+            return inputs_rows()
+        res = stoch()
+        rows = run_rows()
+        if own and inputs_rows() != rows:
+            rows = run_rows(" (the stochastic runs: the last Run)") + inputs_rows(
+                " (the CCPM tables: the inputs now, changed since the last Run)")
+        rows += provenance.runs_rows(res["reps"], res["seed"], run)
+        if fieldwork is not None:
+            rows += provenance.observation_rows(ob_settings(), ob_start(), fieldwork)
+        return rows
+
     def spehr_dl_name():
         r = int(input.ex_run() or 0) + 1
         db, f = input.ex_spehr_db() or "observed", input.ex_spehr_fmt() or "duckdb"
@@ -227,19 +278,15 @@ def register(input, output, session, ctx):
         r = int(input.ex_run() or 0)
         req(r in stoch()["micro"])
         db, f = input.ex_spehr_db() or "observed", input.ex_spehr_fmt() or "duckdb"
-        files = {}
-        for name, (tabs, analysis) in spehr_run(r, ob_start()).items():
-            if db not in (name, "both"):
-                continue
-            if f == "duckdb":
-                files[f"popsim_{name}.duckdb"] = spehr.to_duckdb(
-                    tabs, ad=study.ad(tabs, 0, "standard"))
-            elif f == "json":
-                files[f"popsim_{name}.json"] = spehr.to_json(dict(tabs, **analysis))
-            else:
-                for k, v in dict(tabs, **analysis).items():
-                    files[f"{name}/{k}.csv"] = spehr.table_csv(v)
-        yield next(iter(files.values())) if len(files) == 1 else spehr.zip_files(files)
+        which = {"both": "the complete history and what the HDSS recorded"}.get(
+            db, provenance.DATABASES.get(db, db))
+        rec = provenance.Record(
+            f"Projection, run {r + 1}, as a SPEHR database: {which}", spehr_dl_name(),
+            export_settings(["spehr"], r, fieldwork=db != "truth")
+            + provenance.analysis_rows(0, "standard", fixed=True))
+        dbs = {name: v for name, v in spehr_run(r, ob_start()).items() if db in (name, "both")}
+        yield provenance.spehr_download(spehr, rec, dbs, f, "popsim",
+                                        lambda tabs: study.ad(tabs, 0, "standard"))
 
     def chosen_tables():
         name = input.ex_data()
@@ -250,28 +297,40 @@ def register(input, output, session, ctx):
         req(names)
         return {k: table(k) for k in names}
 
-    def ex_filename():
-        name, fmt = input.ex_data() or "summary_ccpm", input.ex_fmt() or "csv"
+    def ex_base():
+        """The download's name without its ending: popsim_<table>, with the run of a one-run
+        table."""
+        name = input.ex_data() or "summary_ccpm"
         if name in PER_RUN:
             name = f"{name}_run{int(input.ex_run() or 0) + 1}"
-        if name == "all" and fmt in ("csv", "txt"):
-            return "popsim_all.zip"
-        return f"popsim_{name}.{fmt}"
+        return f"popsim_{name}"
+
+    def ex_filename():
+        # CSV and text: a zip of the file (or files) and README.txt (provenance.py)
+        fmt = input.ex_fmt() or "csv"
+        return f"{ex_base()}_{fmt}.zip" if fmt in ("csv", "txt") else f"{ex_base()}.{fmt}"
 
     @render.download(filename=ex_filename)
     def ex_dl():
         tables = chosen_tables()
         fmt = input.ex_fmt()
-        if fmt == "xlsx":
-            yield exporters.to_xlsx(tables)
-        elif fmt == "json":
-            yield exporters.to_json(tables)
-        else:
-            writer = exporters.to_csv if fmt == "csv" else exporters.to_fixed_width
-            if len(tables) == 1:
-                yield writer(next(iter(tables.values())))
-            else:
-                yield exporters.to_zip({f"{k}.{fmt}": writer(t) for k, t in tables.items()})
+        name = input.ex_data()
+        one_run = name in PER_RUN
+        rec = provenance.Record(
+            "Projection: " + DATASETS[name], ex_filename(),
+            export_settings(list(tables), int(input.ex_run() or 0) if one_run else None,
+                            (name not in DATES_ONLY) if one_run else None))
+        if fmt in ("xlsx", "json"):
+            tables = dict(tables, **rec.tables([(k, k, t[0]) for k, t in tables.items()]))
+            yield exporters.to_xlsx(tables, rec.when) if fmt == "xlsx" else \
+                exporters.to_json(tables)
+            return
+        writer = exporters.to_csv if fmt == "csv" else exporters.to_fixed_width
+        # one table: the file is named as the download; several: each as its table
+        files = {(f"{ex_base()}.{fmt}" if len(tables) == 1 else f"{k}.{fmt}"): (k, t)
+                 for k, t in tables.items()}
+        yield rec.zip({f: writer(t) for f, (_, t) in files.items()},
+                      [(f, k, t[0]) for f, (k, t) in files.items()])
 
     ctx.DATASETS = DATASETS
     ctx.FORMATS = FORMATS

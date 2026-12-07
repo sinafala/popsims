@@ -40,7 +40,9 @@ def test_levers_change_only_their_columns():
         for a, b in zip(r0, r1):
             for col, x, y in zip(h0, a, b):
                 want = changed.get(name, {}).get(col)
-                if name == "tblNuptiality" and col.startswith("Odds"):
+                # the women's factors only: every cell has one, so each age's odds are scaled
+                # once (the men's, for grooms under 20, would scale those cells twice)
+                if name == "tblNuptiality" and col.startswith("OddsWomen"):
                     want = 1.5
                 if want is None:
                     assert x == y, (name, col)

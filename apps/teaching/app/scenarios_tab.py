@@ -7,6 +7,8 @@ import time
 import numpy as np
 from shiny import reactive, render, ui
 
+import exporters
+import provenance
 import scenarios as SC
 import surfaces
 from common import grid, guarded, html_table, num, number
@@ -43,7 +45,7 @@ def page(head=None):
         ui.input_slider("sc_reps", "Runs of each scenario", 1, 8, 3, step=1),
         number("sc_seed", "First seed"),
         ui.input_checkbox("sc_mig", "Migration from the Migration tab", True),
-        ui.help_text("The model is v0.3 (the Rust engine, monthly). A and B use the same seeds, "
+        ui.help_text("A and B use the same seeds, "
                      "so the differences between them come from the settings, not from "
                      "chance. More runs narrow the bands of chance within each scenario."),
         title="Scenarios", id="sc_sidebar", width=320, open="desktop")
@@ -79,6 +81,16 @@ def server(input, session, params):
     def levers(side):
         return {k: float(input[f"sc_{side}_{k}"]()) for k, *_ in SC.LEVERS}
 
+    def settings():
+        """Everything a run depends on, as it is set now (to say when results are out of
+        date)."""
+        p = params()
+        mig = ((int(p["n"]), np.asarray(p["out"], float).tobytes(),
+                np.asarray(p["inr"], float).tobytes()) if input.sc_mig() else None)
+        return (tuple(sorted(levers("a").items())), tuple(sorted(levers("b").items())),
+                num(input, "sc_years"), int(input.sc_reps() or 3), num(input, "sc_seed"),
+                int(input.sc_scale() or 1), float(input.sc_prev() or 0), mig)
+
     @reactive.calc
     @reactive.event(input.sc_run)
     def results():
@@ -86,6 +98,7 @@ def server(input, session, params):
         n = int(p["n"])
         mig = ((n, np.asarray(p["out"], float), np.asarray(p["inr"], float))
                if input.sc_mig() else None)
+        ran_with = settings()
         years = max(5, min(num(input, "sc_years"), 40))
         reps = max(1, min(int(input.sc_reps() or 3), 8))
         seed = num(input, "sc_seed")
@@ -102,6 +115,11 @@ def server(input, session, params):
                     runs.append(SC.run_one(levers(side), years, seed + r, scale, prev, mig))
                 out[side] = SC.combine(runs)
         out["wall"], out["reps"], out["years"] = time.time() - t, reps, years
+        out["settings"] = ran_with
+        # what made these results, for the download's record (provenance.py)
+        out["made"] = dict(levers={"a": levers("a"), "b": levers("b")}, years=years, reps=reps,
+                           seed=seed, scale=scale, prevalence=prev, migration=mig is not None,
+                           made_from=p.get("made_from"))
         return out
 
     @render.ui
@@ -123,8 +141,13 @@ def server(input, session, params):
                         "(longer in the browser version).", class_="text-muted mt-2",
                         style="font-size:0.85rem")
         R = results()
-        return ui.p(f"Done in {R['wall']:.1f} s: 2 scenarios × {R['reps']} runs of "
+        done = ui.p(f"Done in {R['wall']:.1f} s: 2 scenarios × {R['reps']} runs of "
                     f"{R['years']} years.", class_="text-muted mt-2", style="font-size:0.85rem")
+        if R["settings"] != settings():
+            return ui.TagList(done, ui.div("Settings changed since this run: the results below are for the earlier "
+                              "settings. Press Run to update them.",
+                              class_="alert alert-warning mt-2", style="font-size:0.8rem"))
+        return done
 
     @render.plot(alt="Scenarios A and B by year: people, HIV prevalence, new infections, birth "
                      "and death rates and women married, each the mean and range over the runs")
@@ -181,7 +204,40 @@ def server(input, session, params):
             ui.p("Events and rates come from the SPEHR analyses of each run's complete history "
                  "(1-year periods): events to people while they are in the area. The "
                  "population on 1 January comes from the runs' yearly snapshots.",
-                 class_="text-muted", style="font-size:0.85rem"))
+                 class_="text-muted", style="font-size:0.85rem"),
+            ui.download_button("sc_dl", "Download by year (CSV, in a zip)", class_="btn-sm"),
+            ui.p("Every year of A and B: the mean, smallest and largest value over the runs "
+                 "of each line above (and person-years, births, deaths and affairs begun), "
+                 f"with the levers' values. The zip's {provenance.README} gives the seeds and "
+                 "settings of these results and what each column means.",
+                 class_="text-muted mt-2", style="font-size:0.85rem"))
+
+    DL_NAME = "spehs_scenarios_by_year"
+
+    @render.download(filename=f"{DL_NAME}_csv.zip")
+    def sc_dl():
+        R = results()
+        m = R["made"]
+        rows = [("Scenarios", s, v) for s, v in (
+            ("Years", m["years"]),
+            ("Starting population (copies of the 2,501 people)", m["scale"]),
+            ("HIV at the start, ages 15-49 (%; each person by chance)", 100.0 * m["prevalence"]),
+            ("Runs of each scenario", m["reps"]),
+            ("Seeds (the same for A and B)",
+             ", ".join(str(m["seed"] + r) for r in range(m["reps"]))),
+            ("Burn-in years before the record", 0),
+            ("Background mortality", "Gwembe (SPEHS)"),
+            ("Migration", "the Migration tab's rates (below)" if m["migration"] else "off"))]
+        for side in ("a", "b"):
+            rows += [(f"Scenario {side.upper()}: levers", label, m["levers"][side][k])
+                     for k, label, *_ in SC.LEVERS]
+        if m["migration"]:
+            rows += provenance.schedule_rows(m["made_from"], True, ("migration",))
+        rec = provenance.Record("Scenarios: A and B by year, the mean and range over the runs",
+                                f"{DL_NAME}_csv.zip", rows)
+        table = SC.by_year_table(R["a"], R["b"], m["levers"])
+        yield rec.zip({f"{DL_NAME}.csv": exporters.to_csv(table)},
+                      [(f"{DL_NAME}.csv", "scenarios", table[0])])
 
     @reactive.effect
     @guarded

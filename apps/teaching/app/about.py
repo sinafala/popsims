@@ -1,9 +1,14 @@
 """The About tab's text."""
 
+import dictionary
 import guides
 import svd_components
 
 _I = svd_components.INFO
+# the data dictionaries: dictionary.py is the one copy (the downloads carry the same text)
+_PROJECTION = dictionary.markdown(dictionary.PROJECTION, dictionary.SHARED_NOTES)
+_SPEHR = dictionary.markdown(dictionary.SPEHR, dictionary.SHARED_NOTES)
+_OTHER = dictionary.markdown(dictionary.OTHER, dictionary.SHARED_NOTES)
 _GUIDES = "\n".join(f"- **{guides.TABS[k][0]}:** {g.title} ({len(g.steps)} steps)"
                      for k, g in guides.GUIDES.items())
 ABOUT = f"""
@@ -110,7 +115,7 @@ woman were less than nine months apart in the audit.
 | Sex ratio | Males per 100 females |
 | Dependency ratio | 100·(ages 0–14 + 65+)/(ages 15–64), split into child and old-age parts |
 | CBR, CDR, net migration rate | Events in the step per 1,000 person-years, with person-years = n·(P(t)+P(t+n))/2 |
-| TFR | n·Σ births by mother's age group / woman-years in that group. This recovers the input TFR exactly for the CCPM and wanders around it in stochastic runs |
+| TFR | n·Σ births by mother's age group / woman-years in that group. For the CCPM this is the input TFR exactly once every childbearing age group has women (an age group with no women counts as zero, so with the Young start it rises to the input over the first steps); it wanders around it in stochastic runs |
 
 The surfaces show population counts and age proportions by age and year. Drag them to rotate.
 
@@ -174,18 +179,17 @@ of the run (truth), and the rate from observed data only.
 ### SPEHS (SPEHS tab)
 
 The SPEHS model of the Gwembe Tonga (Clark 2001), with households, migration and a simulated
-HDSS. Its engine reproduces the dissertation's simulator (the Access SPEHS), with later
-versions as named presets, in monthly steps. The app runs the latest, **v0.3**: sensible
-demography and the partnership network. Marriage keeps the dissertation's Gwembe hazards,
-adjusted to Gwembe's proportions married; affairs follow the survey literature.
+HDSS, in monthly steps. Marriage uses hazards estimated from the Gwembe data, adjusted to
+Gwembe's proportions married; affairs follow the survey literature.
 
 **Each month:** migration, deaths, marriages, affairs, separations, coital acts and
 conceptions, births, HIV transmission, random infection. Every event gets an exact time within
 its month. Fertility comes from the model; the Fertility tab is shown only for comparison. A
 woman is pregnant for nine months and recovers after a birth before she can conceive again,
-so her births are realistically spaced (unlike the Projection tab's simpler simulator).
+so her births are realistically spaced (unlike the simpler stochastic simulator of the
+Results tab).
 
-**The model (v0.3).** VL is viral load (0 to 1), SD sex drive (1 to 5, drawn at birth).
+**The model.** VL is viral load (0 to 1), SD sex drive (1 to 5, drawn at birth).
 
 - **Marriage:** cells of woman's age × man's age × his wives (0, 1, 2+), 437 cells to age 79;
   the Gwembe probabilities × an odds multiplier by age group (no boy under 15 marries) ×
@@ -214,6 +218,13 @@ so her births are realistically spaced (unlike the Projection tab's simpler simu
 - **Background mortality:** the Gwembe table, or the Mortality tab's rates.
 
 
+**Households at the start** are those the household rules above would have made over the base
+population's recorded history (its weddings, separations, deaths and births, replayed in
+order): 410 households, 6.1 people on average. Mean household size then falls, to about 3.8
+after 15 years at the default settings. That is a result, not a quirk of the start: the base
+population was made without HIV, and in the run HIV breaks up marriages (each separation forms
+a household), lowers births and raises deaths. Without HIV it settles near 4.9.
+
 **Households and migration.** Migration, if on, uses the Migration tab's
 out- and in-rates. A migrant leaves alone and keeps their unions. Arrivals are former residents
 of the same age and sex first, then newcomers. People away age, can die and be infected at
@@ -223,7 +234,7 @@ have brought counts as AIDS half the time).
 
 **Start:** whole copies (1–8) of the SPEHS base population at month 1800 (2,501 people, 382
 marriages, 347 affairs); burn-in years, not recorded; then HIV in the chosen share of residents
-15–49. Under v0.3 the start's many affairs fade over about five years, and the first year's
+15–49. The start's many affairs fade over about five years, and the first year's
 births include pregnancies under way at the start (some to girls under 15), so use a burn-in.
 
 **The HDSS** visits households on a route, as the Observation tab visits people:
@@ -242,7 +253,7 @@ in), and end at a recorded death, a recorded out-migration (its reported date) o
 observation.
 
 **Year by year** (Overview): one row per calendar year, for the complete history or for what the
-HDSS recorded, with a CSV download. The complete history gives the population on 1 January
+HDSS recorded, with a download (the CSV in a zip with a README). The complete history gives the population on 1 January
 (people in the area and away, households, the shares married, in an affair, polygynous and
 HIV-positive) from the run's yearly snapshots. Both give the year's person-years, births,
 deaths, birth and death rates, migrations, marriages and separations, from the SPEHR analyses
@@ -253,10 +264,12 @@ serosurvey's tests.
 
 ### Scenarios (Scenarios tab)
 
-Two versions of the SPEHS model (v0.3), A and B, run side by side. Each has five levers, all
-values in the model's parameter tables: affair activity (× the v0.3 levels), the casual share of
-affairs, transmission per sex act (× v0.3), infection from outside the population (a month, ages
-15–48) and marriage (× the v0.3 odds at every age). B starts with half A's affair activity.
+Two settings of the SPEHS model, A and B, run side by side. Each has five levers, all
+values in the model's parameter tables: affair activity (× the model's levels), the casual share
+of affairs, transmission per sex act (× the model's), infection from outside the population (a
+month, ages 15–48) and marriage (× the model's odds at every age). B starts with half A's
+affair activity. The results by year can be downloaded, with both sets of
+levers and the seeds.
 
 Each scenario runs several times with the seeds 1, 2, 3, ... (the first seed can be changed),
 and A and B use the same seeds, so their differences come from the levers rather than chance.
@@ -300,8 +313,8 @@ death. The analyses give:
   Start_Event of an interval's first piece), and the pieces add up to the observed
   person-time. Exposure by age and time is the pieces' time split by age and calendar period;
   events by age and time are the pieces counted by Stop_Event, at Stop and Age_Stop. From the
-  complete history (truth) it is each person's whole life in the area. From the Projection
-tab's simulator, a woman's births can be unrealistically close together (see The two
+  complete history (truth) it is each person's whole life in the area. From the Results
+tab's stochastic simulator, a woman's births can be unrealistically close together (see The two
 models); from SPEHS they cannot.
 - **A_Observed_Intervals:** one row per interval, with how it began and ended.
 - **A_Observed_Event_Histories:** every event of each person within each observed interval,
@@ -321,7 +334,9 @@ models); from SPEHS they cannot.
 - **A_Dropped_Influences:** any influence row the analyses could not read (empty if all is
   well).
 
-Three tables count the population on 1 January of each year (each period's first instant):
+Three tables count the population on 1 January of each year (each period's first instant; a
+fourth, on marital status, follows). In what the HDSS recorded, the first period starts
+before the first visit, so its count is empty: nobody is observed yet.
 
 - **A_Time_Sex_Age_Population:** everyone alive and observed then (in the complete history,
   in the area), by sex and age.
@@ -371,80 +386,52 @@ GraphML, for Gephi or Cytoscape.
 AD_Time_Intervals and AD_Age_Groups set the periods and age groups: calendar periods from the
 start of the record to its end. Five-year periods start in years divisible by 5 (2025-2029,
 2030-2034, …). A record of 15 years of 365.25 days ends at 18:00 on 1 January; those hours
-belong to the last year. Each table can be downloaded on its own as CSV or JSON.
+belong to the last year. Each table can be downloaded on its own as CSV or JSON, in a zip with a README that gives
+the run's settings and the table's columns.
 
-**A_Observed_Intervals**, one row per observed interval:
-
-| column | meaning |
-|---|---|
-| Person_ID | the person's State_ID in this database |
-| Person_Key | the simulation key: the same person in both databases |
-| Person_Name, Person_Sex | P and the key; Female or Male |
-| DOB, DOD | date of birth; date of death if recorded (else empty) |
-| Mother_ID | the mother's Person_ID, for a baby observed from birth, on its first interval (else empty) |
-| Interval | 1, 2, … within the person |
-| Start, Start_Type | when the interval begins, and how: birth, enrollment, first observation, first observation after in-migration, in-migration |
-| Stop, Stop_Type | when it ends, and how: death, out-migration, last observation, end of record |
-| Years | the interval's length, in years of 365.25 days |
+The columns of every table are in **Data dictionaries**, below.
 
 ### Data dictionaries
 
-**Person records (microdata)**, one row per person who ever lived here:
+**Every download says what made it and what its columns mean.** It records the app's version,
+the date, the seed and every setting that decides its content, and carries its own copy of the
+dictionaries below, for the tables in it.
 
-| column | meaning |
-|---|---|
-| person_id | unique id within the run |
-| sex | F or M |
-| entry | initial, born or immigrated |
-| entry_interval | step in which the person was born or arrived (−1 for the initial population) |
-| birth_interval | step of birth (negative for people born before year 0) |
-| birth_from, birth_to | years bounding the birth interval |
-| mother_id | person_id of the mother (−1 if not in the simulation) |
-| exit | alive, died or emigrated |
-| exit_interval, exit_from, exit_to | step and years bounding the death or emigration |
-| birth_date, entry_date, exit_date | exact dates (year 0 = the date set on the Observation tab) |
+- An Excel workbook, a JSON file and a DuckDB database hold them as two tables:
+  **Run_Settings** (Group, Setting, Value) and **Data_Dictionary** (Table, Column, Meaning).
+- Every other download (a CSV or text table, the SPEHS year-by-year table, a SPEHS table on its
+  own, the network, the Scenarios table) is a zip: the data file, unchanged, and a
+  **README.txt** with the same settings and dictionary. A CSV file gets no comment lines,
+  because Excel and R would read them as data.
+- The stochastic tables record the settings of the last Run, which can differ from those on
+  screen. A mystery population's record gives its code; its fertility and mortality are
+  written only once they are revealed.
 
-**Event history, complete (truth)**, one row per event, sorted by person and date:
+**Three things to know before using the SPEHR tables:**
 
-| column | meaning |
-|---|---|
-| person_id, sex | as above |
-| event | birth, present at start, in-migration, death, out-migration, or present at end |
-| date | calendar date |
-| time_years | years since year 0 (negative before the start) |
-| age_years | exact age at the event |
-| mother_id | the mother, on birth rows for babies born here (−1 otherwise) |
+- {dictionary.PERSON_ID} {dictionary.KEY_LOOKUP}
+- {dictionary.BIRTHS_TWICE}
+- {dictionary.FIRST_INSTANT}
 
-**Observed (HDSS): registered people**, one row per person the HDSS ever registered:
+{dictionary.UNITS}
 
-| column | meaning |
-|---|---|
-| person_id, sex | as above |
-| birth_date | date of birth, as reported |
-| mother_id | the mother, if she was registered (−1 otherwise) |
-| entry_type | census, born or in-migrant |
-| entry_date | date of birth (born) or of moving in (in-migrant), as reported |
-| enrollment_date | date the person was registered |
-| observed_from | enrollment or birth |
-| obs_start_date, obs_end_date | the observed interval |
-| end_type | died (death recorded), moved out (departure recorded) or last seen (alive on obs_end_date) |
-| death_date | date of death, if recorded |
-| departure_date | date of moving out, if recorded |
-| observed_years | length of the observed interval |
-| visits | number of observation dates |
+#### The projection (Results, Export)
 
-**Observed (HDSS): observation dates**, one row per date on which something was recorded:
-person_id, round, date, day (days since year 0), and result. The result is enrolled,
-birth registered, seen (found alive), death recorded or departure recorded.
-
-**Observed (HDSS): rounds**: round, start and end of fieldwork, the round's found rate,
-people to visit, people found, and deaths and departures recorded.
+{_PROJECTION}
 
 **SPEHR: observed event history**, **observed intervals** and **complete event history
 (truth)**: the run as a SPEHR database, the same tables the SPEHS tab gives (see SPEHS,
 above): A_Observed_Episodes from what the HDSS recorded and from the complete history, and
 A_Observed_Intervals. The button below the list gives the whole SPEHR database of the run
 (truth, observed or both) as DuckDB, CSV or JSON, with every analysis table.
+
+#### SPEHS and the SPEHR databases
+
+{_SPEHR}
+
+#### SPEHS year by year, and Scenarios
+
+{_OTHER}
 
 The same seed always gives the same runs, so a class can share results.
 """

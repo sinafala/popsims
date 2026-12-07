@@ -17,6 +17,7 @@ import asyncio
 import hashlib
 import json
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -203,6 +204,37 @@ Server(("127.0.0.1", int(sys.argv[1])), http.server.SimpleHTTPRequestHandler).se
 """
 
 
+def stop(chrome, server):
+    """Stop Chrome and the app, and wait for both, so the next run can use the same ports. The
+    app gets an interrupt first (as Ctrl-C), so that it exits normally and cleans up after
+    itself (its exit hooks do not run on a plain terminate)."""
+    chrome.terminate()
+    if server.poll() is None:
+        server.send_signal(signal.SIGINT)
+        try:
+            server.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            server.terminate()
+    for proc in (chrome, server):
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+
+
+def chrome_side_folders():
+    """Chrome's own folders in the system temp folder (`com.google.Chrome.XXXXXX`, which it
+    makes whatever the profile folder and does not remove)."""
+    return set(Path(tempfile.gettempdir()).glob("com.google.Chrome.*"))
+
+
+def remove_chrome_side_folders(before):
+    """Delete the folders Chrome made during this run (those not there `before`)."""
+    for d in chrome_side_folders() - before:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     a.add_argument("app_dir", help="the folder with app.py, or with --site a Shinylive export")
@@ -215,6 +247,7 @@ def main():
     DOC = SITE_DOC if args.site else "document"
     app_dir = Path(args.app_dir).resolve()
     shiny = Path(sys.executable).parent / "shiny"
+    side_before = chrome_side_folders()
     profile = tempfile.mkdtemp(prefix="smoke-chrome-")
     # the server's log goes to a file: a pipe nobody reads fills up and stalls the server
     log = open(Path(profile) / "server.log", "w")
@@ -248,17 +281,11 @@ def main():
         result = asyncio.run(drive(url, cdp_port))
         result["seconds"] = round(time.time() - t0, 1)
     finally:
-        # wait for both to exit, so the next run can use the same ports
-        for proc in (chrome, server):
-            proc.terminate()
-            try:
-                proc.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=5)
+        stop(chrome, server)
         log.close()
         # a Chrome profile is about 240 MB: never leave one behind
         shutil.rmtree(profile, ignore_errors=True)
+        remove_chrome_side_folders(side_before)
     result["outputs"] = {k: hashlib.sha256(v.encode()).hexdigest()[:16]
                          for k, v in sorted(result["outputs"].items())}
     Path(args.out).write_text(json.dumps(result, indent=1))

@@ -8,10 +8,12 @@ groups (Rust): `run_one` keeps the yearly lines (`yearly.history`) and the age �
 lines as mean, minimum and maximum. A and B use the same seeds (common random numbers), so B − A
 shows the levers and not the luck of the draw."""
 
+import atexit
 import csv
 import os
 import shutil
 import tempfile
+import time
 import warnings
 
 import numpy as np
@@ -24,15 +26,17 @@ import yearly
 # maximum, default, step, unit): a slider's value v sets each column to v · unit ("set") or
 # multiplies it by v ("scale")
 LEVERS = (
-    ("affairs", "Affair activity (× v0.3)", "tblAffairs", ("LevelWomen", "LevelMen"), "scale",
+    ("affairs", "Affair activity (× the model's)", "tblAffairs", ("LevelWomen", "LevelMen"), "scale",
      0.0, 2.0, 1.0, 0.1, 1.0),
     ("casual", "Casual share of affairs", "tblAffairs", ("CasualShare",), "set",
      0.0, 1.0, 0.6, 0.05, 1.0),
-    ("transmission", "Transmission per sex act (× v0.3)", "tblHIV", ("tm", "tf"), "scale",
+    ("transmission", "Transmission per sex act (× the model's)", "tblHIV", ("tm", "tf"), "scale",
      0.25, 2.0, 1.0, 0.05, 1.0),
     ("outside", "Infection from outside (per 10,000 a month, 15–48)", "tblHIV",
      ("RandomIncidence",), "set", 0.0, 5.0, 1.5, 0.25, 1e-4),
-    ("marriage", "Marriage (× v0.3 odds, every age)", "tblNuptiality", ("Odds*",), "scale",
+    # the women's factors: every marriage cell has one, so every age's odds are scaled once
+    ("marriage", "Marriage (× the model's odds, every age)", "tblNuptiality",
+     ("OddsWomen*",), "scale",
      0.5, 1.5, 1.0, 0.05, 1.0),
 )
 DEFAULTS = {k: d for k, *_, d, _step, _unit in LEVERS}
@@ -48,6 +52,35 @@ LINES = ("people", "hiv", "married", "py", "births", "deaths", "cbr", "cdr", "in
 _DIRS = {}
 
 
+PREFIX = "spehs-scenario-"
+
+
+@atexit.register
+def _remove_dirs():
+    """Delete the parameter folders this process made (they are in the system temp folder,
+    which is never emptied for a running computer)."""
+    for d in _DIRS.values():
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def _sweep(older_than=86400.0):
+    """Delete parameter folders an earlier process left: exit hooks do not run when a process
+    is killed (a terminate signal, a force-quit, Cmd-Q in the desktop program). Only folders
+    untouched for a day, so another running copy's are left alone."""
+    try:
+        root = tempfile.gettempdir()
+        for name in os.listdir(root):
+            path = os.path.join(root, name)
+            if (name.startswith(PREFIX) and os.path.isdir(path)
+                    and time.time() - os.path.getmtime(path) > older_than):
+                shutil.rmtree(path, ignore_errors=True)
+    except OSError:
+        pass
+
+
+_sweep()
+
+
 def params_dir(values, model="v0.3"):
     """A folder with the model's parameter tables, the levers' values applied (an unchanged
     lever leaves its table byte for byte). Made once per set of values."""
@@ -55,7 +88,7 @@ def params_dir(values, model="v0.3"):
     if key in _DIRS and os.path.isdir(_DIRS[key]):
         return _DIRS[key]
     base = spehs_rust.data_dir() / spehs_rust.PARAMS[model]
-    out = tempfile.mkdtemp(prefix="spehs-scenario-")
+    out = tempfile.mkdtemp(prefix=PREFIX)
     for f in os.listdir(base):
         shutil.copy(base / f, out)
     for k, _label, table, cols, how, *_rest, default, _step, unit in LEVERS:
@@ -151,3 +184,27 @@ def surface(S, measure):
         else:
             Z = np.where(g["py"] >= MIN_PY, 1000 * g["deaths"] / g["py"], np.nan)
     return Z[:, keep], S["ages"][keep]
+
+
+# the by-year download (the Scenarios tab's "By year" panel): the column of each yearly line
+LINE_COLUMNS = {"people": "people", "hiv": "hiv_prevalence_15_49_pct",
+                "married": "women_15_49_married_pct", "py": "person_years", "births": "births",
+                "deaths": "deaths", "cbr": "births_per_1000", "cdr": "deaths_per_1000",
+                "infections": "hiv_infections", "affairs": "affairs_begun"}
+STATS = ("mean", "min", "max")
+
+
+def by_year_table(A, B, levers):
+    """The by-year results of two combined scenarios as one table, (columns, rows): a row per
+    scenario and year (and the last row, End), with the scenario's lever values and, for each
+    yearly line, its mean, smallest and largest value over the runs. `levers`: {"a": {lever:
+    value}, "b": {...}}, the sliders' values."""
+    keys = [k for k, *_ in LEVERS]
+    cols = ["scenario", "year", "runs"] + [f"lever_{k}" for k in keys] + \
+        [f"{LINE_COLUMNS[k]}_{s}" for k in LINES for s in STATS]
+    rows = []
+    for side, S in (("a", A), ("b", B)):
+        for i, year in enumerate(S["years"]):
+            rows.append([side.upper(), year, S["reps"]] + [levers[side][k] for k in keys]
+                        + [S["lines"][k][j][i] for k in LINES for j in range(len(STATS))])
+    return cols, rows

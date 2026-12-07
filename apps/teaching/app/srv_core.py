@@ -4,6 +4,7 @@ import hashlib
 
 import inputs
 import numpy as np
+import provenance
 from mystery import mystery_pick
 from rust import demog
 from shiny import reactive, render, req, ui
@@ -48,9 +49,8 @@ def register(input, output, session, ctx):
         return (demog.svd_fx(float(input.s_tfr()), float(input.s_zf2()),
                               float(input.s_zf3()), n), float(input.srb()))
 
-    @reactive.calc
-    def mort_model():
-        n = n_width()
+    def mort_at(n):
+        """The mortality schedule (2, groups) in n-year groups, before nudges."""
         ms = mystery_spec()
         if ms:
             sp = ms[0]
@@ -60,6 +60,10 @@ def register(input, output, session, ctx):
             return np.vstack([up["mx_female"], up["mx_male"]])
         z = [float(input.s_zm1()), float(input.s_zm2()), float(input.s_zm3())]
         return demog.svd_mx(z, n)
+
+    @reactive.calc
+    def mort_model():
+        return mort_at(n_width())
 
     @reactive.calc
     def mig_model():
@@ -86,7 +90,17 @@ def register(input, output, session, ctx):
         k_mx, k_fx = nudges["mx"](), nudges["fx"]()
         if mystery_spec():
             k_mx, k_fx = np.zeros_like(k_mx), np.zeros_like(k_fx)
-        return inputs.apply_nudges(p, k_mx, k_fx, nudges["nu"](), nudges["nu_in"]())
+        out = inputs.apply_nudges(p, k_mx, k_fx, nudges["nu"](), nudges["nu_in"]())
+        # the same death rates by single years of age (the model's, or the file's rows, with
+        # the nudges), for SPEHS's background mortality: in 5-year groups age 0 would take
+        # the 0-4 rate, a quarter of infant mortality
+        out["mx1"] = mort_at(1) * demog.MX_STEP ** np.asarray(k_mx)[:, inputs.nudge_index(1)]
+        # what made these schedules (sources, sliders, files, nudges): it goes with them, so
+        # every run and download keeps the record of its own inputs (provenance.py)
+        out["made_from"] = provenance.schedule_inputs(
+            input, mystery_spec(), {"mx": k_mx, "fx": k_fx, "nu": nudges["nu"](),
+                                    "nu_in": nudges["nu_in"]()}, out["srb"])
+        return out
 
     @reactive.calc
     def hidden():
@@ -192,6 +206,8 @@ def register(input, output, session, ctx):
         keep = tuple(range(min(reps, MAX_KEEP_MICRO)))
         res = demog.run_replicates(p, k0, st, reps, seed, keep=keep, max_alive=MAX_ALIVE)
         res.update(sig=sig, params=p, steps=st, reps=reps, seed=seed, token=next(RUN_TOKENS))
+        with reactive.isolate():     # what k0 was made from, for the downloads' record
+            res["start"] = (num(input, "n0"), input.init())
         return res
 
     @reactive.calc

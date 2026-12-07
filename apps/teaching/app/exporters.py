@@ -22,7 +22,9 @@ def _clean(v):
         return int(v)
     if isinstance(v, (np.floating, float)):
         v = float(v)
-        return None if math.isnan(v) or math.isinf(v) else v
+        # + 0.0: a negative zero (Rust's sum of no terms, as in the fertility model's ages
+        # with no fertility) is written as 0, not -0.0
+        return None if math.isnan(v) or math.isinf(v) else v + 0.0
     if isinstance(v, np.str_):
         return str(v)
     return v
@@ -133,12 +135,13 @@ def _sheet_name(name, used):
     return s
 
 
-def to_xlsx(tables):
-    """tables: {sheet name: table}. Returns the bytes of an .xlsx workbook."""
+def to_xlsx(tables, when=None):
+    """tables: {sheet name: table}. Returns the bytes of an .xlsx workbook. `when` (a
+    datetime) stamps its parts, as in `to_zip`."""
     used = set()
     names = [_sheet_name(n, used) for n in tables]
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+    with _Zip(buf, when) as z:
         overrides = "".join(
             f'<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="application/'
             'vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
@@ -175,10 +178,29 @@ def to_xlsx(tables):
     return buf.getvalue()
 
 
-def to_zip(files):
-    """files: {filename: str or bytes}. Returns zip bytes."""
+class _Zip(zipfile.ZipFile):
+    """A deflated zip whose entries are stamped with `when` (a datetime) and not with the
+    moment of writing, so the same files and the same `when` give the same bytes."""
+
+    def __init__(self, buf, when=None):
+        super().__init__(buf, "w", zipfile.ZIP_DEFLATED)
+        self._stamp = when and (max(when.year, 1980), when.month, when.day, when.hour,
+                                when.minute, when.second - when.second % 2)
+
+    def writestr(self, name, data):
+        if not self._stamp:
+            return super().writestr(name, data)
+        info = zipfile.ZipInfo(name, self._stamp)
+        info.compress_type = zipfile.ZIP_DEFLATED
+        info.external_attr = 0o644 << 16
+        return super().writestr(info, data)
+
+
+def to_zip(files, when=None):
+    """files: {filename: str or bytes}. Returns zip bytes; `when` (a datetime) stamps the
+    entries."""
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+    with _Zip(buf, when) as z:
         for name, data in files.items():
             z.writestr(name, data)
     return buf.getvalue()

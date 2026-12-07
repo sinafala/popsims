@@ -6,11 +6,15 @@ test server; Sam, 2026-12-05):
   differ for another; the SPEHR database (DuckDB) holds the same episodes as the table;
 - the SPEHS tab: the observed event history and the observed intervals from a seed, the same
   for the same seed.
+
+A table comes as a zip: the CSV, named as the zip without its ending, and README.txt (what
+made it and what its columns mean; tests/test_download_records.py). `table` takes the CSV out.
 """
 
 import csv
 import io
 import tempfile
+import zipfile
 from pathlib import Path
 
 import duckdb
@@ -41,6 +45,15 @@ def rows(data):
     return list(csv.reader(io.StringIO(data.decode())))
 
 
+def table(download):
+    """(the CSV's name, its bytes) from a table's download, a zip of the CSV and README.txt."""
+    fname, data = download
+    assert fname.endswith("_csv.zip"), fname
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        assert z.namelist() == [fname[:-8] + ".csv", "README.txt"]
+        return z.namelist()[0], z.read(z.namelist()[0])
+
+
 def projection(code, seed, **inputs):
     """The Export tab's downloads for a mystery population from `code` and `seed`."""
     with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
@@ -51,7 +64,7 @@ def projection(code, seed, **inputs):
         out = {}
         for data in ("obs_people", "spehr_episodes"):
             ts.set_inputs(ex_data=data)
-            out[data] = download(ts, "ex_dl")
+            out[data] = table(download(ts, "ex_dl"))
         ts.set_inputs(ex_spehr_db="observed", ex_spehr_fmt="duckdb")
         out["duckdb"] = download(ts, "ex_spehr_dl")
         assert ts.is_ok, ts.error
@@ -112,7 +125,7 @@ def spehs(seed):
         out = {}
         for t in ("episodes", "intervals"):
             ts.set_inputs(ps_tab=t)
-            out[t] = download(ts, "ps_tdl")
+            out[t] = table(download(ts, "ps_tdl"))
         return out
 
 

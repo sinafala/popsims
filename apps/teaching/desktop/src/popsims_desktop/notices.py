@@ -120,6 +120,18 @@ def python_licence() -> tuple[str, str] | None:
     return None
 
 
+def vendored() -> list[tuple[str, str]]:
+    """Files the program carries that are not Python packages (apps/teaching/desktop/vendor):
+    (name and licence, licence texts). Read from the source tree, when the notices are written."""
+    vendor = Path(__file__).resolve().parents[2] / "vendor"
+    if not (vendor / "plotly-LICENSE.txt").is_file():
+        return []
+    text = "\n\n".join((vendor / f).read_text(encoding="utf-8").rstrip()
+                       for f in ("plotly-LICENSE.txt", "plotly.min.js.LICENSE.txt")
+                       if (vendor / f).is_file())
+    return [("Plotly.js 2.35.2: MIT  <https://plotly.com/javascript/>", text)]
+
+
 def third_party_text(dists: list[md.Distribution] | None = None, *, extra: str = "") -> str:
     """The notices of every third-party package (module docstring), as one text."""
     dists = runtime_distributions() if dists is None else dists
@@ -134,6 +146,8 @@ def third_party_text(dists: list[md.Distribution] | None = None, *, extra: str =
         meta = d.metadata
         url = meta.get("Home-page") or next((u.split(", ", 1)[-1] for u in meta.get_all("Project-URL") or []), "")
         lines.append(f"  {meta['Name']} {d.version}: {_licence(d)}" + (f"  <{url}>" if url else ""))
+    for title, _ in vendored():
+        lines.append("  " + title)
     if extra:
         lines += ["", extra.rstrip()]
     for d in third:
@@ -149,6 +163,8 @@ def third_party_text(dists: list[md.Distribution] | None = None, *, extra: str =
             lines.append("(No licence file is shipped in this package's metadata; its licence is named above.)")
         for name, text in files:
             lines += ["", f"--- {name} ---", "", text.rstrip()]
+    for title, text_ in vendored():
+        lines += ["", rule, title, rule, "", text_]
     py = python_licence()
     lines += ["", rule, f"Python {sys.version.split()[0]}", rule, ""]
     lines.append(py[1].rstrip() if py else "(The Python licence file was not found in this installation.)")

@@ -59,5 +59,11 @@ a computer managed by your university or employer refuses it.
   doing, and send the log file: on a Mac `~/Library/Application Support/popsims/logs/popsims.log`
   (in Finder: Go › Go to Folder…), on Windows `%LOCALAPPDATA%\popsims\logs\popsims.log` (paste
   it into File Explorer's address bar).
+- Downloads: a table arrives as a small zip holding the CSV and a `README.txt`, which gives
+  the settings and seed that made it and what each column means. Keep them together.
 - To remove popsims: on a Mac, drag it from Applications to the Bin; on Windows, use
-  Settings › Apps.
+  Settings › Apps. The program also keeps a log and small caches (a few megabytes). To remove
+  them too, on a Mac delete these folders if they exist (in Finder: Go › Go to Folder…):
+  `~/Library/Application Support/popsims`, `~/Library/Caches/popsims`,
+  `~/Library/Caches/net.samclark.popsims` and `~/Library/WebKit/net.samclark.popsims`. On
+  Windows the uninstaller removes `%LOCALAPPDATA%\popsims`.

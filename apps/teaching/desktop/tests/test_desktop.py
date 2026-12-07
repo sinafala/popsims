@@ -49,3 +49,5 @@ def test_notices_name_every_package():
     for name in ("shiny", "numpy", "matplotlib", "duckdb", "uvicorn", "pywebview"):
         assert f"\n  {name} " in text.lower() or f"\n  {name.capitalize()} " in text, name
     assert "Python " in text
+    # the vendored Plotly (vendor/README.md), with its licence text
+    assert "\n  Plotly.js 2.35.2: MIT" in text and "Copyright (c) 2021 Plotly, Inc" in text

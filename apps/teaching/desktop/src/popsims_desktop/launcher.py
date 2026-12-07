@@ -158,6 +158,12 @@ def _self_test():
                 "Fertility", "Mortality", "Migration", "Results", "Observation", "SPEHS",
                 "Scenarios", "About"))
             report["page_has_guides"] = len(set(re.findall(r'id="g_(\w+)_start"', page))) == 7
+            # the 3D views: the frozen program serves its own Plotly (no internet needed)
+            report["plotly_local"] = False
+            if 'src="www/plotly-' in page:
+                name = re.search(r'src="(www/plotly-[\w.]+\.js)"', page).group(1)
+                with urllib.request.urlopen(server.url.rstrip("/") + "/" + name, timeout=10) as r:
+                    report["plotly_local"] = r.status == 200 and len(r.read()) > 1_000_000
         finally:
             server.stop()
         import spehs_rust
@@ -169,6 +175,7 @@ def _self_test():
         report["spehs_people"] = int(pop.series[-1]["residents"])
         report["analyses"] = len(A)
         report["passed"] = (report["page_has_tabs"] and report["page_has_guides"]
+                            and (report["plotly_local"] or not paths.FROZEN)
                             and report["spehs_people"] > 0 and report["analyses"] > 10)
     except Exception as e:      # recorded in the report, which then fails
         log.exception("the self-test failed")

@@ -24,6 +24,7 @@ import networks
 import spehs_hdss
 import spehs_rust
 import nuptiality_view
+import provenance
 import spehs_spehr
 import structure_view
 import yearly
@@ -96,7 +97,8 @@ def page(head=None):
         number("ps_years", "Years recorded"),
         number("ps_burnin", "Burn-in years before the record"),
         number("ps_seed", "Random seed"),
-        ui.input_slider("ps_seedprev", "HIV prevalence at the start, ages 15–49", 0, 30, 10,
+        ui.input_slider("ps_seedprev",
+                        "HIV at the start, ages 15–49 (each person by chance, so about)", 0, 30, 10,
                         step=1, post="%"),
         ui.input_checkbox("ps_incidence", "Random HIV incidence (0.00015 a month, 15–48)",
                           True),
@@ -125,9 +127,8 @@ def page(head=None):
         ui.output_ui("ps_period_ui"),
         ui.help_text("Fertility comes from coital acts and fecundability (Gwembe parameters); "
                      "it is compared with the Fertility tab, not set by it. The base population "
-                     "is the Access SPEHS run at month 1800; under v0.3 its many affairs settle "
-                     "over the first few years, so a few years of burn-in let partnerships "
-                     "settle."),
+                     "comes from a long run of the model; its many affairs settle over the "
+                     "first few years, so a few years of burn-in let partnerships settle."),
         title="SPEHS", id="ps_sidebar", width=340, open="desktop")
     tabs = ui.navset_card_tab(
         ui.nav_panel(
@@ -140,7 +141,7 @@ def page(head=None):
                                               {"truth": "Complete history",
                                                "observed": "What the HDSS recorded"},
                                               inline=True),
-                       ui.download_button("ps_ydl", "Download (CSV)", class_="btn-sm"),
+                       ui.download_button("ps_ydl", "Download (CSV, in a zip)", class_="btn-sm"),
                        col_widths=(9, 3), fill=False),
                    ui.output_ui("ps_year_table"))),
         ui.nav_panel(
@@ -227,33 +228,50 @@ def server(input, params, hidden, hidden_fig):
         d = input.ps_start()
         return str(d) if d else "2025-01-01"
 
+    def run_settings():
+        """Everything the simulation depends on, as it is set now (to say when the results
+        are out of date). The HDSS's settings are not here: they apply at once."""
+        p = params()
+        n = int(p["n"])
+        return (num(input, "ps_years"), num(input, "ps_burnin"), num(input, "ps_seed"),
+                int(input.ps_scale() or 1), float(input.ps_seedprev() or 0),
+                bool(input.ps_incidence()),
+                np.asarray(p["mx1"], float).tobytes() if input.ps_mort() == "tab" else None,
+                (n, np.asarray(p["out"], float).tobytes(), np.asarray(p["inr"], float).tobytes())
+                if input.ps_mig() else None)
+
     @reactive.calc
     @reactive.event(input.ps_run)
     def sim():
         p = params()
         n = int(p["n"])
-        background = (n, np.asarray(p["mx"], float)) if input.ps_mort() == "tab" else None
+        # by single years, so that infant mortality is not averaged over ages 0-4
+        background = (1, np.asarray(p["mx1"], float)) if input.ps_mort() == "tab" else None
         migration = ((n, np.asarray(p["out"], float), np.asarray(p["inr"], float))
                      if input.ps_mig() else None)
+        ran_with = run_settings()
         t = time.time()
-        pop = spehs_rust.simulate(model=MODEL,
-                                  years=num(input, "ps_years"),
-                                  burnin=num(input, "ps_burnin"),
-                                  seed=num(input, "ps_seed"),
-                                  scale=int(input.ps_scale() or 1),
-                                  seed_prevalence=float(input.ps_seedprev() or 0) / 100.0,
-                                  random_incidence=bool(input.ps_incidence()),
-                                  background=background, migration=migration)
+        with ui.Progress() as bar:
+            bar.set(message="Simulating the population",
+                    detail="large or long runs take up to a minute")
+            pop = spehs_rust.simulate(model=MODEL,
+                                      years=num(input, "ps_years"),
+                                      burnin=num(input, "ps_burnin"),
+                                      seed=num(input, "ps_seed"),
+                                      scale=int(input.ps_scale() or 1),
+                                      seed_prevalence=float(input.ps_seedprev() or 0) / 100.0,
+                                      random_incidence=bool(input.ps_incidence()),
+                                      background=background, migration=migration)
         pop.wall = time.time() - t
+        pop.ran_with = ran_with
         pop.app_params = params()
         return pop
 
-    @reactive.calc
-    def ob():
-        pop = sim()
+    def fieldwork():
+        """The fieldwork as it is set now: what the HDSS uses, and what the downloads record."""
         lo, hi = input.ps_found() or (90, 98)
         k = num(input, "ps_sero")
-        fw = study.Fieldwork(
+        return study.Fieldwork(
             rounds_per_year=max(1, min(num(input, "ps_rpy"), 12)),
             round_months=float(input.ps_months() or 3.0), found=(lo / 100.0, hi / 100.0),
             start_date=start_date(),
@@ -263,6 +281,11 @@ def server(input, params, hidden, hidden_fig):
                                   sensitivity=float(input.ps_va_sens() or 80) / 100.0,
                                   specificity=float(input.ps_va_spec() or 90) / 100.0,
                                   enabled=float(input.ps_va() or 0) > 0))
+
+    @reactive.calc
+    def ob():
+        pop = sim()
+        fw = fieldwork()
         # the household HDSS in Rust (spehs_hdss), on the fieldwork's own random stream
         ob = spehs_hdss.observe(pop, fw.rounds_per_year, fw.round_months, tuple(fw.found),
                                 fw.sero, fw.va,
@@ -321,7 +344,7 @@ def server(input, params, hidden, hidden_fig):
         if input.ps_run():
             return None
         return ui.div(
-            ui.p(ui.strong("Nothing simulated yet."), " Choose the model and settings on the "
+            ui.p(ui.strong("Nothing simulated yet."), " Choose the settings on the "
                  "left and press ", ui.strong("Run SPEHS"), ". The run simulates the population "
                  "month by month (marriage, affairs, births, deaths, migration and HIV); a "
                  "simulated HDSS then visits its households, with a serosurvey and verbal "
@@ -337,13 +360,19 @@ def server(input, params, hidden, hidden_fig):
                         style="font-size:0.85rem")
         pop = sim()
         ev = yearly.totals(yearly_a()["truth"])
-        return ui.p(f"Done in {pop.wall:.1f} s ({pop.engine}): "
-                    f"{pop.series[0]['residents']:,} people at the start, "
-                    f"{pop.series[-1]['residents']:,} at the end. In the area over the record: "
-                    f"{ev['births']:,} births, {ev['deaths']:,} deaths, "
+        # the line starts "Done": the smoke and explore tools wait for that word
+        done = ui.p(f"Done. The simulation took {pop.wall:.1f} s (the HDSS and the analyses "
+                    f"below take longer for large runs): {pop.series[0]['residents']:,} people "
+                    f"at the start, {pop.series[-1]['residents']:,} at the end. In the area over the "
+                    f"record: {ev['births']:,} births, {ev['deaths']:,} deaths, "
                     f"{ev['marriages']:,} marriages, {ev['affairs']:,} affairs, "
                     f"{ev['infections']:,} HIV infections.",
                     class_="text-muted mt-2", style="font-size:0.85rem")
+        if pop.ran_with != run_settings():
+            return ui.TagList(done, ui.div("Settings changed since this run: the results below are for the earlier "
+                              "settings. Press Run to update them.",
+                              class_="alert alert-warning mt-2", style="font-size:0.8rem"))
+        return done
 
     @render.ui
     def ps_period_ui():
@@ -682,7 +711,10 @@ def server(input, params, hidden, hidden_fig):
         for s_, sex, ax, col in ((FEMALE, "Female", axes[0], COL_F),
                                  (MALE, "Male", axes[1], COL_M)):
             if bg is not None:
-                ax.stairs(np.where(bg[s_] > 0, bg[s_], np.nan), e_in, baseline=None,
+                # the background's own groups (single years), the last one open
+                w = pop.p.background_width
+                e_bg = np.r_[np.arange(len(bg[s_])) * w, 120.0]
+                ax.stairs(np.where(bg[s_] > 0, bg[s_], np.nan), e_bg, baseline=None,
                           color=COL_DET, lw=2.6, label="Mortality tab (background)")
             else:
                 g = np.r_[0, 1, np.arange(5, 120, 5)]
@@ -913,13 +945,29 @@ def server(input, params, hidden, hidden_fig):
                       ui.p(f"{note} {once} counted for the woman, so once each.",
                            class_="text-muted", style="font-size:0.85rem"))
 
+    def record(title, filename, observed=True, yearly_periods=False):
+        """What made a download of this run (provenance.py): the run's own settings, the
+        fieldwork (its date only, for a download of the complete history alone) and the
+        analyses' periods and age groups."""
+        rows = provenance.spehs_rows(sim(), hidden()) + \
+            provenance.fieldwork_rows(fieldwork(), observed)
+        rows += provenance.analysis_rows(1, "standard", fixed=True) if yearly_periods else \
+            provenance.analysis_rows(*ad_args())
+        return provenance.Record("SPEHS: " + title, filename, rows)
+
     def ydl_name():
-        return f"spehs_year_by_year_{input.ps_ytab() or 'truth'}.csv"
+        # a zip: the CSV and README.txt (the settings and what the columns mean)
+        return f"spehs_year_by_year_{input.ps_ytab() or 'truth'}_csv.zip"
 
     @render.download(filename=ydl_name)
     def ps_ydl():
         t, cols = year_table()
-        yield yearly.csv(t, cols)
+        db = input.ps_ytab() or "truth"
+        rec = record("year by year, " + provenance.DATABASES[db], ydl_name(),
+                     observed=db == "observed", yearly_periods=True)
+        name = f"spehs_year_by_year_{db}.csv"
+        yield rec.zip({name: yearly.csv(t, cols)},
+                      [(name, f"yearly_{db}", [h for _, h, _ in cols])])
 
     # ---------------------------------------------------------------- nuptiality
 
@@ -962,8 +1010,10 @@ def server(input, params, hidden, hidden_fig):
         return ui.p("Marital status on 1 January of each year: married (to one spouse, or to two "
                     "or more), formerly married (widowed or separated), or never married. The "
                     "black marks are the Gwembe Tonga sample's proportions married, averaged over "
-                    "1957–95 (Clark 2001, Tables 31–32), which v0.3's marriage odds were fitted "
-                    "to. The singulate mean age at marriage comes from the proportions never "
+                    "1957–95 (Clark 2001, Tables 31–32), which the model's marriage odds were fitted "
+                    "to with no HIV. With HIV, infected partners separate much more often (about "
+                    "four times the divorces at the default settings), so fewer people are "
+                    "married than the marks. The singulate mean age at marriage comes from the proportions never "
                     "married (Hajnal). A marriage that ended before the record began is not in "
                     "the record, so a few of the 'never married' had married before. From "
                     "A_Time_Sex_Age_Marital_Status.",
@@ -1275,6 +1325,26 @@ def server(input, params, hidden, hidden_fig):
                  "A_Partner_Networks is a view, computed when queried. GraphML holds the "
                  "persons and the relations and partnerships between them, for Gephi or "
                  "Cytoscape.",
+                 class_="text-muted"),
+            ui.p(ui.strong("Every download says what made it and what its columns mean: "),
+                 "the app's version, the date, the seed and every setting on the left, and "
+                 "the data dictionary of About. A DuckDB or a JSON file holds them as the "
+                 f"tables {provenance.SETTINGS_TABLE} and {provenance.DICTIONARY_TABLE}; every "
+                 f"other download is a zip with a {provenance.README} beside the data (a "
+                 "table on its own, the year-by-year table and the network too).",
+                 class_="text-muted"),
+            ui.p(ui.strong("Three things to know. "),
+                 "A person's Person_ID differs between the two databases; Person_Key is the "
+                 "same in both, so link the complete history to the record by Person_Key, "
+                 "never by Person_ID (Mother_ID, Other_Person_ID and Partner_ID are "
+                 "Person_IDs). In A_Time_Sex_Age_Rates a birth is counted once for the mother "
+                 "(Female rows) and once for the father (Male rows): for births and birth "
+                 "rates use the Female rows only. The tables that count people at each "
+                 "period's start (A_Time_Sex_Age_Population, A_Time_Household_Sizes, "
+                 "A_Time_Age_Mothers, A_Time_Sex_Age_Marital_Status) are empty in the "
+                 "observed database with the period 'Whole HDSS': its one period starts "
+                 "before the first visit, when the HDSS has seen no one. Choose 1-year or "
+                 "5-year periods for them.",
                  class_="text-muted"))
 
     def db_choice():
@@ -1286,43 +1356,47 @@ def server(input, params, hidden, hidden_fig):
             out["truth"] = (dbs()["truth"], truth_a)
         return out
 
+    def which_db():
+        db = input.ps_db() or "observed"
+        return db, {"both": "the complete history and what the HDSS recorded"}.get(
+            db, provenance.DATABASES.get(db, db))
+
     def dl_name():
+        # one DuckDB or JSON file holds its settings and dictionary as tables; anything else
+        # is a zip with README.txt (provenance.py)
         db, f = input.ps_db() or "observed", input.ps_fmt() or "duckdb"
-        return f"spehs_{db}_{f}.zip" if db == "both" or f == "csv" else f"spehs_{db}.{f}"
+        return f"spehs_{db}_{f}.zip" if db == "both" or f in ("csv", "graphml") else \
+            f"spehs_{db}.{f}"
 
     @render.download(filename=dl_name)
     def ps_dl():
         f = input.ps_fmt() or "duckdb"
-        files = {}
-        for name, (tabs, analysis) in db_choice().items():
-            if f == "duckdb":
-                files[f"spehs_{name}.duckdb"] = spehr.to_duckdb(tabs, ad=ad(tabs))
-                continue
-            if f == "graphml":
-                files[f"spehs_{name}.graphml"] = spehr.to_graphml(tabs, analysis())
-                continue
-            full = dict(tabs, **analysis())
-            if f == "json":
-                files[f"spehs_{name}.json"] = spehr.to_json(full)
-            else:
-                for k, v in full.items():
-                    files[f"{name}/{k}.csv"] = spehr.table_csv(v)
-        yield next(iter(files.values())) if len(files) == 1 else spehr.zip_files(files)
+        db, which = which_db()
+        rec = record(("the network of " if f == "graphml" else "the SPEHR database, ") + which,
+                     dl_name(), observed=db != "truth")
+        yield provenance.spehr_download(spehr, rec, db_choice(), f, "spehs", ad)
 
     def tdl_name():
+        # a zip: the table (from each database chosen) and README.txt
         db, t, f = input.ps_db() or "observed", input.ps_tab() or "episodes", \
             input.ps_tfmt() or "csv"
-        return f"spehs_{t}_{f}.zip" if db == "both" else f"spehs_{db}_{t}.{f}"
+        return f"spehs_{t}_{f}.zip" if db == "both" else f"spehs_{db}_{t}_{f}.zip"
 
     @render.download(filename=tdl_name)
     def ps_tdl():
         t, f = input.ps_tab() or "episodes", input.ps_tfmt() or "csv"
-        files = {}
+        db, which = which_db()
+        table = study.KEY_TABLES[t]
+        rec = record(f"{TABLES[t]}, {which}", tdl_name(), observed=db != "truth")
+        files, described, lines = {}, [], {}
         for name, (_tabs, analysis) in db_choice().items():
-            tab = analysis()[study.KEY_TABLES[t]]
-            files[f"spehs_{name}_{t}.{f}"] = spehr.table_csv(tab) if f == "csv" else \
-                spehr.table_json(tab)
-        yield next(iter(files.values())) if len(files) == 1 else spehr.zip_files(files)
+            tab = analysis()[table]
+            fname = f"spehs_{name}_{t}.{f}"
+            files[fname] = spehr.table_csv(tab) if f == "csv" else spehr.table_json(tab)
+            described.append((fname, table, list(tab)))
+            lines[fname] = f"{table}, {provenance.DATABASES[name]}" + \
+                ("" if f == "csv" else ": a JSON array of rows")
+        yield rec.zip(files, described, lines=lines)
 
     # what the guide's texts read (guides.FACTS["ps"])
     return {"sim": sim, "yearly_a": yearly_a, "structure_a": structure_a, "syear": syear,

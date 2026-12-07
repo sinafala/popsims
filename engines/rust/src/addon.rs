@@ -12,7 +12,7 @@ use std::path::Path;
 use prng::Rng;
 
 use crate::error::Error;
-use crate::state::{NewLife, Sex, State, UnionKind, event};
+use crate::state::{NewLife, Sex, State, UnionKind, end_event, event};
 
 /// Children younger than this many months move with their mother (section 2).
 pub const CHILD: i64 = 180;
@@ -258,6 +258,38 @@ pub struct AddOn {
     involved: Vec<(Vec<usize>, Vec<u32>)>,
 }
 
+/// The start's replay (section 4.1): scratch households, numbered from 1 in order of creation.
+struct Replay {
+    /// Per life row: its scratch household, 0 for none.
+    hh: Vec<u32>,
+    /// Per life row: born and not yet dead, at this point of the history.
+    present: Vec<bool>,
+    /// Per scratch household: its members.
+    size: Vec<u32>,
+}
+
+impl Replay {
+    fn new_household(&mut self) -> u32 {
+        self.size.push(0);
+        self.size.len() as u32
+    }
+
+    /// `move(p, to)` (section 3), recording nothing.
+    fn move_to(&mut self, p: usize, to: u32) {
+        let from = self.hh[p];
+        if from == to {
+            return;
+        }
+        if from != 0 {
+            self.size[from as usize - 1] -= 1;
+        }
+        if to != 0 {
+            self.size[to as usize - 1] += 1;
+        }
+        self.hh[p] = to;
+    }
+}
+
 impl AddOn {
     /// The add-on for a run with `seed`, its households formed from `state` at `t0` (section 4);
     /// `times` is H3, `deaths_first` the model's A1.
@@ -293,70 +325,133 @@ impl AddOn {
         self.status.get(p) == Some(&AWAY)
     }
 
-    /// Section 4.
+    /// Section 4: the households that the month's rules (5.3) would have made over the history
+    /// in the tables (4.1), then numbered and placed (4.2).
     fn start(&mut self, state: &State, t0: i64) {
         let t = &state.tables;
-        let mut marriages: Vec<usize> = state
-            .ix
-            .open
-            .iter()
-            .copied()
-            .filter(|&u| t.unions[u].kind == UnionKind::Marriage)
-            .collect();
-        marriages.sort_by_key(|&u| (t.unions[u].dou, t.unions[u].id));
-        for u in marriages {
-            let (w, h) = (state.ix.union_female[u], state.ix.union_male[u]);
-            if self.hh[h] == 0 {
-                let place = self.rng.uniform();
-                self.hh[h] = self.new_household(place, 0, t0);
-            }
-            self.hh[w] = self.hh[h];
-        }
-        let mut rest: Vec<usize> = state
-            .ix
-            .living
-            .iter()
-            .copied()
-            .filter(|&p| self.hh[p] == 0)
-            .collect();
-        rest.sort_by_key(|&p| (t.lives[p].dob, t.lives[p].id));
-        let mut waiting = Vec::new();
-        for p in rest {
-            let (mother, father) = state.parents(p);
-            let placed = |q: Option<usize>| {
-                q.filter(|&q| t.lives[q].dod.is_none() && self.hh[q] != 0)
-                    .map(|q| self.hh[q])
-            };
-            if let Some(h) = placed(mother).or_else(|| placed(father)) {
-                self.hh[p] = h;
-            } else if t0 - t.lives[p].dob >= CHILD {
-                let place = self.rng.uniform();
-                self.hh[p] = self.new_household(place, 0, t0);
-            } else {
-                waiting.push(p);
+        let (lives, unions) = (&t.lives, &t.unions);
+        let (male, female) = (&state.ix.union_male, &state.ix.union_female);
+        let n = lives.len();
+        let mothers: Vec<Option<usize>> = (0..n).map(|p| state.parents(p).0).collect();
+        // each mother's children and each man's marriages, in ascending ID
+        let mut children: Vec<Vec<usize>> = vec![Vec::new(); n];
+        for (c, m) in mothers.iter().enumerate() {
+            if let Some(m) = *m {
+                children[m].push(c);
             }
         }
-        let mut list: Vec<u32> = state
-            .ix
-            .living
-            .iter()
-            .map(|&p| self.hh[p])
-            .filter(|&h| h != 0)
-            .collect();
-        list.sort_unstable();
-        list.dedup();
-        for p in waiting {
-            self.hh[p] = if list.is_empty() {
+        let mut marriages: Vec<Vec<usize>> = vec![Vec::new(); n];
+        // the history, in ascending (month, kind, row); rows ascend with the ID
+        const WEDDING: u8 = 0;
+        const SEPARATION: u8 = 1;
+        const DEATH: u8 = 2;
+        const BIRTH: u8 = 3;
+        let mut history: Vec<(i64, u8, usize)> = Vec::new();
+        for (u, r) in unions.iter().enumerate() {
+            if r.kind != UnionKind::Marriage {
+                continue;
+            }
+            marriages[male[u]].push(u);
+            history.push((r.dou, WEDDING, u));
+            if let (Some(dos), Some(end_event::SEPARATED)) = (r.dos, r.end_event) {
+                history.push((dos, SEPARATION, u));
+            }
+        }
+        for (p, r) in lives.iter().enumerate() {
+            history.push((r.dob, BIRTH, p));
+            if let Some(dod) = r.dod {
+                history.push((dod, DEATH, p));
+            }
+        }
+        history.sort_unstable();
+
+        let mut r = Replay {
+            hh: vec![0; n],
+            present: vec![false; n],
+            size: Vec::new(),
+        };
+        let kids = |r: &Replay, w: usize, month: i64| -> Vec<usize> {
+            children[w]
+                .iter()
+                .copied()
+                .filter(|&c| r.present[c] && r.hh[c] == r.hh[w] && month - lives[c].dob < CHILD)
+                .collect()
+        };
+        for (month, what, x) in history {
+            match what {
+                WEDDING => {
+                    let (w, h) = (female[x], male[x]);
+                    if !(r.present[w] && r.present[h]) {
+                        continue;
+                    }
+                    let moving = kids(&r, w, month);
+                    let first = !marriages[h].iter().any(|&o| {
+                        (unions[o].dou, o) < (unions[x].dou, x)
+                            && unions[o].dos.is_none_or(|dos| dos >= month)
+                    });
+                    if first {
+                        let new = r.new_household();
+                        r.move_to(h, new);
+                    }
+                    let dest = r.hh[h];
+                    r.move_to(w, dest);
+                    for k in moving {
+                        r.move_to(k, dest);
+                    }
+                }
+                SEPARATION => {
+                    let (w, h) = (female[x], male[x]);
+                    if r.present[w] && r.present[h] && r.hh[w] == r.hh[h] {
+                        let moving = kids(&r, w, month);
+                        let new = r.new_household();
+                        r.move_to(w, new);
+                        for k in moving {
+                            r.move_to(k, new);
+                        }
+                    }
+                }
+                DEATH => {
+                    if r.present[x] {
+                        r.move_to(x, 0);
+                        r.present[x] = false;
+                    }
+                }
+                _ => {
+                    r.present[x] = true;
+                    let dest = match mothers[x].filter(|&m| r.present[m]) {
+                        Some(m) => r.hh[m],
+                        // no mother in the tables: as a newcomer (5.2), by its age at `t0`
+                        None => {
+                            let list: Vec<u32> = (1..=r.size.len() as u32)
+                                .filter(|&h| r.size[h as usize - 1] > 0)
+                                .collect();
+                            if t0 - lives[x].dob < CHILD && !list.is_empty() {
+                                list[(self.rng.uniform() * list.len() as f64) as usize]
+                            } else {
+                                r.new_household()
+                            }
+                        }
+                    };
+                    r.move_to(x, dest);
+                }
+            }
+        }
+
+        // 4.2: the scratch households with a living member, in order, are the households
+        let mut members = vec![0u32; r.size.len()];
+        for &p in &state.ix.living {
+            members[r.hh[p] as usize - 1] += 1;
+        }
+        let mut number = vec![0u32; r.size.len()];
+        for (scratch, &size) in members.iter().enumerate() {
+            if size > 0 {
                 let place = self.rng.uniform();
-                self.new_household(place, 0, t0)
-            } else {
-                list[(self.rng.uniform() * list.len() as f64) as usize]
-            };
+                number[scratch] = self.new_household(place, 0, t0);
+                self.households[number[scratch] as usize - 1].size = size;
+            }
         }
         for &p in &state.ix.living {
-            if self.hh[p] != 0 {
-                self.households[self.hh[p] as usize - 1].size += 1;
-            }
+            self.hh[p] = number[r.hh[p] as usize - 1];
         }
     }
 
@@ -626,6 +721,9 @@ impl AddOn {
             return;
         }
         self.status[c] = RESIDENT;
+        // the mother is always living here: only living women deliver (CONTRACT-v0.0.md 8.5.6;
+        // the dead leave `ix.living` at their death), so the branches after the first are
+        // never reached
         let dest = if lives[m].dod.is_none() {
             self.hh[m]
         } else if self.home[m] != 0 && self.households[self.home[m] as usize - 1].size > 0 {
@@ -1084,6 +1182,168 @@ mod tests {
         ] {
             assert_eq!(py_repr(x), want, "{x:e}");
         }
+    }
+
+    /// A hand-made history (section 10, test 5). Lives are added in ascending ID.
+    #[derive(Default)]
+    struct History {
+        tables: crate::state::Tables,
+    }
+
+    impl History {
+        /// A life whose pregnancy belongs to `union` (0 for none: no mother in the tables).
+        fn life(&mut self, id: i64, sex: Sex, dob: i64, dod: Option<i64>, union: i64) {
+            self.tables.pregnancies.push(crate::state::Pregnancy {
+                id,
+                union: Some(union),
+                female: Some(0),
+                end_event: Some(0),
+                doc: Some(0),
+                doe: Some(dob),
+                end_type: Some(1),
+                original: false,
+            });
+            self.tables.lives.push(crate::state::Life {
+                id,
+                sex,
+                pregnancy: Some(id),
+                dob,
+                dod,
+                doi: None,
+                infected_by: None,
+                sex_drive: 3,
+                original: false,
+            });
+        }
+
+        /// A union of `man` and `woman`, with its end `(month, bytEndEvent)` if it has ended.
+        fn union(
+            &mut self,
+            id: i64,
+            kind: UnionKind,
+            man: i64,
+            woman: i64,
+            dou: i64,
+            end: Option<(i64, i64)>,
+        ) {
+            self.tables.unions.push(crate::state::Union {
+                id,
+                kind,
+                dou,
+                dos: end.map(|e| e.0),
+                end_event: end.map(|e| e.1),
+                original: false,
+            });
+            for life in [man, woman] {
+                self.tables.links.push(crate::state::Link {
+                    id: self.tables.links.len() as i64 + 1,
+                    life,
+                    union: id,
+                    original: false,
+                });
+            }
+        }
+
+        fn start(self, seed: u64, t0: i64) -> (State, AddOn) {
+            let state = State::from_tables(self.tables, t0).unwrap();
+            let addon = AddOn::new(&state, seed, false, false, t0);
+            addon.check(&state).unwrap();
+            (state, addon)
+        }
+    }
+
+    /// The household of the life with ID `id` (IDs here are 1, 2, …, so row `id − 1`).
+    fn hh(a: &AddOn, id: usize) -> u32 {
+        a.hh[id - 1]
+    }
+
+    /// Section 4: a first wedding, a second wife and her children under and over 15, a
+    /// separation, a son's wedding, a widower's next wedding, deaths, and a child without a
+    /// mother.
+    #[test]
+    fn the_start_replays_the_months_rules() {
+        use Sex::{Female, Male};
+        use UnionKind::{Affair, Marriage};
+        let mut h = History::default();
+        h.life(1, Male, 0, None, 0);
+        h.life(2, Female, 10, None, 0);
+        h.life(3, Male, 320, None, 1); // of marriage 1: 25 at the separation, stays
+        h.life(4, Female, 400, None, 1); // 18 at the separation, stays
+        h.life(5, Male, 500, None, 1); // 10 at the separation, leaves with his mother
+        h.life(6, Female, 50, None, 0);
+        h.life(7, Male, 390, None, 3); // 6's son, 9 at her wedding: moves with her
+        h.life(8, Male, 60, Some(600), 0); // dies alone: his household ends
+        h.life(9, Female, 300, None, 3); // 6's daughter, 16 at her wedding: stays behind
+        h.life(10, Female, 330, Some(800), 0); // 3's first wife, dies
+        h.life(11, Male, 720, None, 4); // of marriage 4: his father's next wedding leaves him
+        h.life(12, Female, 340, None, 0);
+        h.life(13, Female, 950, None, 0); // no mother, a child at t0: a household at random
+        h.union(1, Marriage, 1, 2, 300, Some((620, end_event::SEPARATED)));
+        h.union(2, Marriage, 1, 6, 500, None); // a second wife: she joins his household
+        h.union(3, Affair, 8, 6, 250, Some((400, end_event::AFFAIR_ENDED)));
+        h.union(
+            4,
+            Marriage,
+            3,
+            10,
+            700,
+            Some((800, end_event::PARTNER_DIED)),
+        );
+        h.union(5, Marriage, 3, 12, 900, None); // a widower: a new household again
+        let seed = 7;
+        let (_, a) = h.start(seed, 1000);
+        // in the order the replay made them: 6's own (her daughter is left in it), the
+        // household of marriage 1, the separated wife's, the son's first, the son's second
+        assert_eq!(a.households.len(), 5);
+        assert_eq!(hh(&a, 9), 1);
+        assert_eq!([1, 4, 6, 7].map(|p| hh(&a, p)), [2; 4]);
+        assert_eq!([2, 5].map(|p| hh(&a, p)), [3; 2]);
+        assert_eq!(hh(&a, 11), 4);
+        assert_eq!([3, 12].map(|p| hh(&a, p)), [5; 2]);
+        assert_eq!([8, 10].map(|p| hh(&a, p)), [0; 2], "the dead have none");
+        // the child without a mother: the first draw picks among the five households with a
+        // member at her birth, which are the five that last; then one draw for each place
+        let mut rng = Rng::new(seed ^ STREAM);
+        let pick = (rng.uniform() * 5.0) as u32 + 1;
+        assert_eq!(hh(&a, 13), pick);
+        for (i, house) in a.households.iter().enumerate() {
+            assert_eq!(house.place, rng.uniform(), "household {}", i + 1);
+            assert_eq!((house.start_event, house.start_month), (0, 1000));
+        }
+        assert_eq!(a.draws(), 6);
+        let sizes: Vec<u32> = a.households.iter().map(|h| h.size).collect();
+        let mut want = vec![1, 4, 2, 1, 2];
+        want[pick as usize - 1] += 1;
+        assert_eq!(sizes, want);
+        assert!(a.moves.is_empty() && a.events.is_empty() && a.home.iter().all(|&h| h == 0));
+    }
+
+    /// Section 4.1: lives without a mother who are adults at `t0` each start alone (as adult
+    /// newcomers do), and a wedding in the month of an earlier wife's death is not a first.
+    #[test]
+    fn the_start_of_adults_without_mothers_and_same_month_cases() {
+        use Sex::{Female, Male};
+        let mut h = History::default();
+        h.life(1, Male, 0, None, 0);
+        h.life(2, Female, 0, Some(400), 0);
+        h.life(3, Female, 0, None, 0);
+        h.life(4, Male, 0, None, 0);
+        h.life(5, Female, 0, None, 0);
+        // the weddings of month 400 come before its deaths: 3 joins 1's household
+        h.union(
+            1,
+            UnionKind::Marriage,
+            1,
+            2,
+            300,
+            Some((400, end_event::PARTNER_DIED)),
+        );
+        h.union(2, UnionKind::Marriage, 1, 3, 400, None);
+        let (_, a) = h.start(1, 1000);
+        assert_eq!(a.households.len(), 3);
+        assert_eq!(hh(&a, 1), hh(&a, 3));
+        assert_eq!([hh(&a, 1), hh(&a, 4), hh(&a, 5)], [3, 1, 2]);
+        assert_eq!(a.draws(), 3);
     }
 
     #[test]

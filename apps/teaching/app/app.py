@@ -18,7 +18,8 @@ import scenarios_tab  # noqa: E402
 import spehs_tab  # noqa: E402
 from rust import demog  # noqa: E402
 from shiny import App, ui  # noqa: E402
-from common import AX_LEFT, AX_RIGHT, CSS, LABELS5, NAV_JS, keep_numbers, number  # noqa: E402
+from common import (AX_LEFT, AX_RIGHT, CSS, LABELS5, NAV_JS, PLOTLY_LOCAL, WWW,  # noqa: E402
+                    keep_numbers, number)
 import srv_core  # noqa: E402
 import srv_export  # noqa: E402
 import srv_inputs  # noqa: E402
@@ -53,8 +54,12 @@ def source_controls(prefix, kind, help_text):
             f"input.{prefix}_src === 'upload'",
             ui.input_file(f"{prefix}_file", "Upload a CSV", accept=[".csv"]),
             ui.help_text(help_text)),
-        ui.download_button(f"{prefix}_dl", "Download this schedule (CSV)",
-                           class_="btn-sm btn-outline-secondary mb-2"),
+        # a hidden schedule (a mystery population's fertility or mortality, until revealed)
+        # has nothing to download
+        ui.panel_conditional(
+            "true" if prefix == "nu" else "!(input.mystery && !input.reveal)",
+            ui.download_button(f"{prefix}_dl", "Download this schedule (CSV)",
+                               class_="btn-sm btn-outline-secondary mb-2")),
     ]
 
 
@@ -92,20 +97,25 @@ fert_controls = source_controls(
     "fx", "fertility", "Columns: age, fx (births per woman-year), optional srb. Ages are "
     "lower bounds of 1- or 5-year groups; ages not listed get zero.") + [
     ui.panel_conditional(
-        "input.fx_src === 'model'",
+        "input.fx_src === 'model' && !input.mystery",
         ui.input_slider("s_tfr", "Total fertility rate (level)", 0.5, 8.0, 3.5, step=0.1),
         ui.input_slider("s_zf2", FERT_LABELS[0], *demog.svd_z_range("fert", 1), 0.0,
                         step=0.1),
         ui.input_slider("s_zf3", FERT_LABELS[1], *demog.svd_z_range("fert", 2), 0.0,
                         step=0.1)),
-    ui.input_slider("srb", "Sex ratio at birth (males per female)", 1.00, 1.10, 1.05, step=0.005),
+    # a mystery population has its own fertility, mortality and sex ratio at birth: the
+    # sliders would do nothing, so they are hidden while it is on
+    ui.panel_conditional(
+        "!input.mystery",
+        ui.input_slider("srb", "Sex ratio at birth (males per female)", 1.00, 1.10, 1.05,
+                        step=0.005)),
 ]
 
 mort_controls = source_controls(
     "mx", "mortality", "Columns: age, mx_female, mx_male (deaths per person-year). Ages start "
     "at 0 and are lower bounds of 1- or 5-year groups; the last row is the open group.") + [
     ui.panel_conditional(
-        "input.mx_src === 'model'",
+        "input.mx_src === 'model' && !input.mystery",
         ui.input_slider("s_zm1", MORT_LABELS[0], *demog.svd_z_range("mort", 0), 0.0,
                         step=0.1),
         ui.input_slider("s_zm2", MORT_LABELS[1], *demog.svd_z_range("mort", 1), 0.0,
@@ -322,4 +332,4 @@ def server(input, output, session):
     guides.server(input, session, PAGE, ctx)
 
 
-app = App(app_ui, server)
+app = App(app_ui, server, static_assets={"/www": str(WWW)} if PLOTLY_LOCAL else None)

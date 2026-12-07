@@ -30,7 +30,7 @@ def test_tables_and_series_agree():
     assert s["residents"][-1] == int((alive & (L["status"] == 0)).sum())
     assert s["away"][-1] == int((alive & (L["status"] == 1)).sum())
     assert s["households"][-1] == int((t["households"]["size"] > 0).sum())
-    assert s["residents"][0] == 2501 and s["households"][0] == 341
+    assert s["residents"][0] == 2501 and s["households"][0] == 410
     assert len(s["month"]) == 11 and s["month"][-1] == end
     # every living resident has a household, nobody else
     assert np.all((L["hh"] > 0) == (alive & (L["status"] == 0)))
@@ -78,6 +78,6 @@ def test_background_mortality_override():
 
 def test_scale_copies_the_start():
     r = run(years=0, scale=2)
-    assert r.series()["residents"][0] == 5002 and r.series()["households"][0] == 682
+    assert r.series()["residents"][0] == 5002 and r.series()["households"][0] == 820
     with pytest.raises(ValueError):
         run(years=0, scale=0)

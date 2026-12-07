@@ -71,7 +71,8 @@ HELP = {
               "SPEHS uses both."),
         how=("Move the **peak** out- and in-migration rates (per 1,000 a year) and the **age** "
              "of the peak.",
-             "Move **Child migration** (children move with their parents) and **Female rate** "
+             "Move **Child migration** (how much children move, relative to the peak; in SPEHS each "
+             "person moves on their own, children too) and **Female rate** "
              "(women's rate as a share of men's).",
              "Use ▲▼ under the plot to change one age group by hand (±1 per 1,000 a year a "
              "click); **Rate** chooses out or in.",
@@ -94,7 +95,8 @@ HELP = {
              "seed; the runs follow the inputs unless **Re-run when inputs change** is off.",
              "Choose a sub-tab. On **Age pyramid**, move the year and show the stable shape; on "
              "the 3D sub-tabs, drag to rotate.",
-             "**Export** downloads the results and the runs' microdata."),
+             "**Export** downloads the results and the runs' microdata; every download carries "
+             "the settings that made it and a dictionary of its columns."),
         read=("Black is the deterministic projection; blue lines are the stochastic runs, the "
               "dashed blue their average and the band their middle 90% (with 10 runs or more). "
               "The deterministic projection is exactly the expected value of the stochastic "
@@ -137,14 +139,17 @@ HELP = {
              "Press **Run SPEHS**. A run of the default size takes a few seconds (longer in the "
              "browser).",
              "Choose a sub-tab; the period and age groups of the rates are at the foot of the "
-             "sidebar. **Export** downloads both databases (SPEHR schema)."),
+             "sidebar. **Export** downloads both databases (SPEHR schema), each with the run's "
+             "settings and a dictionary of its tables."),
         read=("Black or grey is the complete history (truth); blue is what the HDSS recorded. "
               "Counts on a date are on 1 January. The HDSS records births, deaths and moves "
               "when it finds them, but not conceptions, affairs or infections."),
         limits=("Fertility comes from the model's coital acts and fecundability (Gwembe "
                 "parameters), not from the Fertility tab. The first years after the start carry "
                 "the base population's state (affairs, pregnancies under way): use a burn-in of "
-                "a few years. The rates are fixed over time (no treatment or prevention yet)."),
+                "a few years. A burn-in does not stop the fall in household size, which comes "
+                "from HIV (separations form households; fewer births, more deaths). The rates "
+                "are fixed over time (no treatment or prevention yet)."),
         about="SPEHS (SPEHS tab); SPEHR databases"),
     "sc": TabHelp(
         what=("Compare two SPEHS scenarios, A and B, each run several times with the same "
@@ -154,12 +159,13 @@ HELP = {
              "Set the years (default {sc_years}), the starting population, HIV at the start "
              "and the runs of each scenario in the sidebar.",
              "Press **Run scenarios**.",
-             "Read **By year**, then **Surfaces** (drag to rotate; the panels turn together)."),
+             "Read **By year**, then **Surfaces** (drag to rotate; the panels turn together). "
+             "The by-year results can be downloaded."),
         read=("Blue is A and orange B: each line is the mean of the runs and its band their "
               "range. The table gives the end of the record and totals. On the surfaces, B − A "
               "is red where B is higher and blue where it is lower."),
-        limits=("Each run uses the v0.3 model; more runs narrow the bands of chance but take "
-                "longer. The levers scale v0.3's parameters; they are not fitted to data."),
+        limits=("More runs narrow the bands of chance but take longer. The levers scale the "
+                "model's parameters; they are not fitted to data."),
         about="Scenarios (Scenarios tab)"),
 }
 
