@@ -113,16 +113,52 @@ def age_labels(ages, n):
 # session: found by tools/explore.py, 2026-12-04). So every box is made by number(), its value
 # is read through num(), which clamps it, and keep_numbers() puts a clamped value back in the box.
 SEED_MAX = 2**31 - 1
+# In a browser (Pyodide) the app has much less memory than a desktop program (a few gigabytes
+# at most), so the largest sizes are lower there.
+IN_BROWSER = sys.platform == "emscripten"
+N0_MAX = 20_000 if IN_BROWSER else 200_000        # starting population of a projection
+PS_YEARS_MAX = 30 if IN_BROWSER else 60           # years of a SPEHS record
+PS_SCALE_MAX = 4 if IN_BROWSER else 8             # copies of the SPEHS base population
 NUMBERS = {
-    "years": (5, 300, 100, 5), "n0": (10, 200_000, 1000, 100), "reps": (1, 100, 10, 1),
+    "years": (5, 300, 100, 5), "n0": (10, N0_MAX, 1000, 100), "reps": (1, 100, 10, 1),
     "seed": (0, SEED_MAX, 1, 1), "sf_run": (1, 100, 1, 1), "sp_run": (1, 100, 1, 1),
     "rep_show": (1, 100, 1, 1), "sr_run": (1, 100, 1, 1),
     "ob_rpy": (1, 12, 2, 1), "ob_npeople": (5, 200, 40, 5), "ob_draw": (1, 10**6, 1, 1),
     "ob_pid": (0, 10**9, 0, 1),
-    "ps_years": (1, 60, 15, 1), "ps_burnin": (0, 100, 0, 1), "ps_seed": (0, SEED_MAX, 1, 1),
+    "ps_years": (1, PS_YEARS_MAX, 15, 1), "ps_burnin": (0, 100, 0, 1), "ps_seed": (0, SEED_MAX, 1, 1),
     "ps_rpy": (1, 12, 2, 1), "ps_sero": (0, 12, 2, 1), "ps_npeople": (5, 200, 30, 5),
     "ps_draw": (1, 10**6, 1, 1), "ps_pid": (0, 10**9, 0, 1), "ps_gpid": (0, 10**9, 0, 1),
     "sc_years": (5, 40, 20, 1), "sc_seed": (0, SEED_MAX, 1, 1)}
+
+
+# A SPEHR database is built whole in memory, with a row for every event and every observation
+# of every person, so the memory it takes grows with the run's person-years: about 5 GB per
+# million person-years for JSON (less for DuckDB), on top of about 0.25 GB for the app
+# (measured 2026-12-06: 0.45 GB at 43,000 person-years, 7.6 to 10.4 GB at 2.0 million). Above
+# the limit the database is not offered; the tables on their own always are.
+DB_GB_BASE, DB_GB_PER_MILLION_PY = 0.25, 5.0
+DB_LIMIT_GB = 1.75 if IN_BROWSER else 4.0
+
+
+def database_gb(person_years):
+    """About how much memory building a SPEHR database of a run takes, in GB."""
+    return DB_GB_BASE + DB_GB_PER_MILLION_PY * float(person_years) / 1e6
+
+
+def database_refused(person_years, smaller):
+    """None if a run of `person_years` is small enough for its SPEHR database to be built here;
+    else the note shown in place of the download button (`smaller`: how to make the run
+    smaller)."""
+    need = database_gb(person_years)
+    if need <= DB_LIMIT_GB:
+        return None
+    where = "a browser" if IN_BROWSER else "this program"
+    return ui.div(
+        ui.strong("This run is too large for a database download. "),
+        f"The run has {person_years:,.0f} person-years, and building its database would take "
+        f"about {need:.1f} GB of memory; the limit in {where} is {DB_LIMIT_GB:g} GB. "
+        f"{smaller} The tables on their own can still be downloaded.",
+        class_="alert alert-warning mt-2", style="font-size:0.85rem")
 
 
 def number(id, label):

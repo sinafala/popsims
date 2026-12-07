@@ -233,7 +233,8 @@ def test_projection_csv_is_a_zip_with_its_readme(proj):
         files = unzip(blob)
         assert list(files) == [f"{base}.csv", "README.txt"], data
         readme = files["README.txt"].decode()
-        assert readme.startswith(MADE_BY + ": Projection: ") and "Made: 2026-12-07 09:30" in readme
+        assert readme.startswith(MADE_BY + ": Projection and forecast: ")
+        assert "Made: 2026-12-07 09:30" in readme
         assert f"File: {fname}" in readme
         cols = rows(files[f"{base}.csv"])[0]
         described(data, cols)
@@ -248,7 +249,7 @@ def test_projection_csv_is_a_zip_with_its_readme(proj):
         assert ("Random seed" in readme) == (not from_inputs), data
         if not from_inputs:
             assert setting(readme, "Random seed") == "7"
-            assert setting(readme, "Number of runs") == "2"
+            assert setting(readme, "Number of forecast runs") == "2"
         one_run = base.endswith("_run2")
         assert ("Run in this file" in readme) == one_run
         assert ("Calendar date of year 0" in readme) == one_run
@@ -404,8 +405,9 @@ def test_projection_records_the_last_run_not_the_screen():
     assert setting(ccpm, "Total fertility rate (level)") == "6.5"
     assert setting(ccpm, "Initial population size") == "900"
     both = unzip(out[("all", "csv")][1])["README.txt"].decode()
-    a = both.index("Fertility (the stochastic runs: the last Run)")
-    b = both.index("Fertility (the CCPM tables: the inputs now, changed since the last Run)")
+    a = both.index("Fertility (the forecast's tables: the inputs when it last ran)")
+    b = both.index("Fertility (the projection's tables: the inputs now, changed since the "
+                   "forecast last ran)")
     assert setting(both[a:], "Total fertility rate (level)") == "4.2"
     assert setting(both[b:], "Total fertility rate (level)") == "6.5"
 
@@ -475,7 +477,7 @@ def spehs_settings(text):
     assert setting(text, "Random seed") == "7"
     assert setting(text, "Years recorded") == "6"
     assert setting(text, "Burn-in years before the record") == "0"
-    assert setting(text, "Starting population (copies of the 2,501 people)") == "1"
+    assert setting(text, "Starting population (copies of the 2,524 people)") == "1"
     assert setting(text, "HIV at the start, ages 15-49 (%; each person by chance)") == "12"
     assert setting(text, "Infection from outside the population (a month, ages 15-48)") \
         == "0.00015"

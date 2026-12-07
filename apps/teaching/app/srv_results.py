@@ -27,14 +27,14 @@ def register(input, output, session, ctx):
         R = ys.shape[0]
         for i in range(R):
             ax.plot(xs, ys[i] * scale, color=COL_STO, alpha=0.28, lw=0.9,
-                    label="Stochastic runs" if i == 0 else None)
+                    label="Forecast runs" if i == 0 else None)
         if R >= 10:
             lo, hi = np.nanpercentile(ys * scale, [5, 95], axis=0)
             ax.fill_between(xs, lo, hi, color=COL_STO, alpha=0.12, lw=0, label="Middle 90% of runs")
         if R > 1:
             ax.plot(xs, np.nanmean(ys * scale, axis=0), color=COL_STO, lw=1.8, ls="--",
-                    label="Average of runs")
-        ax.plot(xd, yd * scale, color=COL_DET, lw=2.3, label="Deterministic CCPM")
+                    label="Mean of runs")
+        ax.plot(xd, yd * scale, color=COL_DET, lw=2.3, label="Projection")
         ax.grid(alpha=0.25)
 
     def axes_years():
@@ -51,7 +51,7 @@ def register(input, output, session, ctx):
         ax.legend(frameon=False, loc="best")
         return fig
 
-    @render.plot(alt="Population size over time: the CCPM and the stochastic runs")
+    @render.plot(alt="Population size over time: the projection and the forecast runs")
     def plot_total():
         x, md, mr = axes_years(), meas_det(), meas_runs()
         fig, ax = plt.subplots(figsize=(9, 4.6), layout="constrained")
@@ -65,17 +65,17 @@ def register(input, output, session, ctx):
         md, mr, res = meas_det(), meas_runs(), stoch()
         final_d = md["total"][-1]
         tot_s = mr["total"][:, -1]
-        txt = f"After {steps() * n_width()} years the CCPM gives {final_d:,.0f} people. "
+        txt = f"After {steps() * n_width()} years the projection gives {final_d:,.0f} people. "
         done = tot_s[np.isfinite(tot_s)]
         if len(done) == 0:
             # every run stopped early (too many people alive): there is no final size
-            txt += (f"None of the {plural(res['reps'], 'stochastic run')} reached the end, so "
+            txt += (f"None of the {plural(res['reps'], 'forecast run')} reached the end, so "
                     "there is no final size to compare: use a smaller starting population or "
                     "fewer steps")
         else:
             some = f" that reached the end ({len(done)} of {res['reps']})" \
                 if len(done) < res["reps"] else ""
-            txt += (f"The {plural(res['reps'], 'stochastic run')}{some} give"
+            txt += (f"The {plural(res['reps'], 'forecast run')}{some} give"
                     f"{'s' if len(done) == 1 else ''} an average of {done.mean():,.0f}")
             if len(done) > 1:
                 txt += (f" (s.d. {done.std(ddof=1):,.0f}, range {done.min():,.0f}–"
@@ -86,7 +86,7 @@ def register(input, output, session, ctx):
             txt += f" {plural(extinct, 'run')} died out."
         return ui.p(txt, class_="text-muted")
 
-    @render.plot(alt="Growth rate over time: the CCPM and the stochastic runs")
+    @render.plot(alt="Growth rate over time: the projection and the forecast runs")
     def plot_growth():
         x, md, mr = axes_years(), meas_det(), meas_runs()
         fig, ax = plt.subplots(figsize=(9, 4.6), layout="constrained")
@@ -101,7 +101,7 @@ def register(input, output, session, ctx):
         ax.axhline(0, color="#9ca3af", lw=0.7)
         return finish(fig, ax, "Growth rate (% per year)", "Growth rate in each step")
 
-    @render.plot(alt="Sex ratio over time: the CCPM and the stochastic runs")
+    @render.plot(alt="Sex ratio over time: the projection and the forecast runs")
     def plot_sexratio():
         x, md, mr = axes_years(), meas_det(), meas_runs()
         fig, ax = plt.subplots(figsize=(9, 4.6), layout="constrained")
@@ -109,13 +109,15 @@ def register(input, output, session, ctx):
         ax.axhline(100, color="#9ca3af", lw=0.7)
         return finish(fig, ax, "Males per 100 females", "Sex ratio of the population")
 
-    @render.plot(alt="Dependency ratios over time: the CCPM and the stochastic runs")
+    @render.plot(alt="Dependency ratios over time: the projection and the forecast runs")
     def plot_dep():
         x, md, mr = axes_years(), meas_det(), meas_runs()
         fig, ax = plt.subplots(figsize=(9, 4.6), layout="constrained")
         ts(ax, x["pd"], md["dep_ratio"], x["ps"], mr["dep_ratio"])
-        ax.plot(x["pd"], md["child_dep"], color=COL_DET, lw=1.2, ls=":", label="Child (0–14), CCPM")
-        ax.plot(x["pd"], md["old_dep"], color=COL_DET, lw=1.2, ls="-.", label="Old age (65+), CCPM")
+        ax.plot(x["pd"], md["child_dep"], color=COL_DET, lw=1.2, ls=":",
+                label="Child (0–14), projection")
+        ax.plot(x["pd"], md["old_dep"], color=COL_DET, lw=1.2, ls="-.",
+                label="Old age (65+), projection")
         return finish(fig, ax, "Dependents per 100 aged 15–64",
                       "Dependency ratio: (0–14 + 65+) / 15–64")
 
@@ -126,12 +128,19 @@ def register(input, output, session, ctx):
         panels = [("Crude birth rate\n(per 1,000)", "cbr"), ("Crude death rate\n(per 1,000)", "cdr"),
                   ("Net migration rate\n(per 1,000)", "cnmr"), ("Total fertility rate", "tfr")]
         for ax, (lab, key) in zip(axes, panels):
-            ts(ax, x["md"], md[key], x["ms"], mr[key])
+            if key == "tfr" and hidden():
+                # a mystery population's fertility is hidden, and the TFR over time would
+                # give its level away
+                ax.text(0.5, 0.5, "Mystery population: the TFR is hidden", ha="center",
+                        va="center", transform=ax.transAxes, color=GREY)
+                ax.set_yticks([])
+            else:
+                ts(ax, x["md"], md[key], x["ms"], mr[key])
             ax.set_ylabel(lab)
         if not hidden():
             axes[3].axhline(summ()["tfr"], color=GREY, ls=":", lw=1.3, label="Input TFR")
         # one legend for the four panels, below them, so none covers a line
-        handles, labels = axes[3].get_legend_handles_labels()
+        handles, labels = (axes[0] if hidden() else axes[3]).get_legend_handles_labels()
         fig.legend(handles, labels, frameon=False, loc="outside lower center",
                    ncol=legend_cols(len(labels)))
         axes[3].set_xlabel("Years since start (step midpoints)")
@@ -145,7 +154,7 @@ def register(input, output, session, ctx):
         top = steps() * n
         return ui.input_slider("t_show", "Year", 0, top, top, step=n, animate=True, width="100%")
 
-    @render.plot(alt="Age pyramid at the chosen year: the CCPM and one stochastic run")
+    @render.plot(alt="Age pyramid at the chosen year: the projection and one forecast run")
     def plot_pyramid():
         req(input.t_show() is not None)
         p, d, res = params(), det(), stoch()
@@ -168,7 +177,7 @@ def register(input, output, session, ctx):
         ax.barh(y, Ks[FEMALE], height=h, color=COL_F, alpha=0.55, label=f"Females, run {r + 1}")
         edges = np.append(y - h / 2, y[-1] + h / 2)
         ax.stairs(-Kd[MALE], edges, orientation="horizontal", color=COL_DET, lw=1.6,
-                  baseline=None, label="Deterministic CCPM")
+                  baseline=None, label="Projection")
         ax.stairs(Kd[FEMALE], edges, orientation="horizontal", color=COL_DET, lw=1.6,
                   baseline=None)
         if input.show_stable() and not hidden():
@@ -194,7 +203,8 @@ def register(input, output, session, ctx):
         ax.set_ylabel("Age")
         ax.text(0.02, 0.97, "Males", transform=ax.transAxes, va="top", color=COL_M)
         ax.text(0.98, 0.97, "Females", transform=ax.transAxes, va="top", ha="right", color=COL_F)
-        ax.set_title(f"Year {k * n}: CCPM total {d['K'][k].sum():,.0f}, run {r + 1} total "
+        ax.set_title(f"Year {k * n}: projection total {d['K'][k].sum():,.0f}, forecast run "
+                     f"{r + 1} total "
                      f"{np.nansum(res['counts'][r, k]) if same else float('nan'):,.0f}")
         ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.09),
                   ncol=legend_cols(4))
@@ -216,8 +226,8 @@ def register(input, output, session, ctx):
     def sex_slice(K, sex):
         return K.sum(axis=1) if sex == "both" else K[:, FEMALE if sex == "female" else MALE]
 
-    labels = {"ccpm": "Deterministic CCPM", "mean": "Average of the runs",
-              "run": "One stochastic run"}
+    labels = {"ccpm": "Projection", "mean": "Mean of the forecast runs",
+              "run": "Forecast run"}
 
     def register_surfaces(prefix, value, ztitle, what):
         """Push A, B and B − A to the panels of the Results sub-tab `prefix` (surfaces.py):
@@ -254,7 +264,7 @@ def register(input, output, session, ctx):
                                          zmid=0)]
                 title = f"B − A: {what} (red: B higher, blue: B lower)"
             else:
-                data, title = [], "B − A: A and B are on different grids (run the stochastic model again)"
+                data, title = [], "B − A: A and B are on different grids (run the forecast again)"
             await surfaces.send(session, f"{prefix}_pd", data,
                                 surfaces.layout(title, "B − A"), group=prefix)
 

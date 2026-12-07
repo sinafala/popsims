@@ -1,4 +1,4 @@
-"""Population projection lab: deterministic CCPM vs. its stochastic twin, with migration.
+"""Population Simulators: the projection, the forecast, SPEHS and Scenarios, with observation.
 
 Run locally:   shiny run app/app.py
 Static site:   shinylive export app site     (then serve or publish the `site` folder)
@@ -140,15 +140,16 @@ mig_controls = source_controls(
                         step=0.05),
         ui.input_slider("g_ratio", "Female rate as a share of the male rate", 0.5, 1.5, 1.0,
                         step=0.05),
-        ui.help_text("Rogers-Castro model schedules with the same age shape. The CCPMs use the "
-                     "net rate, in minus out; equal rates mean a closed population for them. "
+        ui.help_text("Rogers-Castro model schedules with the same age shape. The projection "
+                     "and the forecast use the net rate, in minus out; equal rates mean a closed "
+                     "population for them. "
                      "SPEHS uses both: people leave at the out-rate, and arrivals "
                      "(returners first, then newcomers) come at the in-rate times the number of "
                      "residents.")),
 ]
 
 sidebar = ui.sidebar(
-    ui.h6("Projection"),
+    ui.h6("Projection and forecast"),
     ui.input_radio_buttons("width", "Age groups and time step", {"5": "5 years", "1": "1 year"},
                            selected="5", inline=True),
     number("years", "Years to project"),
@@ -158,11 +159,11 @@ sidebar = ui.sidebar(
                      "rect": "Rectangular (equal numbers by age)",
                      "young": "Young (everyone under 10)"}),
     ui.hr(),
-    ui.h6("Stochastic runs"),
-    number("reps", "Number of runs"),
+    ui.h6("Forecast runs"),
+    number("reps", "Number of forecast runs"),
     number("seed", "Random seed"),
     ui.input_checkbox("auto", "Re-run when inputs change", True),
-    ui.input_action_button("run", "Run stochastic simulations", class_="btn-primary"),
+    ui.input_action_button("run", "Run the forecast", class_="btn-primary"),
     ui.output_ui("stale_note"),
     ui.hr(),
     ui.input_checkbox("mystery", "Mystery population", False),
@@ -176,8 +177,8 @@ sidebar = ui.sidebar(
     id="lab_sidebar",
 )
 
-SURFACE_SOURCES = {"ccpm": "Deterministic CCPM", "mean": "Average of the runs",
-                   "run": "One stochastic run"}
+SURFACE_SOURCES = {"ccpm": "Projection", "mean": "Forecast mean",
+                   "run": "One forecast run"}
 
 
 def surface_page(prefix, title):
@@ -188,7 +189,7 @@ def surface_page(prefix, title):
         ui.layout_columns(
             ui.input_select(f"{prefix}_a", "A", SURFACE_SOURCES, selected="ccpm"),
             ui.input_select(f"{prefix}_b", "B", SURFACE_SOURCES, selected="mean"),
-            number(f"{prefix}_run", "Run (for one stochastic run)"),
+            number(f"{prefix}_run", "Run (for one forecast run)"),
             ui.input_select(f"{prefix}_sex", "Sex", {"both": "Both sexes", "female": "Female",
                                                      "male": "Male"}),
             col_widths=(3, 3, 3, 3)),
@@ -214,7 +215,7 @@ results = ui.navset_card_tab(
     ui.nav_panel(
         "Age pyramid", ui.output_ui("time_slider"),
         ui.layout_columns(
-            number("rep_show", "Stochastic run to show"),
+            number("rep_show", "Forecast run to show"),
             ui.input_radio_buttons("pyr_scale", "Scale",
                                    {"count": "Counts", "share": "Percent of total"}, inline=True),
             ui.input_checkbox("show_stable", "Show stable shape", False),
@@ -225,9 +226,9 @@ results = ui.navset_card_tab(
     ui.nav_panel(
         "Sex ratio by age",
         ui.layout_columns(
-            ui.input_select("sr_src", "Show", {"ccpm": "Deterministic CCPM",
-                                               "mean": "Average of the runs",
-                                               "run": "One stochastic run"}),
+            ui.input_select("sr_src", "Show", {"ccpm": "Projection",
+                                               "mean": "Forecast mean",
+                                               "run": "One forecast run"}),
             # the run number matters only for one stochastic run
             ui.panel_conditional("input.sr_src === 'run'",
                                  number("sr_run", "Run")),
@@ -290,7 +291,8 @@ app_ui = ui.page_navbar(
     ui.nav_panel("Mortality", head("mx"), input_page(
         "mx", "Mortality", mort_controls, list(range(inputs.N5)),
         "Each click: death rate ×1.1 or ÷1.1.",
-        below=[ui.h6("Life tables used in the projection (radix 1)", class_="mt-3"),
+        below=[ui.h6("Life tables used in the projection and the forecast (radix 1)",
+                     class_="mt-3"),
                ui.output_ui("lt_table")])),
     ui.nav_panel("Migration", head("nu"), input_page(
         "nu", "Migration", mig_controls, list(range(inputs.N5)),
@@ -303,7 +305,7 @@ app_ui = ui.page_navbar(
     ui.nav_panel("SPEHS", spehs_tab.page(head("ps"))),
     ui.nav_panel("Scenarios", scenarios_tab.page(head("sc"))),
     ui.nav_panel("About", ui.div(ui.markdown(ABOUT), class_="about-text")),
-    title="Population projection lab",
+    title="Population Simulators",
     sidebar=sidebar,
     fillable=False,
     header=ui.TagList(ui.tags.style(CSS + guides.GUIDE_CSS), ui.tags.script(NAV_JS),

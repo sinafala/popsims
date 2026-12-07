@@ -8,7 +8,7 @@ import spehs_spehr
 from rust import demog
 from shiny import render, req, ui
 from spehs import spehr, study
-from common import FEMALE, MALE, num, plural
+from common import FEMALE, MALE, database_refused, num, plural
 
 
 def register(input, output, session, ctx):
@@ -30,12 +30,12 @@ def register(input, output, session, ctx):
 
     DATASETS = {
         "all": "Everything below except the one-run tables",
-        "summary_ccpm": "Summary by year: deterministic CCPM",
-        "summary_runs": "Summary by year: stochastic runs",
-        "counts_ccpm": "Population by year, sex and age: CCPM",
-        "counts_runs": "Population by year, sex and age: stochastic runs",
+        "summary_ccpm": "Summary by year: the projection",
+        "summary_runs": "Summary by year: forecast runs",
+        "counts_ccpm": "Population by year, sex and age: projection",
+        "counts_runs": "Population by year, sex and age: forecast runs",
         "inputs": "Input schedules (model and after nudges)",
-        "lifetables": "Life tables used in the projection",
+        "lifetables": "Life tables used in the projection and the forecast",
         "micro": "Person records (microdata) for one run",
         "events": "Event history, complete (truth) for one run",
         "obs_people": "Observed (HDSS): registered people and observed time, one run",
@@ -75,7 +75,7 @@ def register(input, output, session, ctx):
                                 {str(i): f"Run {i + 1}" for i in kept}),
                 col_widths=(5, 4, 3)),
             ui.download_button("ex_dl", "Download", class_="btn-primary"),
-            ui.p("Summary tables have one row per step of the projection. Population, sex "
+            ui.p("Summary tables have one row per step. Population, sex "
                  "ratio and dependency ratios refer to that year; births, deaths, migrants and "
                  "rates refer to the step that starts in that year. 'Everything' gives one "
                  "workbook with a sheet per table (Excel), one JSON object, or a zip of files "
@@ -87,17 +87,17 @@ def register(input, output, session, ctx):
                  "dictionary of About. CSV and text come as a zip, the data file beside a "
                  f"{provenance.README}; an Excel workbook, a JSON file and a DuckDB database "
                  f"hold them as the tables {provenance.SETTINGS_TABLE} and "
-                 f"{provenance.DICTIONARY_TABLE}. The stochastic tables record the settings "
-                 "of the last Run, which can differ from those on screen.",
+                 f"{provenance.DICTIONARY_TABLE}. The forecast's tables record the settings "
+                 "the forecast last ran with, which can differ from those on screen.",
                  class_="text-muted"),
             ui.hr(),
-            ui.h6("The run as a SPEHR database"),
+            ui.h6("The forecast run as a SPEHR database"),
             ui.p("The same database and analyses as the SPEHS tab's: the complete history "
                  "(truth) and what the HDSS recorded (observed), for the run chosen above. The "
                  "observed event history, A_Observed_Episodes, has one row per episode: each "
                  "observed interval cut at every birth, death or move in it, with the event that "
                  "starts and the event that stops it, and the ages then. Exposure and events by "
-                 "age and time follow from it. This simulator has no pregnancy, so one woman's "
+                 "age and time follow from it. The forecast has no pregnancy, so one woman's "
                  "births can be weeks apart: use SPEHS for birth intervals. A person's "
                  "Person_ID differs between the two databases; Person_Key is the same in "
                  "both, so link them by Person_Key.",
@@ -109,7 +109,8 @@ def register(input, output, session, ctx):
                                         "both": "Both"}),
                 ui.input_radio_buttons("ex_spehr_fmt", "Format", SPEHR_FORMATS),
                 col_widths=(6, 6), fill=False),
-            ui.download_button("ex_spehr_dl", "Download SPEHR database", class_="btn-primary"),
+            # the button, or a note when the run is too large for a database (common.py)
+            ui.output_ui("ex_spehr_dl_ui"),
             class_="p-2")
 
     def summary_table(m, K, flows, n, run=None):
@@ -128,8 +129,9 @@ def register(input, output, session, ctx):
             if k < T:
                 row += [(k + 1) * n, flows["births"][k].sum(), flows["deaths"][k].sum()]
                 row += [flows[c][k].sum() for c in mig_cols]
+                # a mystery population's TFR is hidden with its fertility (blank until revealed)
                 row += [flows["netmig"][k].sum(), 100 * m["growth"][k], m["cbr"][k], m["cdr"][k],
-                        m["cnmr"][k], m["tfr"][k]]
+                        m["cnmr"][k], None if hidden() else m["tfr"][k]]
             else:
                 row += [None] * (3 + len(mig_cols) + 6)
             rows.append(row)
@@ -259,12 +261,27 @@ def register(input, output, session, ctx):
         res = stoch()
         rows = run_rows()
         if own and inputs_rows() != rows:
-            rows = run_rows(" (the stochastic runs: the last Run)") + inputs_rows(
-                " (the CCPM tables: the inputs now, changed since the last Run)")
+            rows = run_rows(" (the forecast's tables: the inputs when it last ran)") \
+                + inputs_rows(" (the projection's tables: the inputs now, changed since the "
+                              "forecast last ran)")
         rows += provenance.runs_rows(res["reps"], res["seed"], run)
         if fieldwork is not None:
             rows += provenance.observation_rows(ob_settings(), ob_start(), fieldwork)
         return rows
+
+    @render.ui
+    def ex_spehr_dl_ui():
+        res = stoch()
+        r = int(input.ex_run() or 0)
+        if r < res["counts"].shape[0]:
+            total = res["counts"][r].sum(axis=(1, 2)).astype(float)
+            total = total[np.isfinite(total)]
+            person_years = res["params"]["n"] * float(((total[:-1] + total[1:]) / 2).sum())
+            note = database_refused(
+                person_years, "Use a smaller starting population or fewer years, and run again.")
+            if note is not None:
+                return note
+        return ui.download_button("ex_spehr_dl", "Download SPEHR database", class_="btn-primary")
 
     def spehr_dl_name():
         r = int(input.ex_run() or 0) + 1
@@ -281,7 +298,7 @@ def register(input, output, session, ctx):
         which = {"both": "the complete history and what the HDSS recorded"}.get(
             db, provenance.DATABASES.get(db, db))
         rec = provenance.Record(
-            f"Projection, run {r + 1}, as a SPEHR database: {which}", spehr_dl_name(),
+            f"Forecast run {r + 1} as a SPEHR database: {which}", spehr_dl_name(),
             export_settings(["spehr"], r, fieldwork=db != "truth")
             + provenance.analysis_rows(0, "standard", fixed=True))
         dbs = {name: v for name, v in spehr_run(r, ob_start()).items() if db in (name, "both")}
@@ -317,7 +334,7 @@ def register(input, output, session, ctx):
         name = input.ex_data()
         one_run = name in PER_RUN
         rec = provenance.Record(
-            "Projection: " + DATASETS[name], ex_filename(),
+            "Projection and forecast: " + DATASETS[name], ex_filename(),
             export_settings(list(tables), int(input.ex_run() or 0) if one_run else None,
                             (name not in DATES_ONLY) if one_run else None))
         if fmt in ("xlsx", "json"):

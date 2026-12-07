@@ -31,7 +31,9 @@ EDGES = {
     "one-year": dict(model="v0.1", years=1, seed=4),
     "one-year-migration-seeded": dict(model="v0.3", years=1, seed=5, seed_prevalence=0.1,
                                       migration=MIG),
-    "30-years-v0.3": dict(model="v0.3", years=30, seed=7, seed_prevalence=0.1, migration=MIG),
+    # seed 22: from the v0.3 starting population an affair that becomes a marriage (A2) is
+    # rare, 0 to 3 in a run of 30 years; this run has 3 (seed 7, used until 2026-12-07, has 1)
+    "30-years-v0.3": dict(model="v0.3", years=30, seed=22, seed_prevalence=0.1, migration=MIG),
     "30-years-v0.1": dict(model="v0.1", years=30, seed=7),
     "scale-4": dict(model="v0.3", years=15, burnin=3, scale=4, seed=8, seed_prevalence=0.1,
                     migration=MIG),

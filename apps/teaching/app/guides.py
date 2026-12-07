@@ -126,7 +126,8 @@ GUIDES = {
             "very different age patterns."),
             {"s_zm2": -2.0}),
         Step("The life table", (
-            "Under the plot is the life table the projections use, by age group: **mx** the "
+            "Under the plot is the life table the projection and the forecast use, by age "
+            "group: **mx** the "
             "death rate, **qx** the probability of dying in the group, **lx** the share still "
             "alive at its start (radix 1) and **ex** the years still to live. At these rates a "
             "woman of 65 can expect {e65_f} more years and a man {e65_m}. Leave the guide to "
@@ -136,7 +137,7 @@ GUIDES = {
     "nu": Guide("out, in and net migration", SCHEDULES, (
         Step("Equal rates", (
             "Out- and in-migration both peak at ages {peak}, at {out_m} per 1,000 a year (the "
-            "slider's peak, averaged over the five-year age group). The projections on the Results tab use the **net** rate, in minus out, "
+            "slider's peak, averaged over the five-year age group). The projection and the forecast on the Results tab use the **net** rate, in minus out, "
             "which is zero at every age here: for them the population is closed, and it grows "
             "by {r_mig}% a year, as without migration ({r}%). SPEHS uses both rates: people "
             "leave at the out-rate and others arrive at the in-rate.")),
@@ -158,39 +159,39 @@ GUIDES = {
             "guide to keep these settings."),
             {"g_out": 25.0, "g_peak": 30.0}),
     )),
-    "res": Guide("a projection and its chance", SCHEDULES + PROJECTION + RESULTS, (
-        Step("One projection, many runs", (
-            "The deterministic projection (black) starts with {n0} people and has {final_det} "
-            "after {years} years. The {reps} stochastic runs (blue) use the same rates, but "
-            "each birth, death and move happens by chance to individuals: they end between "
-            "{lo} and {hi} people ({lo_ratio} to {hi_ratio} times the deterministic number), "
-            "{mean} on average."),
+    "res": Guide("the projection and the forecast", SCHEDULES + PROJECTION + RESULTS, (
+        Step("One projection, many forecast runs", (
+            "The projection (black; the cohort-component method, with no chance) starts with "
+            "{n0} people and has {final_det} after {years} years. The {reps} forecast runs "
+            "(blue) use the same rates, but each birth, death and move happens by chance to "
+            "individuals: they end between {lo} and {hi} people ({lo_ratio} to {hi_ratio} "
+            "times the projection's number), {mean} on average."),
             show="Population size"),
         Step("The growth rate settles", (
-            "The population now starts with everyone under 10. In the first {n} years its "
-            "growth rate is {g_first}% a year: nobody is old enough to have children. Then the "
-            "large first cohort has its children, and theirs a generation later, so growth "
-            "swings in waves that fade. In the last {n} years it is {g_last}% a year, close to "
-            "the long-run rate the schedules imply, {r_mig}%."),
+            "The population now starts with everyone under 10. In the first {n} years the "
+            "projection's growth rate is {g_first}% a year: nobody is old enough to have "
+            "children. Then the large first cohort has its children, and theirs a generation "
+            "later, so growth swings in waves that fade. In the last {n} years it is "
+            "{g_last}% a year, close to the long-run rate the schedules imply, {r_mig}%."),
             {"init": "young"}, show="Growth rate"),
         Step("The stable shape", (
             "The population now starts with equal numbers at every age. After {years} years, "
-            "its shares by age (black outline) differ from the stable shape the rates imply "
-            "(dotted) by at most {gap} percentage points, against {gap0} at the start. Whatever "
-            "the start, fixed rates lead to the same shape."),
+            "the projection's shares by age (black outline) differ from the stable shape the "
+            "rates imply (dotted) by at most {gap} percentage points, against {gap0} at the "
+            "start. Whatever the start, fixed rates lead to the same shape."),
             {"init": "rect", "show_stable": True, "pyr_scale": "share"}, show="Age pyramid"),
         Step("A small population", (
-            "With {n0} people at the start, chance matters much more. The deterministic "
-            "projection gives {final_det} people after {years} years; the runs end between "
-            "{lo} and {hi}, from {lo_ratio} to {hi_ratio} times the deterministic number "
+            "With {n0} people at the start, chance matters much more. The projection gives "
+            "{final_det} people after {years} years; the forecast runs end between {lo} and "
+            "{hi}, from {lo_ratio} to {hi_ratio} times the projection's number "
             "({extinct}). Small populations wander more, and can die out. Leave the guide to "
             "keep these settings."),
             {"n0": 50}, show="Population size"),
     )),
     "ob": Guide("what an HDSS records", SCHEDULES + PROJECTION + OBSERVATION, (
         Step("One round a year", (
-            "The Results tab now projects {years} years, and a simulated HDSS watches its first "
-            "stochastic run: one round a year, three months of fieldwork, finding {found} of "
+            "The Results tab now covers {years} years, and a simulated HDSS watches its first "
+            "forecast run: one round a year, three months of fieldwork, finding {found} of "
             "the people living in the area at each visit. Of the {N} people who ever lived "
             "there, {reg}% were registered. {py}% of the time they lived there was observed, "
             "and {deaths}% of their deaths were recorded: time before a person's first visit, "
@@ -254,11 +255,12 @@ GUIDES = {
             "couple much more likely to separate, so fewer are married than in Gwembe. Set "
             "HIV at the start to 0 and untick Random HIV incidence to see the fit."),
             {"ps_burnin": 5}, show="Partnerships", run=True),
-        Step("Fertility, and what no burn-in does", (
-            "This run has no burn-in. Its first year's TFR is {tfr0}, and girls 10–14 have "
-            "{f10} births per 1,000 a year; in later years the TFR averages {tfr_later} and "
-            "girls 10–14 have {f10_later}. The first year's births include pregnancies under "
-            "way at the start, some to girls under 15, so use a burn-in. The grey bands are "
+        Step("Fertility, as HIV arrives", (
+            "This run has no burn-in. Its first year's TFR is {tfr0}; in later years it "
+            "averages {tfr_later}. The base population has no HIV and is in the model's steady "
+            "state; HIV is put in when the record starts, and fertility then falls as infected "
+            "couples separate and infected women conceive less. Girls 10–14 have {f10} births "
+            "per 1,000 a year in the first year and {f10_later} later. The grey bands are "
             "the Gwembe sample's values. Leave the guide to keep these settings."),
             {"ps_burnin": 0}, show="Rates", run=True),
     )),

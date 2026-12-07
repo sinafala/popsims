@@ -70,11 +70,11 @@ CELL = ("Time_Interval, Sex, Age_Group",
 # ----------------------------------------------------------------------------- the projection
 
 _SUMMARY = (
-    ("run", "the stochastic run: 1, 2, ..."),
-    ("year", "years since the start (year 0); one row per step of the projection"),
+    ("run", "the forecast run: 1, 2, ..."),
+    ("year", "years since the start (year 0); one row per step"),
     ("population, females, males",
-     "people alive in that year: everyone, females, males (the deterministic CCPM's are "
-     "expected numbers, so not whole)"),
+     "people alive in that year: everyone, females, males (the projection's are expected "
+     "numbers, so not whole)"),
     ("sex_ratio", "males per 100 females in that year"),
     ("dependency_ratio", "100 x (ages 0-14 + ages 65 and over) / (ages 15-64) in that year"),
     ("child_dependency, old_age_dependency",
@@ -84,7 +84,7 @@ _SUMMARY = (
      "the year in which the step that starts in `year` ends. The columns after this one are "
      "about that step; they are empty on the last row, where no step starts"),
     ("births, deaths", "births and deaths in the step"),
-    ("immigrants, emigrants", "people who moved in and out in the step (stochastic runs only)"),
+    ("immigrants, emigrants", "people who moved in and out in the step (forecast runs only)"),
     ("net_migrants", "people who moved in less people who moved out in the step"),
     ("growth_rate_pct", "100 x ln(P(t+n) / P(t)) / n: growth over the step, in % a year"),
     ("cbr, cdr, net_migration_rate",
@@ -94,7 +94,7 @@ _SUMMARY = (
             "births / woman-years"),
 )
 _COUNTS = (
-    ("run", "the stochastic run: 1, 2, ..."),
+    ("run", "the forecast run: 1, 2, ..."),
     ("year", "years since the start (year 0)"),
     ("sex", "F or M"),
     ("age", "the age group's lower bound (groups are n years wide; 100 is 100 and over)"),
@@ -103,17 +103,17 @@ _COUNTS = (
 
 TABLES = {
     "summary_ccpm": Table(
-        "Summary by year: deterministic CCPM",
+        "Summary by year: the projection",
         "one row per step of the projection (every n years), and a last row for the end",
         _SUMMARY[1:8] + _SUMMARY[9:]),
     "summary_runs": Table(
-        "Summary by year: stochastic runs",
+        "Summary by year: forecast runs",
         "one row per run and step, and a last row of each run for the end", _SUMMARY),
     "counts_ccpm": Table(
-        "Population by year, sex and age: deterministic CCPM",
+        "Population by year, sex and age: the projection",
         "one row per year (every n years), sex and age group", _COUNTS[1:]),
     "counts_runs": Table(
-        "Population by year, sex and age: stochastic runs",
+        "Population by year, sex and age: forecast runs",
         "one row per run, year (every n years), sex and age group", _COUNTS),
     "inputs": Table(
         "Input schedules (model and after nudges)", "one row per age group", (
@@ -122,17 +122,20 @@ TABLES = {
             ("mx_female_model, mx_male_model",
              "death rates per person-year from the sliders or the file, before nudges"),
             ("mx_female, mx_male", "death rates per person-year after nudges: the projection "
-                                   "uses these"),
+                                   "and the forecast use these"),
             ("fx_model", "births per woman-year from the sliders or the file, before nudges"),
-            ("fx", "births per woman-year after nudges: the projection uses these"),
+            ("fx", "births per woman-year after nudges: the projection and the forecast use "
+                   "these"),
             ("out_female, out_male", "out-migration rates per resident person-year, after "
                                      "nudges"),
             ("in_female, in_male", "in-migration rates per resident person-year, after nudges"),
-            ("nu_female, nu_male", "net migration rates, in less out: the CCPMs use these"),
+            ("nu_female, nu_male", "net migration rates, in less out: the projection and the "
+                                   "forecast use these"),
             ("srb", "sex ratio at birth, males per female (the same on every row)"),
         )),
     "lifetables": Table(
-        "Life tables used in the projection", "one row per sex and age group", (
+        "Life tables used in the projection and the forecast",
+        "one row per sex and age group", (
             ("sex", "F or M"),
             ("age", "the age group's lower bound, x"),
             ("n", "the age group's width in years (empty for the open group, 100 and over)"),
@@ -155,7 +158,7 @@ TABLES = {
                                "initial population)"),
             ("birth_interval", "step of birth (negative for people born before year 0)"),
             ("birth_from, birth_to", "years bounding the birth interval"),
-            ("mother_id", "person_id of the mother (-1 if not in the simulation)"),
+            ("mother_id", "person_id of the mother (-1 if not in the run)"),
             ("exit", "alive, died or emigrated"),
             ("exit_interval, exit_from, exit_to",
              "step and years bounding the death or emigration (-1 and empty for someone "

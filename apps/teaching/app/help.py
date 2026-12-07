@@ -28,8 +28,8 @@ HELP = {
     "fx": TabHelp(
         what=("Set the fertility schedule: births per woman a year at each age of the mother, "
               "and the sex ratio at birth. The schedule comes from a model with three numbers "
-              "(the TFR, timing and spread) or from your own file, and every projection in the "
-              "app uses it."),
+              "(the TFR, timing and spread) or from your own file; the projection and the "
+              "forecast both use it."),
         how=("Move **Total fertility rate** to set the level: the children a woman would have "
              "at these rates.",
              "Move **Timing** and **Spread** (components 2 and 3 of an SVD of the UN's "
@@ -38,9 +38,9 @@ HELP = {
              "year a click); **Reset nudges** undoes them.",
              "Or choose **My own file** and upload a CSV (columns: age, fx, optional srb)."),
         read=("The solid line is the schedule from the model or the file; the grey one is after "
-              "your nudges, and it is what the projections use. The line under the plot gives "
-              "both schedules' TFR, mean age at childbearing and net reproduction rate (NRR, "
-              "which also depends on the Mortality tab)."),
+              "your nudges, and it is what the projection and the forecast use. The line under "
+              "the plot gives both schedules' TFR, mean age at childbearing and net reproduction "
+              "rate (NRR, which also depends on the Mortality tab)."),
         limits=("The model's shapes come from the UN's country-years since 1950, so a very "
                 "unusual schedule needs a file or nudges. With **Mystery population** on, the "
                 "schedule is hidden. SPEHS makes its own fertility from coital acts and does not "
@@ -67,8 +67,8 @@ HELP = {
         about="What the app does; Where the schedules come from"),
     "nu": TabHelp(
         what=("Set out- and in-migration rates by age and sex, from a Rogers–Castro model "
-              "schedule or your own file. The projections use the net rate (in minus out); "
-              "SPEHS uses both."),
+              "schedule or your own file. The projection and the forecast use the net rate (in "
+              "minus out); SPEHS uses both."),
         how=("Move the **peak** out- and in-migration rates (per 1,000 a year) and the **age** "
              "of the peak.",
              "Move **Child migration** (how much children move, relative to the peak; in SPEHS each "
@@ -81,50 +81,51 @@ HELP = {
               "the net rates. The line under the plot gives the long-run growth rate with and "
               "without migration."),
         limits=("Equal out and in rates (the default) are a closed population for the "
-                "projections, but not for SPEHS, where people still leave and others arrive."),
+                "projection and the forecast, but not for SPEHS, where people still leave and "
+                "others arrive."),
         about="What the app does; SPEHS (households and migration)"),
     "res": TabHelp(
-        what=("Project the population forward from the three schedules, two ways: the "
-              "deterministic cohort-component method (CCPM) and its stochastic twin, run many "
-              "times. The sub-tabs show population size, growth, sex ratio, dependency, rates, "
-              "age pyramids and rotatable surfaces."),
-        how=("Set the projection in the sidebar: the age groups and step (5 or 1 years), the "
-             "years to project (default {years}), the starting size (default {n0}) and age "
-             "structure.",
-             "Set the number of stochastic runs (default {reps}, at most {reps_max}) and the "
+        what=("Move the population forward from the three schedules, two ways: the projection "
+              "(the cohort-component method, with no chance) and the forecast (the same model "
+              "run person by person, with chance, many times). The sub-tabs show population "
+              "size, growth, sex ratio, dependency, rates, age pyramids and rotatable surfaces."),
+        how=("Under **Projection and forecast** in the sidebar, set the age groups and step (5 "
+             "or 1 years), the years to project (default {years}), the starting size (default "
+             "{n0}) and age structure.",
+             "Set the number of forecast runs (default {reps}, at most {reps_max}) and the "
              "seed; the runs follow the inputs unless **Re-run when inputs change** is off.",
              "Choose a sub-tab. On **Age pyramid**, move the year and show the stable shape; on "
              "the 3D sub-tabs, drag to rotate.",
              "**Export** downloads the results and the runs' microdata; every download carries "
              "the settings that made it and a dictionary of its columns."),
-        read=("Black is the deterministic projection; blue lines are the stochastic runs, the "
-              "dashed blue their average and the band their middle 90% (with 10 runs or more). "
-              "The deterministic projection is exactly the expected value of the stochastic "
-              "model, so the average of many runs comes close to it."),
-        limits=("The rates are fixed over time. A run stops early if more than {max_alive} "
-                "people are alive at once. The microdata (each person's life) are kept for the "
-                "first {keep} runs. Births are drawn independently, with no pregnancy or "
-                "recovery after a birth: totals and rates are right, but one woman's births can "
-                "be weeks apart. For birth intervals, use SPEHS, which models pregnancy and "
-                "recovery."),
-        about="The two models; Results"),
+        read=("Black is the projection; blue lines are the forecast runs, the dashed blue "
+              "their mean and the band their middle 90% (with 10 runs or more). The projection "
+              "is exactly the expected value of the forecast, so the mean of many forecast runs "
+              "comes close to it."),
+        limits=("The rates are fixed over time. A forecast run stops early if more than "
+                "{max_alive} people are alive at once. The microdata (each person's life) are "
+                "kept for the first {keep} runs. The forecast draws births independently, with "
+                "no pregnancy or recovery after a birth: totals and rates are right, but one "
+                "woman's births can be weeks apart. For birth intervals, use SPEHS, which models "
+                "pregnancy and recovery."),
+        about="The projection and the forecast; Results"),
     "ob": TabHelp(
-        what=("Watch one stochastic run the way a health and demographic surveillance system "
+        what=("Watch one forecast run the way a health and demographic surveillance system "
               "(HDSS) or a repeated census would: rounds of visits that find most people, but "
               "not all, and record births, deaths and moves only when they find them. Compare "
               "the record with the complete history."),
         how=("Set the rounds per year (default {ob_rpy}), the months of fieldwork in a round "
              "and the range of the share found in a round.",
-             "Choose the stochastic run to observe (Results must have run).",
+             "Choose the forecast run to observe (the forecast must have run).",
              "Choose a sub-tab: the Lexis diagram, coverage, death and fertility rates, one "
              "person's record, or the rounds."),
         read=("Rates are shown three ways: the input, the rate from the complete history "
               "(truth) and the rate from the record alone. On the Lexis diagram, grey is a life "
               "in the area and blue the time observed."),
         limits=("The HDSS here visits people, not households (SPEHS's HDSS visits households). "
-                "What people report about their past is taken as fact. The run it observes "
-                "can give one woman births weeks apart (the simulator has no pregnancy); "
-                "SPEHS's cannot."),
+                "What people report about their past is taken as fact. The forecast run it "
+                "observes can give one woman births weeks apart (the forecast has no "
+                "pregnancy); SPEHS's cannot."),
         about="Observation: a simulated HDSS or census; Exact dates"),
     "ps": TabHelp(
         what=("Run SPEHS, a simulation of the Gwembe Tonga of Zambia (Clark 2001): every "
@@ -145,10 +146,10 @@ HELP = {
               "Counts on a date are on 1 January. The HDSS records births, deaths and moves "
               "when it finds them, but not conceptions, affairs or infections."),
         limits=("Fertility comes from the model's coital acts and fecundability (Gwembe "
-                "parameters), not from the Fertility tab. The first years after the start carry "
-                "the base population's state (affairs, pregnancies under way): use a burn-in of "
-                "a few years. A burn-in does not stop the fall in household size, which comes "
-                "from HIV (separations form households; fewer births, more deaths). The rates "
+                "parameters), not from the Fertility tab. The base population is in the model's "
+                "steady state with no HIV, so with HIV the first years change: marriages "
+                "break up, and the share married, fertility and household size fall. A burn-in "
+                "does not remove this, because HIV is put in when the record starts. The rates "
                 "are fixed over time (no treatment or prevention yet)."),
         about="SPEHS (SPEHS tab); SPEHR databases"),
     "sc": TabHelp(

@@ -25,16 +25,18 @@ nudges. The guides, in a good order for a first visit:
 
 ### What the app does
 
-You set three input schedules, each on its own tab, and the app projects the population
-two ways from the same inputs and the same starting population (whole people).
+You set three input schedules, each on its own tab, and the app moves the population forward
+two ways from the same inputs and the same starting population (whole people): **the
+projection** (the cohort-component method, with no chance) and **the forecast** (the same model
+run person by person, with chance).
 
 - **Fertility:** `nFx`, births per woman-year in each age group, plus the sex ratio at birth.
 - **Mortality:** `nMx`, death rates by age and sex. Within an age group the rate is constant;
   the life table follows from it, with nqx = 1 − exp(−n·nMx).
 - **Migration:** out-migration and in-migration rates by age and sex, per resident
-  person-year, with the same Rogers–Castro age shape. The CCPMs use the net rate
-  `nNx` = in − out; equal rates (the default) make a closed population for them. SPEHS (the
-  SPEHS tab) uses both rates.
+  person-year, with the same Rogers–Castro age shape. The projection and the forecast use
+  the net rate `nNx` = in − out; equal rates (the default) make a closed population for them.
+  SPEHS (the SPEHS tab) uses both rates.
 
 Each schedule comes from a model with sliders, or from your own CSV file. The ▲▼ buttons
 under each five-year age group nudge the schedule by hand. Each click changes the rate by 10%
@@ -42,14 +44,16 @@ for mortality, by 0.01 births per woman-year for fertility, and by 1 per 1,000 p
 migration.
 
 - The **solid line** is the schedule from the sliders or file.
-- The **grey line** is the nudged schedule, and it is what the projection uses.
+- The **grey line** is the nudged schedule, and it is what the projection and the forecast
+  use.
 
 Age groups and time steps are both *n* years wide (1 or 5), with an open group at 100+.
 
-### The two models
+### The projection and the forecast
 
-**Deterministic CCPM.** This is the female-dominant cohort-component method (Preston,
-Heuveline & Guillot 2001, ch. 6), extended to net migration.
+**The projection.** This is the female-dominant cohort-component method (Preston,
+Heuveline & Guillot 2001, ch. 6), extended to net migration. It has no chance in it: the same
+inputs always give the same numbers.
 
 - Each step, people move up one age group, multiplied by two factors:
   - the survival ratio nLx+n / nLx;
@@ -59,7 +63,8 @@ Heuveline & Guillot 2001, ch. 6), extended to net migration.
   - A share L0/(n·l0) survive to the end of the step.
   - Those survivors migrate with factor exp(n·nN0/2).
 
-**Stochastic CCPM.** The same arithmetic, done person by person.
+**The forecast.** The same arithmetic, done person by person, with chance. One pass through
+the steps is a **forecast run**; the runs differ only in their random draws.
 
 - *Survival* is a coin flip with the same survival ratio.
 - *Migration:*
@@ -70,15 +75,15 @@ Heuveline & Guillot 2001, ch. 6), extended to net migration.
 - *Births:* each woman has Poisson numbers of births with means (n/2)·nFx at her current age
   and, if she is still there at the end of the step, (n/2)·nFx+n at the next age.
 
-**The CCPM is exactly the expected value of the stochastic model.** Averages over many runs
-converge to it, and single runs wander around it. Small populations wander more and can die
-out.
+**The projection is exactly the expected value of the forecast.** The mean of many forecast
+runs converges to it, and single runs wander around it. Small populations wander more and can
+die out.
 
-**A limit of this simple simulator: birth spacing.** A woman's births are independent Poisson
+**A limit of the forecast: birth spacing.** A woman's births are independent Poisson
 draws, step by step, and nothing happens to her after a birth: no pregnancy, no time to
 recover. So the totals and the rates are right, but her births can fall weeks apart. In the
 app's audit, 16% of the gaps between one woman's births were under nine months and 2% under a
-month. Do not use this simulator for birth intervals or the timing of parity. **SPEHS** (the
+month. Do not use the forecast for birth intervals or the timing of parity. **SPEHS** (the
 SPEHS tab) does not let this happen: there a woman is pregnant for nine months and recovers
 after each birth before she can conceive again, and has no twins, so none of its births to one
 woman were less than nine months apart in the audit.
@@ -115,15 +120,15 @@ woman were less than nine months apart in the audit.
 | Sex ratio | Males per 100 females |
 | Dependency ratio | 100·(ages 0–14 + 65+)/(ages 15–64), split into child and old-age parts |
 | CBR, CDR, net migration rate | Events in the step per 1,000 person-years, with person-years = n·(P(t)+P(t+n))/2 |
-| TFR | n·Σ births by mother's age group / woman-years in that group. For the CCPM this is the input TFR exactly once every childbearing age group has women (an age group with no women counts as zero, so with the Young start it rises to the input over the first steps); it wanders around it in stochastic runs |
+| TFR | n·Σ births by mother's age group / woman-years in that group. For the projection this is the input TFR exactly once every childbearing age group has women (an age group with no women counts as zero, so with the Young start it rises to the input over the first steps); it wanders around it in forecast runs |
 
 The surfaces show population counts and age proportions by age and year. Drag them to rotate.
 
 ### Exact dates
 
-The projection steps are n years long, so the models say only in which step a birth, death
-or move happens. For the stochastic runs the app also draws an exact date for every event,
-consistent with what happened in the step:
+The steps are n years long, so the projection and the forecast say only in which step a
+birth, death or move happens. For the forecast runs the app also draws an exact date for every
+event, consistent with what happened in the step:
 
 - People alive at the start have exact ages spread within their age group as in a life
   table: a little denser at the young end, noticeably so only where the death rate is high. In the open group
@@ -131,7 +136,7 @@ consistent with what happened in the step:
 - A death falls at a time drawn from the death rates by exact age, given that the person
   died in that step.
 - Moves fall evenly within the step.
-- A birth falls in the part of the step when the mother was there. The model gives each
+- A birth falls in the part of the step when the mother was there. The forecast gives each
   woman births at her current age group and, if she is still there at the end, at the next
   one, but the run does not keep which kind each birth was. So each birth falls before or
   after her birthday into the next group at random, in proportion to her time in each group
@@ -145,7 +150,7 @@ their own random numbers, so they never change the runs.
 
 ### Observation: a simulated HDSS or census
 
-The **Observation** tab watches one stochastic run the way a health and demographic
+The **Observation** tab watches one forecast run the way a health and demographic
 surveillance system (HDSS) or a repeated census would.
 
 - **Rounds.** Round 0 starts on day 0 and is the initial census. A new round starts every
@@ -186,8 +191,7 @@ Gwembe's proportions married; affairs follow the survey literature.
 conceptions, births, HIV transmission, random infection. Every event gets an exact time within
 its month. Fertility comes from the model; the Fertility tab is shown only for comparison. A
 woman is pregnant for nine months and recovers after a birth before she can conceive again,
-so her births are realistically spaced (unlike the simpler stochastic simulator of the
-Results tab).
+so her births are realistically spaced (unlike the forecast of the Results tab).
 
 **The model.** VL is viral load (0 to 1), SD sex drive (1 to 5, drawn at birth).
 
@@ -220,10 +224,10 @@ Results tab).
 
 **Households at the start** are those the household rules above would have made over the base
 population's recorded history (its weddings, separations, deaths and births, replayed in
-order): 410 households, 6.1 people on average. Mean household size then falls, to about 3.8
-after 15 years at the default settings. That is a result, not a quirk of the start: the base
-population was made without HIV, and in the run HIV breaks up marriages (each separation forms
-a household), lowers births and raises deaths. Without HIV it settles near 4.9.
+order): 546 households, 4.6 people on average. With no HIV that size holds (about 4.5 with
+the default migration). At the default settings it falls, to about 3.5 after 15 years. That
+is a result of HIV, not of the start: HIV breaks up marriages (each separation forms a
+household), lowers births and raises deaths.
 
 **Households and migration.** Migration, if on, uses the Migration tab's
 out- and in-rates. A migrant leaves alone and keeps their unions. Arrivals are former residents
@@ -232,10 +236,15 @@ random, and their unions can end, but they form no unions and have no coital act
 is AIDS or other, by the share of its risk that came from HIV (a death that either cause could
 have brought counts as AIDS half the time).
 
-**Start:** whole copies (1–8) of the SPEHS base population at month 1800 (2,501 people, 382
-marriages, 347 affairs); burn-in years, not recorded; then HIV in the chosen share of residents
-15–49. The start's many affairs fade over about five years, and the first year's
-births include pregnancies under way at the start (some to girls under 15), so use a burn-in.
+**Start:** whole copies of the SPEHS base population (2,524 people, 437 marriages, 98
+affairs); burn-in years, not recorded; then HIV in the chosen share of residents 15–49. The
+base population was grown by this model from 30 founders, with no HIV and no migration, and
+was chosen as the most typical of a thousand such populations of its size. So a run with no
+HIV starts in the model's steady state, and nothing in it settles first: 9% of women and 12%
+of men aged 15–49 are in an affair at the start, as in the long run. With HIV the first years
+do change, because HIV arrives all at once: in the first year many marriages with an infected
+partner break up, and the share married, fertility and household size fall. That is the
+model's result, and a burn-in does not remove it (HIV is put in when the record starts).
 
 **The HDSS** visits households on a route, as the Observation tab visits people:
 
@@ -314,8 +323,8 @@ death. The analyses give:
   person-time. Exposure by age and time is the pieces' time split by age and calendar period;
   events by age and time are the pieces counted by Stop_Event, at Stop and Age_Stop. From the
   complete history (truth) it is each person's whole life in the area. From the Results
-tab's stochastic simulator, a woman's births can be unrealistically close together (see The two
-models); from SPEHS they cannot.
+tab's forecast, a woman's births can be unrealistically close together (see The projection and
+the forecast); from SPEHS they cannot.
 - **A_Observed_Intervals:** one row per interval, with how it began and ended.
 - **A_Observed_Event_Histories:** every event of each person within each observed interval,
   with the observation action, details (cause, VA cause, test result), the date it was
@@ -403,9 +412,9 @@ dictionaries below, for the tables in it.
   own, the network, the Scenarios table) is a zip: the data file, unchanged, and a
   **README.txt** with the same settings and dictionary. A CSV file gets no comment lines,
   because Excel and R would read them as data.
-- The stochastic tables record the settings of the last Run, which can differ from those on
-  screen. A mystery population's record gives its code; its fertility and mortality are
-  written only once they are revealed.
+- The forecast's tables record the settings the forecast last ran with, which can differ
+  from those on screen. A mystery population's record gives its code; its fertility and
+  mortality are written only once they are revealed.
 
 **Three things to know before using the SPEHR tables:**
 
@@ -415,14 +424,14 @@ dictionaries below, for the tables in it.
 
 {dictionary.UNITS}
 
-#### The projection (Results, Export)
+#### The projection and the forecast (Results, Export)
 
 {_PROJECTION}
 
 **SPEHR: observed event history**, **observed intervals** and **complete event history
-(truth)**: the run as a SPEHR database, the same tables the SPEHS tab gives (see SPEHS,
-above): A_Observed_Episodes from what the HDSS recorded and from the complete history, and
-A_Observed_Intervals. The button below the list gives the whole SPEHR database of the run
+(truth)**: one forecast run as a SPEHR database, the same tables the SPEHS tab gives (see
+SPEHS, above): A_Observed_Episodes from what the HDSS recorded and from the complete history,
+and A_Observed_Intervals. The button below the list gives the whole SPEHR database of the run
 (truth, observed or both) as DuckDB, CSV or JSON, with every analysis table.
 
 #### SPEHS and the SPEHR databases

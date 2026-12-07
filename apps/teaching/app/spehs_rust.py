@@ -140,7 +140,11 @@ HERE = Path(__file__).resolve().parent
 T0 = 1800
 PARAMS = {"v0.0": "access2004/params", "v0.1": "access2004/params", "v0.2": "v0.2/params",
           "v0.3": "v0.3/params"}
-START = "access2004/start1800"
+# The starting population, the six tables at the start of month T0. v0.3's was made by v0.3
+# itself, without HIV or migration (engines/data/v0.3/README.md), so that a run starts in the
+# model's own steady state; the earlier models start from the Access SPEHS's stored run.
+START = {"v0.0": "access2004/start1800", "v0.1": "access2004/start1800",
+         "v0.2": "access2004/start1800", "v0.3": "v0.3/start1800"}
 
 
 def _data_dirs():
@@ -155,9 +159,10 @@ def _data_dirs():
 DATA_DIRS = _data_dirs()
 
 
-def data_dir():
+def data_dir(model="v0.3"):
+    """The first of `DATA_DIRS` that holds `model`'s starting population."""
     for d in DATA_DIRS:
-        if (d / START).is_dir():
+        if (d / START[model]).is_dir():
             return d
     raise FileNotFoundError("no SPEHS engine data in " + ", ".join(map(str, DATA_DIRS)))
 
@@ -309,14 +314,15 @@ def simulate(model="v0.3", years=15, burnin=0, seed=1, scale=1, seed_prevalence=
     model: "v0.0" to "v0.3"; years, burnin: whole years; scale: whole copies (1-8) of the
     start population; seed_prevalence: share of residents 15-49 infected at the record's start;
     background: (width, annual death rates (2, G)); migration: (width, out (2, G), in (2, G))
-    rates per person-year. params_dir, state_dir: the engine data (default: `data_dir()`)."""
+    rates per person-year. params_dir, state_dir: the engine data (default: the model's
+    folders of `PARAMS` and `START` in `data_dir(model)`)."""
     wall = time.time()
     years, burnin, scale = _whole(years, "years"), _whole(burnin, "burnin"), \
         _whole(scale, "scale")
     if params_dir is None:
-        params_dir = data_dir() / PARAMS[model]
+        params_dir = data_dir(model) / PARAMS[model]
     if state_dir is None:
-        state_dir = data_dir() / START
+        state_dir = data_dir(model) / START[model]
     bg = None if background is None else (_whole(background[0], "background width"),
                                           np.asarray(background[1], float))
     mig = None if migration is None else (_whole(migration[0], "migration width"),

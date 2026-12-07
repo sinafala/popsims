@@ -1,11 +1,12 @@
 # popsims: population simulations for teaching
 
 An app for learning how populations change and how we observe them. Set fertility, mortality and
-migration, and the app projects the population two ways: the deterministic cohort-component
-method and its stochastic twin, person by person. A simulated health and demographic
-surveillance system (HDSS) then watches the population, so you can compare what it recorded with
-what happened. The SPEHS tab runs a full individual-level simulation of the Gwembe Tonga of
-Zambia: households, marriage and affairs, births, deaths, migration and HIV, month by month.
+migration, and the app moves the population forward two ways: a projection (the cohort-component
+method, with no chance) and a forecast (the same model run person by person, with chance). A
+simulated health and demographic surveillance system (HDSS) then watches the population, so you
+can compare what it recorded with what happened. The SPEHS tab runs a full individual-level
+simulation of the Gwembe Tonga of Zambia: households, marriage and affairs, births, deaths,
+migration and HIV, month by month.
 
 Every tab has a **guided example** and its own **help**. Start with the guide on the Fertility
 tab.
@@ -25,8 +26,8 @@ The one-page [student guide](STUDENT-GUIDE.md) says how to install and start it 
 | Folder | What |
 |---|---|
 | `apps/teaching/app/` | The app (Shiny for Python). `app.py` builds the page; one module per tab; `guides.py` and `help.py` hold the guided examples and the help |
-| `engines/rust/` | The computation, in Rust: the projections (`crates/demog`), the HDSS (`crates/hdss`), the SPEHS engine (the root crate) with its households and migration, the SPEHR databases and their analyses (`crates/spehr`), and the Python extension `spehs_rs` (`crates/py`) |
-| `apps/teaching/app/engine_data/` | The SPEHS parameters (Gwembe Tonga, Clark 2001) and its base population |
+| `engines/rust/` | The computation, in Rust: the projection and the forecast (`crates/demog`), the HDSS (`crates/hdss`), the SPEHS engine (the root crate) with its households and migration, the SPEHR databases and their analyses (`crates/spehr`), and the Python extension `spehs_rs` (`crates/py`) |
+| `apps/teaching/app/engine_data/` | The SPEHS parameters (Gwembe Tonga, Clark 2001) and its base populations (the one the app starts from, grown by the current model, and the original one) |
 | `python/spehs/spehs/data/spehr/` | The SPEHR metadata tables, which define the databases' semantics; the Rust compiles them in |
 | `apps/teaching/desktop/` | The desktop program: a local server and a native window, and its installers |
 | `apps/teaching/tests/` | The app's tests |

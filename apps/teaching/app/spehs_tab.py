@@ -28,7 +28,8 @@ import provenance
 import spehs_spehr
 import structure_view
 import yearly
-from common import grid, guarded, legend_cols, narrow, num, number
+from common import (PS_SCALE_MAX, database_refused, grid, guarded, legend_cols, narrow, num,
+                    number)
 
 # the model the tab runs: the latest (Sam, 2026-12-04: no choice of version in the app)
 MODEL = "v0.3"
@@ -92,8 +93,8 @@ def page(head=None):
     controls = ui.sidebar(
         ui.input_action_button("ps_run", "Run SPEHS", class_="btn-primary"),
         ui.output_ui("ps_status"),
-        ui.input_slider("ps_scale", "Starting population (copies of the 2,501 people of the "
-                        "SPEHS Gwembe base population)", 1, 8, 1, step=1),
+        ui.input_slider("ps_scale", "Starting population (copies of the 2,524 people of the "
+                        "SPEHS Gwembe base population)", 1, PS_SCALE_MAX, 1, step=1),
         number("ps_years", "Years recorded"),
         number("ps_burnin", "Burn-in years before the record"),
         number("ps_seed", "Random seed"),
@@ -127,8 +128,9 @@ def page(head=None):
         ui.output_ui("ps_period_ui"),
         ui.help_text("Fertility comes from coital acts and fecundability (Gwembe parameters); "
                      "it is compared with the Fertility tab, not set by it. The base population "
-                     "comes from a long run of the model; its many affairs settle over the "
-                     "first few years, so a few years of burn-in let partnerships settle."),
+                     "was grown by this model with no HIV, so partnerships are settled from "
+                     "the start. With HIV the first years change because HIV arrives all at "
+                     "once: marriages break up, and fertility and household size fall."),
         title="SPEHS", id="ps_sidebar", width=340, open="desktop")
     tabs = ui.navset_card_tab(
         ui.nav_panel(
@@ -206,7 +208,8 @@ def page(head=None):
                                             "csv": "CSV (a zip of tables)",
                                             "graphml": "Network (GraphML, for Gephi)"}),
                     col_widths=(6, 6), fill=False),
-                ui.download_button("ps_dl", "Download database", class_="btn-primary"),
+                # the button, or a note when the run is too large for a database (common.py)
+                ui.output_ui("ps_dl_ui"),
                 ui.hr(),
                 ui.layout_columns(
                     ui.input_radio_buttons("ps_tab", "Table on its own", TABLES),
@@ -338,6 +341,21 @@ def server(input, params, hidden, hidden_fig):
         return {c: v[keep] for c, v in r.items()}
 
     # ---------------------------------------------------------------- status and overview
+
+    def person_years(pop):
+        """Resident person-years of the record (from the yearly counts)."""
+        r = np.array([s_["residents"] for s_ in pop.series], float)
+        return float(((r[:-1] + r[1:]) / 2).sum()) if len(r) > 1 else float(r.sum())
+
+    @render.ui
+    def ps_dl_ui():
+        if input.ps_run():
+            note = database_refused(
+                person_years(sim()),
+                "Use fewer copies of the starting population or fewer years, and run again.")
+            if note is not None:
+                return note
+        return ui.download_button("ps_dl", "Download database", class_="btn-primary")
 
     @render.ui
     def ps_placeholder():
@@ -1039,10 +1057,10 @@ def server(input, params, hidden, hidden_fig):
         if not input.ps_run() or hidden():
             return None
         lost = fertility_view.lost(structure_a()["truth"])
-        start = ("" if num(input, "ps_burnin") else
-                 " With no burn-in, the first year's births include pregnancies under way at the "
-                 "start, some of them to girls under 15, so its mean age is low; a burn-in of a "
-                 "few years removes them.")
+        start = ("" if not float(input.ps_seedprev() or 0) else
+                 " HIV is put in when the record starts, so fertility is highest in the first "
+                 "year and falls as infected couples separate and infected women conceive "
+                 "less.")
         return ui.p("Fertility by year, from the age-specific rates of 5-year age groups (women "
                     "of every age): the total fertility rate, and the mean age of the fertility "
                     "schedule. The grey bands are the Gwembe Tonga sample's (Clark 2001, Table "

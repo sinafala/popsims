@@ -234,12 +234,13 @@ def register(input, output, session, ctx):
     @render.ui
     def stale_note():
         if stale():
-            return ui.div("Inputs changed since the last stochastic run. Press Run.",
+            return ui.div("Inputs changed since the forecast last ran. Press ",
+                          ui.strong("Run the forecast"), ".",
                           class_="alert alert-warning mt-2", style="font-size:0.8rem")
         res = stoch()
         if res["truncated"]:
             n = len(res["truncated"])
-            return ui.div(f"{plural(n, 'run')} stopped early: more than "
+            return ui.div(f"{plural(n, 'forecast run')} stopped early: more than "
                           f"{MAX_ALIVE:,} people alive.", class_="alert alert-warning mt-2")
         return None
 

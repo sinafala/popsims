@@ -53,3 +53,20 @@ def test_guarded_effects_survive_errors_but_not_silence(capsys):
     assert "async too" in err
     with pytest.raises(SilentException):
         silent()
+
+
+def test_a_database_too_large_is_refused_with_its_size():
+    """A SPEHR database is built whole in memory: above the limit the app offers a note in
+    place of the download button (review 2026-12-06: the largest sizes took 7 to 11 GB)."""
+    import common
+    # the default SPEHS run and the default projection are well inside the limit
+    assert common.database_refused(43_000, "") is None
+    assert common.database_refused(252_000, "") is None
+    # the largest SPEHS run (8 copies, 60 years: 2.0 million person-years) is not
+    note = common.database_refused(2_020_000, "Use fewer copies.")
+    text = str(note)
+    assert "too large" in text and "2,020,000 person-years" in text and "Use fewer copies." in text
+    assert common.database_gb(2_020_000) > common.DB_LIMIT_GB >= common.database_gb(252_000)
+    # the sizes allowed here (a desktop run from the source: not a browser)
+    assert not common.IN_BROWSER and common.NUMBERS["n0"][1] == 200_000
+    assert common.NUMBERS["ps_years"][1] == 60 and common.PS_SCALE_MAX == 8

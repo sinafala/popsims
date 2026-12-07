@@ -32,7 +32,7 @@ from common import LABELS5
 APP = "popsims"
 # the release this code belongs to: the same as the desktop program's
 # (desktop/src/popsims_desktop/__init__.py; tests/test_download_records.py keeps them equal)
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 
 SETTINGS_TABLE, DICTIONARY_TABLE, README = "Run_Settings", "Data_Dictionary", "README.txt"
 WIDTH = 100
@@ -182,7 +182,7 @@ INIT = {"stable": "Stable (implied by the rates)", "rect": "Rectangular (equal n
 
 def projection_rows(made, hidden, n, steps, n0, init, suffix=""):
     """The schedules and the projection's own settings."""
-    return schedule_rows(made, hidden, suffix=suffix) + _rows("Projection" + suffix, [
+    return schedule_rows(made, hidden, suffix=suffix) + _rows("Projection and forecast" + suffix, [
         ("Age groups and time step (years)", int(n)),
         ("Years projected", int(steps) * int(n)),
         ("Steps", int(steps)),
@@ -192,10 +192,10 @@ def projection_rows(made, hidden, n, steps, n0, init, suffix=""):
 
 def runs_rows(reps, seed, run=None):
     """The stochastic runs' settings; `run` (from 0) for a one-run table."""
-    rows = [("Number of runs", int(reps)), ("Random seed", int(seed))]
+    rows = [("Number of forecast runs", int(reps)), ("Random seed", int(seed))]
     if run is not None:
         rows.append(("Run in this file", int(run) + 1))
-    return _rows("Stochastic runs", rows)
+    return _rows("Forecast runs", rows)
 
 
 def observation_rows(settings, start, fieldwork=True):
@@ -218,7 +218,7 @@ def spehs_rows(pop, hidden, group="SPEHS run"):
     p = pop.p
     made = (getattr(pop, "app_params", None) or {}).get("made_from")
     rows = _rows(group, [
-        ("Starting population (copies of the 2,501 people)", int(p.scale)),
+        ("Starting population (copies of the 2,524 people)", int(p.scale)),
         ("Years recorded", int(p.years)),
         ("Burn-in years before the record", int(p.burnin)),
         ("Random seed", int(p.seed)),

@@ -38,7 +38,7 @@ def page(head=None):
         ui.input_action_button("sc_run", "Run scenarios", class_="btn-primary"),
         ui.output_ui("sc_status"),
         number("sc_years", "Years"),
-        ui.input_slider("sc_scale", "Starting population (copies of the 2,501 people)", 1, 4,
+        ui.input_slider("sc_scale", "Starting population (copies of the 2,524 people)", 1, 4,
                         1, step=1),
         ui.input_slider("sc_prev", "HIV prevalence at the start, ages 15–49", 0, 30, 10,
                         step=1, post="%"),
@@ -220,7 +220,7 @@ def server(input, session, params):
         m = R["made"]
         rows = [("Scenarios", s, v) for s, v in (
             ("Years", m["years"]),
-            ("Starting population (copies of the 2,501 people)", m["scale"]),
+            ("Starting population (copies of the 2,524 people)", m["scale"]),
             ("HIV at the start, ages 15-49 (%; each person by chance)", 100.0 * m["prevalence"]),
             ("Runs of each scenario", m["reps"]),
             ("Seeds (the same for A and B)",

@@ -62,7 +62,7 @@ def register(input, output, session, ctx):
     @render.ui
     def ob_run_ui():
         kept = sorted(stoch()["micro"].keys())
-        return ui.input_select("ob_run", "Stochastic run to observe",
+        return ui.input_select("ob_run", "Forecast run to observe",
                                {str(i): f"Run {i + 1}" for i in kept})
 
     @reactive.calc
@@ -151,7 +151,8 @@ def register(input, output, session, ctx):
         ax.set_xlabel("Years since the start; shaded = fieldwork" if narrow() else
                       f"Years since the start ({ob_start()}); shaded = fieldwork")
         ax.set_ylabel("Age")
-        ax.set_title(f"Lexis diagram: {k} people from run {int(input.ob_run() or 0) + 1}")
+        ax.set_title(f"Lexis diagram: {k} people from forecast run "
+                     f"{int(input.ob_run() or 0) + 1}")
         ax.grid(alpha=0.2)
         return fig
 
@@ -308,7 +309,7 @@ def register(input, output, session, ctx):
         out.append(ui.h6("What the HDSS recorded", class_="mt-3"))
         if not ob["registered"][i]:
             out.append(ui.p("Never registered: this person died or moved out before the team "
-                            "found them, or was not yet found when the projection ended.",
+                            "found them, or was not yet found when the run ended.",
                             class_="text-muted"))
             return ui.div(*out)
         dates = observation.iso_dates
