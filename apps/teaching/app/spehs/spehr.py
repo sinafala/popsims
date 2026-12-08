@@ -98,7 +98,12 @@ A_START, A_DURING, A_STOP, A_REFERS = 1, 2, 3, 6
 O_START, O_STOPSTART, O_STOP, O_NONE = 1, 2, 3, 4
 M_RESIDENCE, M_WIFE, M_HUSBAND, M_AFFAIR = 1, 2, 3, 4
 (AT_NAME, AT_SEX, AT_KEY, AT_ROUND, AT_FOUND, AT_MOVE_KIND, AT_ENTRY, AT_SEX_DRIVE, AT_CIRC,
- AT_CAUSE, AT_VA, AT_RESULT, AT_UNION_TYPE) = 1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
+ AT_CAUSE, AT_VA, AT_RESULT, AT_UNION_TYPE, AT_INFECTIONS) = \
+    1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17
+# the text of AT_INFECTIONS on the Initiate event of a record that holds every HIV infection
+# of its people (a complete history): the analyses then count no infection as none, not as
+# unknown (docs/spec/spehr-analysis.md, 2.2 and Q2)
+ALL_RECORDED = "all recorded"
 
 DATA_COLUMNS = {
     "States": ["State_ID", "State_Type_ID"],
@@ -340,7 +345,7 @@ SPLIT_BY_SEX = {8: (70, 71), 32: (72, 73), 41: (74, 75), 55: (76, 77)}
 # metadata tables keyed by more than their first column
 _META_KEYS = {"State_Attributes": 2, "Event_Attributes": 2, "Analysis_Influence_Types": 2}
 # earlier versions of these metadata that upgrade() brings forward
-OLDER_VERSIONS = ("SPEHS-2", "SPEHS-3")
+OLDER_VERSIONS = ("SPEHS-2", "SPEHS-3", "SPEHS-4")
 
 
 def upgrade(con):
@@ -349,7 +354,10 @@ def upgrade(con):
     missing metadata tables, columns and rows, bring the rows it has up to ours (their names
     must be ours: a row means what ours means), give each retired shared influence type its
     role's type by the person's sex (SPLIT_BY_SEX), and give the end of the record its own event
-    type (END_OF_RECORD). Returns False if it is already current."""
+    type (END_OF_RECORD). A SPEHS-4 database gains the attribute "HIV infections" (17) of the
+    Initiate event as rows of metadata only: nothing in it says whether it holds every HIV
+    infection, so no such text is written and it is analysed as before. Returns False if it is
+    already current."""
     have = {r[0] for r in con.execute("SELECT table_name FROM information_schema.tables")
             .fetchall()}
     if "Metadata_Version" in have:

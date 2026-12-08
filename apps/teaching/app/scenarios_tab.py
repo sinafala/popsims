@@ -26,18 +26,26 @@ PANELS = (("people", "People in the area, 1 January", True),
           ("married", "Women 15–49 married (%)", True))
 
 
+def lever_slider(id, key, value=None):
+    """The slider of lever `key` (SC.LEVERS): its label, range, step and starting value, the
+    same wherever the lever is set (a scenario's card, and One run's HIV settings)."""
+    label, *_r, lo, hi, default, step, _unit = {k: r for k, *r in SC.LEVERS}[key]
+    return ui.input_slider(id, label, lo, hi, default if value is None else value, step=step)
+
+
 def _sliders(side):
     """A scenario's levers, in their groups (SC.GROUPS), side by side."""
-    lever = {k: r for k, *r in SC.LEVERS}
     cols = []
     for title, keys in SC.GROUPS:
-        sliders = []
-        for k in keys:
-            label, *_r, lo, hi, default, step, _unit = lever[k]
-            v = B_START.get(k, default) if side == "b" else default
-            sliders.append(ui.input_slider(f"sc_{side}_{k}", label, lo, hi, v, step=step))
+        sliders = [lever_slider(f"sc_{side}_{k}", k, B_START.get(k) if side == "b" else None)
+                   for k in keys]
         cols.append(ui.div(ui.h6(title, class_="text-muted"), *sliders))
     return ui.layout_columns(*cols, col_widths=(6, 6))
+
+
+# what a scenario does not set, and One run can (2026-12-08: said nowhere on the page before)
+FIXED = ("Both scenarios use SPEHS's own background mortality (Gwembe), and year 0 is "
+         "1 January 2025. SPEHS › One run can change both.")
 
 
 def page(head=None):
@@ -52,6 +60,7 @@ def page(head=None):
         ui.input_checkbox("sc_mig", f"Migration from {where(PF, 'Migration')}", True),
         ui.output_ui("sc_uses"),
         ui.div(ui.input_action_link("sc_open_nu", "Open Migration"), class_="cross-link"),
+        ui.help_text(FIXED),
         ui.help_text("A and B use the same seeds, "
                      "so the differences between them come from the settings, not from "
                      "chance. More runs narrow the bands of chance within each scenario."),
@@ -81,9 +90,10 @@ def page(head=None):
                                               tabs))
 
 
-def server(input, session, params):
-    """Register the page's outputs, and return the reactives the guide reads. params: the app's
-    reactive parameters (Projection & forecast › Migration's rates)."""
+def server(input, session, schedules):
+    """Register the page's outputs, and return the reactives the guide reads. schedules: what
+    SPEHS takes from Projection & forecast's pages (`srv_core.spehs_schedules`: here,
+    Migration's rates by single years of age)."""
 
     @reactive.effect
     @reactive.event(input.sc_open_nu)
@@ -92,7 +102,7 @@ def server(input, session, params):
 
     @render.ui
     def sc_uses():
-        return schedules_used(params(), False, False, bool(input.sc_mig()))
+        return schedules_used(schedules, False, False, bool(input.sc_mig()))
 
     def levers(side):
         return {k: float(input[f"sc_{side}_{k}"]()) for k, *_ in SC.LEVERS}
@@ -100,9 +110,10 @@ def server(input, session, params):
     def settings():
         """Everything a run depends on, as it is set now (to say when results are out of
         date)."""
-        p = params()
-        mig = ((int(p["n"]), np.asarray(p["out"], float).tobytes(),
-                np.asarray(p["inr"], float).tobytes()) if input.sc_mig() else None)
+        mig = None
+        if input.sc_mig():
+            p = schedules()
+            mig = (np.asarray(p["out"], float).tobytes(), np.asarray(p["inr"], float).tobytes())
         return (tuple(sorted(levers("a").items())), tuple(sorted(levers("b").items())),
                 num(input, "sc_years"), int(input.sc_reps() or 3), num(input, "sc_seed"),
                 int(input.sc_scale() or 1), mig)
@@ -110,10 +121,9 @@ def server(input, session, params):
     @reactive.calc
     @reactive.event(input.sc_run)
     def results():
-        p = params()
-        n = int(p["n"])
-        mig = ((n, np.asarray(p["out"], float), np.asarray(p["inr"], float))
-               if input.sc_mig() else None)
+        # migration by single years of age; with it off, nothing is read from those pages
+        p = schedules() if input.sc_mig() else None
+        mig = (1, np.asarray(p["out"], float), np.asarray(p["inr"], float)) if p else None
         ran_with = settings()
         years = max(5, min(num(input, "sc_years"), 40))
         reps = max(1, min(int(input.sc_reps() or 3), 8))
@@ -134,7 +144,7 @@ def server(input, session, params):
         # what made these results, for the download's record (provenance.py)
         out["made"] = dict(levers={"a": levers("a"), "b": levers("b")}, years=years, reps=reps,
                            seed=seed, scale=scale, migration=mig is not None,
-                           made_from=p.get("made_from"))
+                           made_from=(p or {}).get("made_from"))
         return out
 
     @render.ui
@@ -240,6 +250,7 @@ def server(input, session, params):
             ("Seeds (the same for A and B)",
              ", ".join(str(m["seed"] + r) for r in range(m["reps"]))),
             ("Background mortality", "Gwembe (SPEHS)"),
+            ("Calendar date of year 0", "2025-01-01"),
             ("Migration", "from Projection & forecast (below)" if m["migration"] else "off"))]
         for side in ("a", "b"):
             rows += [(f"Scenario {side.upper()}: levers", label, m["levers"][side][k])

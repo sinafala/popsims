@@ -15,3 +15,4 @@ Attribute_Type_ID,Attribute_Name,Attribute_Data_Type,Attribute_Description
 14,VA cause,Short Text,Cause assigned by verbal autopsy: AIDS or other
 15,HIV test result,Short Text,"positive, negative or refused"
 16,Union type,Short Text,marriage or affair
+17,HIV infections,Short Text,"all recorded, where the record holds every HIV infection of its people (a complete history); not written otherwise"

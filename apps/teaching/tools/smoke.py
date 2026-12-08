@@ -233,7 +233,10 @@ async def visit_all(url, port, downloads):
                 print(f"  {label}: not found", flush=True)
                 return False
             stuck = await idle(c)
-            print(f"  {label}: {time.time() - t:.1f} s", flush=True)
+            # what was busy is printed at once: a run that stalls and is then stopped never
+            # reaches its report (2026-12-08: a run stalled at four pages, then hung)
+            print(f"  {label}: {time.time() - t:.1f} s" + (f" STALLED: {stuck}" if stuck else ""),
+                  flush=True)
             if stuck:
                 result["errors"].append(f"[{label}] stalled for 120 s: {stuck}")
             got = await c.js(COLLECT.replace("DOC", DOC, 1).replace("SHOWN", SHOWN, 1))

@@ -614,6 +614,7 @@ pub fn analyse(db: &Database, params: Params) -> Result<Analysis, String> {
     let tc = hiv::test_counts(&grid, &persons, &tests);
     let doi = hiv::infections(&codes, &inf, &persons, &mothers, &others);
     let pos = hiv::positive_seconds(&grid, &persons, &pint, &doi);
+    let hiv_known = hiv::status_known(db, &doi);
     let mut pv = PrevalenceTable::default();
     for c in order.all() {
         let (p, s, a) = c;
@@ -628,12 +629,9 @@ pub fn analyse(db: &Database, params: Params) -> Result<Analysis, String> {
             .push(rates::ratio(positive as f64, tested as f64));
         pv.person_years.push(y);
         pv.positive_person_years.push(yp);
-        // missing also when the database records no infections at all
-        pv.prevalence_person_time.push(if doi.is_empty() {
-            None
-        } else {
-            rates::ratio(yp, y)
-        });
+        // missing also when the database does not know its people's HIV status [Q2]
+        pv.prevalence_person_time
+            .push(if hiv_known { rates::ratio(yp, y) } else { None });
     }
 
     // 4.10–4.13, the graph extracts
@@ -720,7 +718,7 @@ pub fn analyse(db: &Database, params: Params) -> Result<Analysis, String> {
 
     // 4.8, every source [Q22]
     let sources = [
-        hiv::recorded(&grid, &persons, &pint, &doi),
+        hiv::recorded(&grid, &persons, &pint, &doi, hiv_known),
         hiv::mother_to_child(&grid, &persons, &pint, &doi),
         hiv::serosurvey(&grid, &persons, &pint, &tests),
     ];

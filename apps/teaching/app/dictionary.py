@@ -294,8 +294,9 @@ TABLES.update({
             ("Kind", "the event as the analyses count it (Analysis_Concepts): Birth, Death, "
                      "In-migration, Out-migration, Marriage, Separation, Affair, Conception, "
                      "Pregnancy loss, HIV infection; empty for other rows"),
-            ("Detail", "the event's texts: cause of death, VA cause, HIV test result, round "
-                       "(empty if none)"),
+            ("Detail", "the event's texts: cause of death, VA cause, HIV test result, round; "
+                       "at the start of the complete history, its name and that it holds "
+                       "every HIV infection (empty if none)"),
             ("Other_Person_ID", "the other person of the event: the baby for a parent, the "
                                 "mother for a baby, the spouse at a wedding, the source of "
                                 "an infection (a Person_ID; empty if none)"),
@@ -352,12 +353,14 @@ TABLES.update({
             ("Person_Years", "observed person-years of the cell"),
             ("Positive_Person_Years", "observed person-years lived HIV-positive"),
             ("Prevalence_Person_Time", "Positive_Person_Years / Person_Years, a proportion "
-                                       "(empty if no person-time, or if the database "
-                                       "records no infections)"),
+                                       "(empty if no person-time, or if the database does "
+                                       "not know who is infected: it records no infection "
+                                       "and does not say that it holds every one)"),
         ),
-        ("The complete history has infections and no tests; what the HDSS recorded has tests "
-         "(when the serosurvey is on) and no infections. So each database fills one of the "
-         "two prevalences.", UNITS)),
+        ("The complete history holds every infection and no tests; what the HDSS recorded has "
+         "tests (when the serosurvey is on) and no infections. So each database fills one of "
+         "the two prevalences. In a run with no HIV the complete history's prevalence by "
+         "person-time is 0, not empty.", UNITS)),
     "A_HIV_Incidence": Table(
         "A_HIV_Incidence: HIV incidence", "one row per source, period, sex and age group", (
             CELL,
@@ -373,7 +376,10 @@ TABLES.update({
                                      "observed)"),
             ("Incidence_per_1000", "New_Infections / Person_Years_At_Risk x 1,000 (empty "
                                    "where there is no time at risk)"),
-        ), (UNITS,)),
+        ),
+        ("In the complete history of a run with no HIV, everyone is at risk for all their "
+         "time and the incidence from infections is 0. In what the HDSS recorded, the source "
+         "infections has no time at risk: the HDSS records tests, not infections.", UNITS)),
     "A_Relations": Table(
         "A_Relations: relations between persons",
         "one row per pair of people an event relates, from each person's side: mother and "
@@ -582,7 +588,9 @@ _SCHEMA = {
     "Event_Numbers": "numbers recorded about events (Attribute_Types): a visit's round, "
                      "whether it found the household",
     "Event_Texts": "texts recorded about events (Attribute_Types): cause of death, VA "
-                   "cause, HIV test result, the kind of move",
+                   "cause, HIV test result, the kind of move; and, at the start of the "
+                   "complete history, that it holds every HIV infection (HIV infections: all "
+                   "recorded)",
     "State_Types": "metadata: the types of state",
     "Event_Types": "metadata: the types of event",
     "Influence_Actions": "metadata: what an influence does to a state (starts it, stops it, "

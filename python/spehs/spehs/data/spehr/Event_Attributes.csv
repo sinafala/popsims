@@ -11,3 +11,4 @@ Event_Type_ID,Attribute_Type_ID,Event_Attribute_Name,Event_Attribute_Description
 4,14,Death VA cause,Cause of death by verbal autopsy
 13,15,HIV test result,Result of the test
 14,1,End of record name,Name of the end of the record
+1,17,Initiation HIV infections,Whether the record that starts here holds every HIV infection of its people

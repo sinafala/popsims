@@ -8,6 +8,7 @@ use super::exposure::{Cells, Grid, add};
 use super::intervals::PersonIntervals;
 use super::persons::Persons;
 use super::time::{Ts, US_PER_SECOND};
+use crate::schema::{ALL_RECORDED, AT_INFECTIONS};
 
 /// Test results the analyses read (spec 2.2).
 pub const POSITIVE: &str = "positive";
@@ -298,18 +299,31 @@ pub fn serosurvey(
     inc
 }
 
+/// Whether the database knows its people's HIV status (`tmp_HIV_Recorded`, spec 4.7, 4.8)
+/// [Q2]: some person in P has a DOI, or the database says that it holds every infection (the
+/// attribute "HIV infections", [`AT_INFECTIONS`], with the text [`ALL_RECORDED`]: a complete
+/// history, where no infection means none; Sam, 2026-12-08). Otherwise no infection may mean
+/// that infections are not recorded, and prevalence and the time at risk are missing.
+pub fn status_known(db: &Database, doi: &IdMap<Infection>) -> bool {
+    let x = &db.event_texts;
+    !doi.is_empty()
+        || (0..x.attribute.len())
+            .any(|k| x.attribute[k] == AT_INFECTIONS && x.value[k].as_deref() == Some(ALL_RECORDED))
+}
+
 /// Incidence from recorded infections during observation (`tmp_HIV_Negative_Spells`, spec 4.8)
-/// [Q2]: zero unless some person in P has a DOI. For each observed interval [S, E] with no DOI
-/// or DOI > S, the time at risk [S, min(E, DOI)); a new infection if S ≤ DOI ≤ E, unless it is
-/// mother-to-child (Sam, 2026-12-04).
+/// [Q2]: zero unless the database knows its people's HIV status (`known`, [`status_known`]).
+/// For each observed interval [S, E] with no DOI or DOI > S, the time at risk [S, min(E, DOI));
+/// a new infection if S ≤ DOI ≤ E, unless it is mother-to-child (Sam, 2026-12-04).
 pub fn recorded(
     grid: &Grid,
     persons: &Persons,
     pint: &PersonIntervals,
     doi: &IdMap<Infection>,
+    known: bool,
 ) -> Incidence {
     let mut inc = Incidence::new(grid);
-    if doi.is_empty() {
+    if !known {
         return inc;
     }
     for r in &pint.rows {

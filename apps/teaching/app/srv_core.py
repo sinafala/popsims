@@ -11,6 +11,10 @@ from shiny import reactive, render, req, ui
 from common import MAX_ALIVE, MAX_KEEP_MICRO, RUN_TOKENS, guarded, num, plural
 
 
+# the number boxes that pick one of the forecast's runs (Results)
+RUN_BOXES = ("rep_show", "sf_run", "sp_run", "sr_run")
+
+
 def register(input, output, session, ctx):
     """Register the core outputs and reactives; take earlier ones from `ctx` and add
     this block's to it."""
@@ -39,6 +43,41 @@ def register(input, output, session, ctx):
         req(files)
         with open(files[0]["datapath"], encoding="utf-8") as fh:
             return fh.read()
+
+    # ---------------------------------------------------------------- what makes a schedule
+
+    def says(name, value):
+        """An output the page's conditions read (`output.<name>` in a `ui.panel_conditional`):
+        kept up to date though nothing on the page shows it."""
+        def fn():
+            return value()
+        fn.__name__ = name
+        output(suspend_when_hidden=False)(render.text(fn))
+
+    for prefix in ("fx", "mx", "nu"):
+        # "file" while an uploaded file makes the schedule; else the sliders do, and are shown
+        says(f"{prefix}_from", lambda prefix=prefix: "file" if from_file(prefix) else "model")
+
+    @reactive.calc
+    def file_srb():
+        """The sex ratio at birth a fertility file gives (it then replaces the slider's), or
+        None: no file, no such column, a file that cannot be read, a mystery population."""
+        if mystery_spec() or not from_file("fx"):
+            return None
+        try:
+            return inputs.read_upload(upload_text("fx"), "fertility", n_width()).get("srb")
+        except Exception:  # noqa: BLE001 - the page's readout says what is wrong with the file
+            return None
+
+    says("srb_from", lambda: "slider" if file_srb() is None else "file")
+
+    @render.ui
+    def srb_note():
+        v = file_srb()
+        if v is None:
+            return None
+        return ui.help_text(f"Sex ratio at birth: {float(v):g} males per female, from the "
+                            "file (it replaces the slider's).")
 
     # ---------------------------------------------------------------- model schedules
 
@@ -71,9 +110,9 @@ def register(input, output, session, ctx):
     def mort_model():
         return mort_at(n_width())
 
-    @reactive.calc
-    def mig_model():
-        n = n_width()
+    def mig_at(n):
+        """The out- and in-migration schedules, (2, groups) each, in n-year groups, before
+        nudges."""
         if from_file("nu"):
             up = inputs.read_upload(upload_text("nu"), "migration", n)
             return (np.vstack([up["out_female"], up["out_male"]]),
@@ -81,6 +120,10 @@ def register(input, output, session, ctx):
         return demog.migration_rates(float(input.g_out()), float(input.g_in()),
                                      float(input.g_peak()), float(input.g_child()),
                                      float(input.g_ratio()), n)
+
+    @reactive.calc
+    def mig_model():
+        return mig_at(n_width())
 
     @reactive.calc
     def params_model():
@@ -97,16 +140,40 @@ def register(input, output, session, ctx):
         if mystery_spec():
             k_mx, k_fx = np.zeros_like(k_mx), np.zeros_like(k_fx)
         out = inputs.apply_nudges(p, k_mx, k_fx, nudges["nu"](), nudges["nu_in"]())
-        # the same death rates by single years of age (the model's, or the file's rows, with
-        # the nudges), for SPEHS's background mortality: in 5-year groups age 0 would take
-        # the 0-4 rate, a quarter of infant mortality
-        out["mx1"] = mort_at(1) * demog.MX_STEP ** np.asarray(k_mx)[:, inputs.nudge_index(1)]
         # what made these schedules (sources, sliders, files, nudges): it goes with them, so
         # every run and download keeps the record of its own inputs (provenance.py)
         out["made_from"] = provenance.schedule_inputs(
             input, mystery_spec(), {"mx": k_mx, "fx": k_fx, "nu": nudges["nu"](),
                                     "nu_in": nudges["nu_in"]()}, out["srb"], out["n"])
         return out
+
+    @reactive.calc
+    def spehs_schedules():
+        """What SPEHS (One run and Scenarios) takes from this section's pages: the Mortality
+        and Migration pages' schedules by single years of age (the model's, or the file's
+        rows), with their nudges, and the record of what made them.
+
+        - By single years whatever "Age groups and time step" is: that setting is the
+          projection's, and SPEHS steps by months. In 5-year groups age 0 would take the 0-4
+          rate, a quarter of infant mortality, and a migration peak would be its group's mean
+          (until 2026-12-08 migration went in the projection's groups, so that setting
+          changed a SPEHS run).
+        - It reads nothing of Fertility, which SPEHS does not use, so a fault on that page
+          (a bad file) cannot stop a SPEHS run."""
+        ms = mystery_spec()
+        k = {key: nudges[key]() for key in nudges}
+        if ms:
+            k["mx"] = np.zeros_like(k["mx"])
+        ages = demog.age_groups(1)
+        o, i = mig_at(1)
+        # the projection's own rule for nudges, on single years (no fertility: zeros)
+        p = inputs.apply_nudges(
+            dict(n=1, ages=ages, mx=mort_at(1), fx=np.zeros(len(ages)), out=o, inr=i, nu=i - o,
+                 srb=1.05, label="model"),
+            k["mx"], np.zeros_like(k["fx"]), k["nu"], k["nu_in"])
+        return dict(n=1, ages=ages, mx=p["mx"], out=p["out"], inr=p["inr"],
+                    made_from=provenance.schedule_inputs(
+                        input, ms, k, None, 1, kinds=("mortality", "migration")))
 
     @reactive.calc
     def hidden():
@@ -218,6 +285,21 @@ def register(input, output, session, ctx):
     def stale():
         return stoch()["sig"] != signature()
 
+    @reactive.effect
+    def _runs_to_choose_from():
+        """The boxes that pick one forecast run go up to the number of runs made (until
+        2026-12-08 they took 1 to 100 whatever it was, and showed the last run for any number
+        above it)."""
+        try:
+            reps = int(stoch()["reps"])
+        except Exception:  # noqa: BLE001 - no forecast (an input problem): the pages say so
+            return
+        for box in RUN_BOXES:
+            with reactive.isolate():
+                v = input[box]()
+            over = isinstance(v, (int, float)) and v > reps
+            ui.update_numeric(box, max=reps, **({"value": reps} if over else {}))
+
     @reactive.calc
     def meas_det():
         d, p = det(), params()
@@ -287,6 +369,7 @@ def register(input, output, session, ctx):
     ctx.register = register
     ctx.register_reset = register_reset
     ctx.signature = signature
+    ctx.spehs_schedules = spehs_schedules
     ctx.stale = stale
     ctx.stale_note = stale_note
     ctx.steps = steps

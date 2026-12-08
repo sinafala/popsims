@@ -169,8 +169,7 @@ def test_schedules_record_files_and_nudges():
     # "My own file" with no file chosen yet: the sliders' schedule is used, and recorded
     assert rows[("Migration", "Schedule from")] == "model (sliders)"
     assert rows[("Migration", "Age at the labour-migration peak")] == "23"
-    assert rows[("Migration", "Age groups of the rates (years; the projection's age groups "
-                              "and time step)")] == "5"
+    assert rows[("Migration", "Age groups of the rates (years)")] == "5"
     assert rows[("Migration", "Nudges, in-migration (clicks; each 1 per 1,000 per year)")] \
         == "none"
     # a mystery population: the sliders are not read, and nothing is given while it is hidden
@@ -443,7 +442,8 @@ def test_mystery_population_is_not_given_away():
 
 # ----------------------------------------------------------------------------- SPEHS
 
-SPEHS = dict(ps_seed=7, ps_years=6, ps_scale=1, ps_seedprev=12, ps_rpy=1, ps_sero=1,
+SPEHS = dict(ps_seed=7, ps_years=6, ps_scale=1, ps_seedprev=12, ps_outside=2.5, ps_rpy=1,
+             ps_sero=1,
              ps_consent=75, ps_va=85, ps_start="2020-01-01")
 KEYS = ("episodes", "intervals", "histories", "rates", "event_rates", "hiv_prevalence",
         "hiv_incidence", "relations", "kin", "partners", "networks")
@@ -485,8 +485,10 @@ def spehs_settings(text):
     assert setting(text, "Years recorded") == "6"
     assert setting(text, "Starting population (copies of the 2,524 people)") == "1"
     assert setting(text, "HIV at the start, ages 15-49 (%; each person by chance)") == "12"
-    assert setting(text, "Infection from outside the population (a month, ages 15-48)") \
-        == "0.00015"
+    # in the slider's unit, a scenario's lever's too (it was "0.00015" a month, or "off")
+    assert setting(text, "Infection from outside (per 10,000 a month, ages 15-48)") == "2.5"
+    # the rates SPEHS took are by single years of age, whatever the projection's age groups
+    assert setting(text, "Age groups of the rates (years)") == "1"
     assert setting(text, "Background mortality") == "Gwembe (SPEHS)"
     assert setting(text, "Migration") == "from Projection & forecast (below)"
     assert setting(text, "Peak out-migration rate (per 1,000 per year)") == "15"
@@ -724,9 +726,9 @@ def test_scenarios_download():
     assert setting(readme[b:], "Transmission per sex act (x the model's)") == "0.5"
     assert setting(readme[b:], "Affair activity (x the model's)") == "0.5"
     assert setting(readme, "Peak out-migration rate (per 1,000 per year)") == "15"
-    # the runs took the rates in the projection's age groups: the record says which
-    assert setting(readme, "Age groups of the rates (years; the projection's age groups and "
-                           "time step)") == "5"
+    # the runs took the rates by single years of age, whatever the projection's age groups
+    assert setting(readme, "Age groups of the rates (years)") == "1"
+    assert setting(readme, "Calendar date of year 0") == "2025-01-01"
     assert scenarios(T1) == (fname, blob)
     later = unzip(scenarios(T2)[1])
     assert later["spehs_scenarios_by_year.csv"] == files["spehs_scenarios_by_year.csv"]

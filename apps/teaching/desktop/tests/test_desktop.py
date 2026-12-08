@@ -40,6 +40,19 @@ def test_the_server_answers_its_own_pages_only(app):
         server.stop()
 
 
+def test_the_window_test_expects_the_apps_pages(app):
+    """`--smoke-test` shows every page and fails unless it saw window.TABS of them, with
+    window.GUIDES guided examples: both follow the app's page. (Settings, a new section, made
+    16 pages where the test expected 15: caught on 2026-12-08 before a release build ran.)"""
+    import common
+    popsims_app = sys.modules["app"]
+    navsets = popsims_app.PAGE.navsets
+    pages = sum(len(navsets[navset]) for navset, _ in common.PAGES.values())
+    alone = [s for s in navsets["main"] if s not in common.PAGES]
+    assert pages + len(alone) == window.TABS, (pages, alone)
+    assert len(popsims_app.guides.GUIDES) == window.GUIDES
+
+
 def test_self_test(tmp_path, capsys):
     report = tmp_path / "report.json"
     assert launcher.main(["--self-test", "--report", str(report), "--data-dir",

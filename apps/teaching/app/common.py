@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.layout_engine import ConstrainedLayoutEngine  # noqa: E402
 import numpy as np
 import warnings
-from shiny import ui
+from shiny import reactive, ui
 from shiny.session import get_current_session
 
 from rust import demog
@@ -175,22 +175,27 @@ def section_pages(section, *panels):
     return ui.div(ui.navset_pill(*panels, id=PAGES[section][0]), class_="section-pages")
 
 
-def schedules_used(p, hidden, mortality, migration):
+def schedules_used(schedules, hidden, mortality, migration):
     """What a SPEHS run takes from Projection & forecast's pages, in a line: life expectancy
-    from its Mortality; from its Migration, men's rates in their peak age group (the rates SPEHS
-    gets are by the section's age groups, so a 5-year group's mean, below the slider's peak)."""
-    out = []
+    from its Mortality, and from its Migration men's rates at their peak age. `schedules`: the
+    reactive that gives them by single years of age (`srv_core.spehs_schedules`), read only if
+    one of the two is used."""
+    if not (mortality or migration):
+        return None
+    p, out = schedules(), []
     if mortality:
         if hidden:
             out.append("Mortality: a mystery population's (hidden).")
         else:
-            s = demog.summary(p)
-            out.append(f"Mortality: e₀ {s['e0_f']:.1f} women, {s['e0_m']:.1f} men.")
+            # no fertility is needed for a life expectancy
+            s = demog.summary(dict(p, fx=np.zeros(len(p["ages"])), srb=1.05, nu=p["inr"] - p["out"]))
+            out.append(f"Mortality, by single years of age: e₀ {s['e0_f']:.1f} women, "
+                       f"{s['e0_m']:.1f} men.")
     if migration:
-        out.append(f"Migration: {1000 * float(np.max(p['out'][1])):.1f} out and "
-                   f"{1000 * float(np.max(p['inr'][1])):.1f} in per 1,000 a year in men's peak "
-                   "age group.")
-    return ui.div(" ".join(out), class_="cross-link") if out else None
+        out.append(f"Migration, by single years of age: {1000 * float(np.max(p['out'][1])):.1f} "
+                   f"out and {1000 * float(np.max(p['inr'][1])):.1f} in per 1,000 a year at "
+                   "men's peak age.")
+    return ui.div(" ".join(out), class_="cross-link")
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -298,6 +303,58 @@ def observation_refused(person_years):
         f"The run has {person_years:,.0f} person-years; the limit here is {OB_LIMIT_PY:,.0f}. "
         f"{SMALLER_FORECAST} The desktop program has no such limit.",
         class_="alert alert-warning mt-2", style="font-size:0.85rem")
+
+
+def link(input, shown, ids, read, update):
+    """Several boxes for one value: a value chosen in any of `ids` becomes `shown` (a
+    reactive.value) and is put into the others. `read(id)`: the box's value as the app uses it
+    (None: nothing to take); `update(id, value)`: puts a value into a box. Returns `put(value)`,
+    for a value the server chooses itself (it goes into every box).
+
+    A browser says back every value the server puts into a box. Those are not choices, and
+    taking them as choices can run for ever: two quick changes to one box while the server is
+    busy came back from the other box one after the other, each undoing the other, and the
+    pair then bounced between the two values (2026-12-08, found by reading; the boxes were
+    first linked by comparing with `shown` alone). So each box keeps the values put into it
+    that have not come back yet, and a value among them is taken as said back: it and those put
+    before it are dropped. One that never comes back (the box is not on the page, or already
+    held the value) is dropped at the box's next real choice, and can hide nothing before
+    then: the box holds that value already, so choosing it changes nothing."""
+    due = {i: [] for i in ids}
+
+    def send(i, v):
+        due[i].append(v)
+        update(i, v)
+
+    def follow(mine):
+        @reactive.effect
+        @reactive.event(input[mine])
+        def _():
+            v = read(mine)
+            if v is None:
+                return
+            q = due[mine]
+            if v in q:
+                del q[:q.index(v) + 1]
+                return
+            q.clear()
+            with reactive.isolate():
+                same = v == shown()
+            if not same:
+                shown.set(v)
+                for other in ids:
+                    if other != mine:
+                        send(other, v)
+
+    for i in ids:
+        follow(i)
+
+    def put(v):
+        shown.set(v)
+        for i in ids:
+            send(i, v)
+
+    return put
 
 
 def number(id, label):

@@ -172,8 +172,8 @@ SMOKE_JS = """
 })();
 """
 
-TABS = 15                      # the pages: Projection & forecast's six, SPEHS's two, the
-#                                Guide's six, About
+TABS = 16                      # the pages: Projection & forecast's six, SPEHS's two, the
+#                                Guide's six, Settings, About
 GUIDES = 7                     # the pages with a guided example: all of the simulators' but Export
 
 

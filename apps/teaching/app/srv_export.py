@@ -19,6 +19,8 @@ def register(input, output, session, ctx):
     hidden = ctx.hidden
     meas_det = ctx.meas_det
     meas_runs = ctx.meas_runs
+    cur_run = ctx.cur_run
+    run_select = ctx.run_select
     ob_settings = ctx.ob_settings
     ob_start = ctx.ob_start
     observed = ctx.observed
@@ -74,8 +76,7 @@ def register(input, output, session, ctx):
             ui.layout_columns(
                 ui.input_select("ex_data", "What to export", ds),
                 ui.input_radio_buttons("ex_fmt", "Format", FORMATS),
-                ui.input_select("ex_run", "Run (for one-run tables)",
-                                {str(i): f"Run {i + 1}" for i in kept}),
+                run_select("ex_run", "Run (for one-run tables; the run observed)"),
                 col_widths=(5, 4, 3)),
             # the button, or a note when the run is too large for the table chosen (common.py)
             ui.output_ui("ex_dl_ui"),
@@ -196,7 +197,7 @@ def register(input, output, session, ctx):
                                  lt["Tx"][i], lt["ex"][i]])
             return ["sex", "age", "n", "mx", "qx", "ax", "lx", "dx", "Lx", "Tx", "ex"], rows
         if name in PER_RUN:
-            r = int(input.ex_run() or 0)
+            r = cur_run()
             req(r in res["micro"])
             start = ob_start()
             if name == "micro":
@@ -275,7 +276,7 @@ def register(input, output, session, ctx):
 
     @render.ui
     def ex_spehr_dl_ui():
-        person_years = run_person_years(stoch(), int(input.ex_run() or 0))
+        person_years = run_person_years(stoch(), cur_run())
         note = None if person_years is None else database_refused(person_years, SMALLER_FORECAST)
         return note or ui.download_button("ex_spehr_dl", "Download SPEHR database",
                                           class_="btn-primary")
@@ -286,7 +287,7 @@ def register(input, output, session, ctx):
         or made from its observation, a note in its place when the run is too large for that
         here."""
         name = input.ex_data()
-        person_years = run_person_years(stoch(), int(input.ex_run() or 0))
+        person_years = run_person_years(stoch(), cur_run())
         note = None
         if person_years is not None and name in SPEHR_TABLES:
             note = database_refused(person_years, SMALLER_FORECAST, table=True)
@@ -295,7 +296,7 @@ def register(input, output, session, ctx):
         return note or ui.download_button("ex_dl", "Download", class_="btn-primary")
 
     def spehr_dl_name():
-        r = int(input.ex_run() or 0) + 1
+        r = cur_run() + 1
         db, f = input.ex_spehr_db() or "observed", input.ex_spehr_fmt() or "duckdb"
         if db == "both" or f == "csv":
             return f"popsim_spehr_run{r}_{db}_{f}.zip"
@@ -303,7 +304,7 @@ def register(input, output, session, ctx):
 
     @render.download(filename=spehr_dl_name)
     def ex_spehr_dl():
-        r = int(input.ex_run() or 0)
+        r = cur_run()
         req(r in stoch()["micro"])
         db, f = input.ex_spehr_db() or "observed", input.ex_spehr_fmt() or "duckdb"
         which = {"both": "the complete history and what the HDSS recorded"}.get(
@@ -330,7 +331,7 @@ def register(input, output, session, ctx):
         table."""
         name = input.ex_data() or "summary_projection"
         if name in PER_RUN:
-            name = f"{name}_run{int(input.ex_run() or 0) + 1}"
+            name = f"{name}_run{cur_run() + 1}"
         return f"popsim_{name}"
 
     def ex_filename():
@@ -346,7 +347,7 @@ def register(input, output, session, ctx):
         one_run = name in PER_RUN
         rec = provenance.Record(
             "Projection and forecast: " + DATASETS[name], ex_filename(),
-            export_settings(list(tables), int(input.ex_run() or 0) if one_run else None,
+            export_settings(list(tables), cur_run() if one_run else None,
                             (name not in DATES_ONLY) if one_run else None))
         if fmt in ("xlsx", "json"):
             tables = dict(tables, **rec.tables([(k, k, t[0]) for k, t in tables.items()]))

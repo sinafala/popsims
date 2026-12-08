@@ -62,7 +62,8 @@ def _surface(what_z):
         "a": Control(f"What the left surface (A) shows: {what_z} from the projection, from the "
                      "mean of the forecast runs, or from one run."),
         "b": Control("The same for the right surface (B). A and B share one vertical scale."),
-        "run": Control("The run, where A or B is one forecast run (the box is always shown)."),
+        "run": Control("The run, shown while A or B is one forecast run. It goes up to the "
+                       "number of runs made."),
         "sex": Control("Which people the surfaces count."),
         "diff": Control("Shows the third surface, B − A: red where B is higher, blue where it "
                         "is lower."),
@@ -75,7 +76,9 @@ CONTROLS = {
     # ------------------------------------------------- Projection & forecast: the sidebar
     "width": Control("The width n of the age groups and of a step, for the projection and the "
                      "forecast alike. With 1 year the schedules, pyramids and surfaces are in "
-                     "single years, and a run takes five times the steps."),
+                     "single years, and a run takes five times the steps. SPEHS does not use "
+                     "it: it takes mortality and migration by single years of age whatever "
+                     "this is."),
     "years": Control("How far the projection and the forecast go. The number of steps is the "
                      "years divided by n, rounded."),
     "n0": Control("The people at the start, both sexes together: whole people, shared out "
@@ -94,7 +97,9 @@ CONTROLS = {
                     "you press the button, and a yellow note says when its results are older "
                     "than the inputs (useful with large populations, where a run takes a "
                     "while). The projection always follows every change at once."),
-    "run": Control("Runs the forecast now, with the settings as they are."),
+    "run": Control("Runs the forecast now, with the settings as they are. Shown only while "
+                   "“Re-run when inputs change” is off: while it is on, the forecast is "
+                   "always that of the settings as they are."),
     "mystery": Control("Replaces the Fertility and Mortality pages' schedules by those of a "
                        "real country and year from the UN's estimates, and the sex ratio "
                        "at birth by a value between 1.03 and 1.07 that the code fixes, "
@@ -113,9 +118,10 @@ CONTROLS = {
                       "file of your own."),
     "fx_file": Control("The file, when the schedule is from your own file. Columns: `age`, "
                        "`fx` (births per woman-year) and, if you wish, `srb`, which then "
-                       "replaces the slider. Ages are the lower bounds of 1- or 5-year groups; "
-                       "ages not listed get zero. Until a file is chosen the sliders' schedule "
-                       "is used."),
+                       "replaces the slider (the slider goes, and a line gives the file's "
+                       "value). Ages are the lower bounds of 1- or 5-year groups; ages not "
+                       "listed get zero. Until a file is chosen the sliders make the schedule, "
+                       "and stay on the page; once a file does, they go."),
     "s_tfr": Control("The level: the children a woman would have if she lived through the "
                      "childbearing ages at these rates. The schedule's shape is scaled to it."),
     "s_zf2": Control("Earlier or later childbearing: positive values move births to older "
@@ -158,7 +164,9 @@ CONTROLS = {
                        "become in-migration and negative ones out-migration."),
     "g_out": Control("The out-migration rate of men at the peak age; the rest of the schedule "
                      "is scaled to it. In 5-year groups the largest group's rate is a little "
-                     "lower (13.8 per 1,000 at 15), because the group averages over its ages."),
+                     "lower (13.8 per 1,000 at 15), because the group averages over its ages. "
+                     "SPEHS takes the rates by single years of age, so its peak is the "
+                     "slider's whatever the age groups."),
     "g_in": Control("The same for in-migration, per resident. Equal out and in rates (the "
                     "start) are a closed population for the projection and the forecast."),
     "g_peak": Control("The age at which the schedule's labour-force peak falls."),
@@ -178,7 +186,8 @@ CONTROLS = {
     "t_show": Control("The year the pyramid shows. The play button steps through the years.",
                       label="Year", values="From 0 to the last year, in steps of n; starts at "
                                            "the last year"),
-    "rep_show": Control("Which forecast run's bars are drawn."),
+    "rep_show": Control("Which forecast run's bars are drawn. It goes up to the number of "
+                        "runs made."),
     "pyr_scale": Control("Bars as numbers of people, or as shares of the whole population "
                          "(which lets a small run be compared with the projection)."),
     "show_stable": Control("Adds the stable age structure the schedules lead to (a dotted "
@@ -187,7 +196,8 @@ CONTROLS = {
     **{f"sp_{k}": c for k, c in _surface("each age group's share of that year's population")
        .items()},
     "sr_src": Control("Whose sex ratios the map shows."),
-    "sr_run": Control("The run, shown when the map is of one forecast run."),
+    "sr_run": Control("The run, shown when the map is of one forecast run. It goes up to "
+                      "the number of runs made."),
     # ------------------------------------------------- Observation
     "ob_rpy": Control("How often the team comes round. A round starts every 1/(rounds per "
                       "year) years; 1 is an annual round, 4 a quarterly one."),
@@ -199,7 +209,9 @@ CONTROLS = {
     "ob_start": Control("Turns years since the start into calendar dates, in the views, the "
                         "one-run downloads and the databases. It changes no result."),
     "ob_run": Control("Which forecast run is observed. Each run has its own event dates and "
-                      "its own fieldwork.", label="Forecast run to observe",
+                      "its own fieldwork. It is the run the Export page's one-run tables and "
+                      "database hold: choosing a run on either page chooses it on both.",
+                      label="Forecast run to observe",
                       values="Run 1 to the last run whose person records were kept (at most "
                              "20); starts at Run 1"),
     "ob_npeople": Control("How many people's lives are drawn: a random sample of those who "
@@ -220,8 +232,10 @@ CONTROLS = {
     "ex_fmt": Control("The file's form. CSV and text come in a zip with a README.txt.",
                       label="Format", values="CSV; Excel (.xlsx); Fixed-width text; JSON. "
                                              "Starts at: CSV"),
-    "ex_run": Control("The run of a one-run table, and of the SPEHR database.",
-                      label="Run (for one-run tables)",
+    "ex_run": Control("The run of a one-run table, and of the SPEHR database: the run the "
+                      "Observation page observes. Choosing a run on either page chooses it on "
+                      "both.",
+                      label="Run (for one-run tables; the run observed)",
                       values="Run 1 to the last run whose person records were kept (at most "
                              "20)"),
     "ex_spehr_db": Control("Which database of the run to download: what the HDSS of the "
@@ -242,19 +256,23 @@ CONTROLS = {
     "ps_years": Control("How long the simulation runs, and so how long the HDSS's record is."),
     "ps_seed": Control("The start of the simulation's random numbers. The fieldwork has "
                        "random numbers of its own, made from this seed."),
-    "ps_seedprev": Control("The share of residents aged 15–49 who are HIV-positive when the "
-                           "record starts. Each is infected by chance with this probability, "
-                           "so the share that results is close to it, not equal. They have "
-                           "been infected for 1 to 120 months. 0 starts with no HIV."),
-    "ps_incidence": Control("Each month, every uninfected person aged 15–48 is infected from "
-                            "outside the population with this small probability (about 1.8 per "
-                            "1,000 a year). With it off and no HIV at the start, there is no "
-                            "HIV at all."),
+    "ps_seedprev": Control("The percentage of residents aged 15–49 who are HIV-positive when "
+                           "the record starts. Each is infected by chance with this "
+                           "probability, so the share that results is close to it, not equal. "
+                           "They have been infected for 1 to 120 months. 0 starts with no HIV. "
+                           "The same setting as a scenario's lever on Scenarios."),
+    "ps_outside": Control("The monthly probability of infection from outside the population, "
+                          "per 10,000 people aged 15–48 who are not infected (the model's is "
+                          "1.5, about 1.8 per 1,000 a year). 0 leaves only the infections "
+                          "present at the start and those that spread from them; with 0 here "
+                          "and no HIV at the start, there is no HIV at all. The same setting, "
+                          "in the same unit, as a scenario's lever on Scenarios."),
     "ps_mort": Control(f"Death rates apart from HIV: SPEHS's own Gwembe table, or the rates of "
                        f"{_MORT} by single years of age, after its nudges (a mystery "
                        "population's, if one is on). HIV adds its deaths to either."),
-    "ps_mig": Control(f"On: people leave and arrive at the out- and in-rates of {_MIG}. Off: "
-                      "nobody leaves or arrives, and the population is closed."),
+    "ps_mig": Control(f"On: people leave and arrive at the out- and in-rates of {_MIG}, by "
+                      "single years of age, after its nudges. Off: nobody leaves or arrives, "
+                      "and the population is closed."),
     # ------------------------------------------------- SPEHS: the HDSS's fieldwork
     "ps_rpy": Control("How often the team visits every household."),
     "ps_months": Control("How long the team takes to visit every household in a round. Each "
@@ -269,14 +287,15 @@ CONTROLS = {
                        "are offered an HIV test. With 2 rounds a year and k = 2, once a year. "
                        "0 means no serosurvey, and so no HIV data at all in the record."),
     "ps_consent": Control("The probability that a person offered a test accepts it, each "
-                          "time it is offered."),
+                          "time it is offered. Shown while there is a serosurvey."),
     "ps_va": Control("The probability that a recorded death gets a verbal autopsy (an "
                      "interview with the household about the death, to judge its cause). 0 "
                      "means none are done."),
     "ps_va_sens": Control("The probability that a verbal autopsy of an AIDS death calls it "
-                          "AIDS."),
+                          "AIDS. Shown while verbal autopsies are done."),
     "ps_va_spec": Control("The probability that a verbal autopsy of another death calls it "
-                          "“other”. Below 100%, some other deaths are called AIDS."),
+                          "“other”. Below 100%, some other deaths are called AIDS. Shown while "
+                          "verbal autopsies are done."),
     # ------------------------------------------------- SPEHS: analysis periods and ages
     "ps_period": Control("The calendar periods of the rates: the whole record as one period, "
                          "or 5-year or 1-year periods. It changes the HIV view's first figure, "
@@ -293,11 +312,14 @@ CONTROLS = {
     # ------------------------------------------------- SPEHS: One run, the views
     "ps_ytab": Control("Whether the year-by-year table gives the complete history or what "
                        "the HDSS recorded.", label="The choice above the year-by-year table"),
-    "ps_syear": Control("The year whose population the pyramids and the household sizes show.",
+    "ps_syear": Control("The year whose population the pyramids and the household sizes "
+                        "show. It is also the year of Partnerships' proportions married: "
+                        "choosing a year in either view chooses it in both.",
                         label="Year (the counts are on 1 January)",
                         values=f"The record's calendar years; {_AFTER_RUN}; starts at the "
                                "middle one"),
-    "ps_nyear": Control("The year of the proportions married by age.",
+    "ps_nyear": Control("The year of the proportions married by age: the year chosen on "
+                        "Structure, and choosing one here chooses it there.",
                         label="Marital status on 1 January of",
                         values=f"The record's calendar years; {_AFTER_RUN}; starts at the "
                                "middle one"),
@@ -314,11 +336,14 @@ CONTROLS = {
                        "conception, pregnancy loss, death by cause, HIV infection, in- and "
                        "out-migration).", label="Rate of (A_Time_Sex_Age_Event_Rates)",
                        values=f"The kinds of event; {_AFTER_RUN}; starts at Marriage"),
-    "ps_pid": Control("The person whose intervals and events are listed. After each run it "
-                      "is set to the person with the most events in the complete history."),
-    "ps_gpid": Control("The person whose family, partners and chain of infection are drawn. "
-                       "After each run it is set to a person whose drawings are readable (a "
-                       "few partners, an infection if there is one)."),
+    "ps_pid": Control("The person whose intervals and events are listed: the person "
+                      "Networks draws, and a key typed in either view goes to both. After "
+                      "each run it is set to a person whose drawings on Networks are readable "
+                      "(a few partners, an infection if there is one)."),
+    "ps_gpid": Control("The person whose family, partners and chain of infection are drawn: "
+                       "the person One person lists, and a key typed in either view goes to "
+                       "both. After each run it is set to a person whose drawings are readable "
+                       "(a few partners, an infection if there is one)."),
     "ps_db": Control("Which database to download, for both buttons: what the HDSS recorded, "
                      "the complete history, or both (a zip of the two)."),
     "ps_fmt": Control("The database's form. **Network** is not the database but the graph of "
@@ -339,8 +364,10 @@ CONTROLS = {
                        "k of A and run k of B start with the same people and households "
                        "(and, where HIV at the start is the same, the same infections), "
                        "and differ only by the levers."),
-    "sc_mig": Control(f"On: both scenarios use the out- and in-rates of {_MIG}. Off: closed "
-                      "populations."),
+    "sc_mig": Control(f"On: both scenarios use the out- and in-rates of {_MIG}, by single "
+                      "years of age, after its nudges. Off: closed populations. Two things a "
+                      "scenario does not set, and One run can: both scenarios use SPEHS's own "
+                      "background mortality (Gwembe), and year 0 is 1 January 2025."),
     "sc_a_affairs": Control("Multiplies how often people are open to an affair (the model's "
                             "levels for women and men). 0 means no affairs; 2 doubles them, "
                             "up to the limit of everyone being open every month.",
@@ -360,6 +387,10 @@ CONTROLS = {
                             "0 leaves only the infections present at the start and those that "
                             "spread from them.",
                             pair="sc_b_outside"),
+    "settings_file": Control("Loads a settings file: every setting in it that this copy of the "
+                             "app can take is put back, with the ▲▼ changes, and a note says "
+                             "what was left as it was. Nothing runs but what always follows "
+                             "the inputs."),
     "sc_a_marriage": Control("Multiplies the odds of marriage in every cell of ages (odds, "
                              "not probabilities: 1.5 raises a probability of 0.10 to 0.14).",
                              pair="sc_b_marriage"),
@@ -377,7 +408,7 @@ GROUPS = {
            "nu_dir", "nu_sex", "nu_reset"),
     "ob": ("ob_rpy", "ob_months", "ob_found", "ob_start", "ob_run"),
     "ex": ("ex_data", "ex_fmt", "ex_run", "ex_spehr_db", "ex_spehr_fmt"),
-    "ps": ("ps_run", "ps_scale", "ps_years", "ps_seed", "ps_seedprev", "ps_incidence",
+    "ps": ("ps_run", "ps_scale", "ps_years", "ps_seed", "ps_seedprev", "ps_outside",
            "ps_mort", "ps_mig"),
     "ps_hdss": ("ps_rpy", "ps_months", "ps_found", "ps_start", "ps_sero", "ps_consent", "ps_va",
                 "ps_va_sens", "ps_va_spec"),
@@ -385,6 +416,7 @@ GROUPS = {
     "sc": ("sc_run", "sc_years", "sc_scale", "sc_reps", "sc_seed", "sc_mig"),
     "sc_levers": ("sc_a_affairs", "sc_a_casual", "sc_a_marriage", "sc_a_start",
                   "sc_a_transmission", "sc_a_outside"),
+    "settings": ("settings_file",),
 }
 
 _SURFACES = ("Three surfaces that you can turn by dragging (they turn together) and zoom by "
@@ -570,6 +602,12 @@ VIEWS = {
 
 #: every download button: section key -> ((where, the button, what the file holds), ...)
 DOWNLOADS = {
+    "settings": (
+        ("Settings", "Save settings (JSON)",
+         "Every setting of Projection & forecast and SPEHS as it is now, and the ▲▼ changes, "
+         "with the app's version and the date: `popsims_settings.json`, the file **Load "
+         "settings** reads. No results, and no uploaded schedule file (its name only)."),
+    ),
     "pf": (
         ("Fertility, Mortality, Migration", "Download this schedule (CSV)",
          "The page's schedule after your nudges, as a plain CSV in the form the page's upload "

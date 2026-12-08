@@ -41,8 +41,8 @@ The chain, in order (T a table, V a view):
   §4.5  tmp_Person_Events_Observed (T)  the events that count, where they are placed
         A_Time_Sex_Age_Rates (T)
   §4.6  tmp_Event_Kinds (T), tmp_Time_Sex_Age_Event_Counts (T), A_Time_Sex_Age_Event_Rates (T)
-  §4.7  tmp_HIV_Tests, tmp_HIV_Infections, tmp_HIV_Positive_Person_Years, tmp_HIV_Test_Counts,
-        A_HIV_Prevalence (T)
+  §4.7  tmp_HIV_Tests, tmp_HIV_Infections, tmp_HIV_Recorded, tmp_HIV_Positive_Person_Years,
+        tmp_HIV_Test_Counts, A_HIV_Prevalence (T)
   §4.8  tmp_HIV_Test_Spells, tmp_HIV_Negative_Spells, tmp_HIV_Incidence_Exposure,
         tmp_HIV_Incidence_Events, A_HIV_Incidence (T)
   §4.10 A_Relations (T), tmp_Parents (T), A_Kin (T), A_Partners (T), A_Partner_Networks (V)
@@ -773,6 +773,14 @@ CHAIN = [
         SELECT State_ID AS Person_ID, Person_Sex, DOB, DOD, DOI,
                BOOL_OR(From_Mother AND Event_Timestamp = DOI) AS From_Mother
         FROM f GROUP BY State_ID, Person_Sex, DOB, DOD, DOI"""),
+    # [Q2]: whether the database knows its people's HIV status: it records an infection, or
+    # says that it holds every one (the attribute "HIV infections", 17, with the text "all
+    # recorded": a complete history, where no infection means none; Sam, 2026-12-08)
+    ("table", "tmp_HIV_Recorded", """
+        SELECT EXISTS (SELECT 1 FROM tmp_HIV_Infections)
+            OR EXISTS (SELECT 1 FROM Event_Texts x
+                       WHERE x.Attribute_Type_ID = 17 /* HIV infections */
+                         AND x.Event_Text = 'all recorded') AS Recorded"""),
     # HIV-positive observed person-years: [max(Start, DOI), Stop) for each interval
     ("table", "tmp_HIV_Positive_Person_Years", person_years_sql("""
         SELECT i.Person_Sex, i.DOB, i.DOD, GREATEST(i.Start, h.DOI) AS Start, i.Stop
@@ -791,7 +799,7 @@ CHAIN = [
                n.Positive / NULLIF(n.Tested, 0) AS Prevalence_Tested,
                COALESCE(py.Person_Years, 0) AS Person_Years,
                COALESCE(pp.Person_Years, 0) AS Positive_Person_Years,
-               CASE WHEN EXISTS (SELECT 1 FROM tmp_HIV_Infections)
+               CASE WHEN (SELECT Recorded FROM tmp_HIV_Recorded)
                     THEN COALESCE(pp.Person_Years, 0) / NULLIF(py.Person_Years, 0) END
                    AS Prevalence_Person_Time
         FROM Select_Time_Sex_Age c
@@ -825,14 +833,15 @@ CHAIN = [
                Next_Result = 'positive' AS Seroconversion
         FROM valid
         WHERE Result = 'negative' AND Next_Timestamp IS NOT NULL AND Positives_Before = 0"""),
-    # [Q2]: the time at risk of a recorded infection, if the database records any: each
-    # interval from its start to the infection (none if infected at or before the start)
+    # [Q2]: the time at risk of a recorded infection, if the database knows its people's HIV
+    # status (tmp_HIV_Recorded): each interval from its start to the infection (none if
+    # infected at or before the start)
     ("table", "tmp_HIV_Negative_Spells", """
         SELECT i.Person_ID, i.Person_Sex, i.DOB, i.DOD, i.Start,
                LEAST(i.Stop, COALESCE(h.DOI, i.Stop)) AS Stop
         FROM tmp_Person_Intervals i LEFT JOIN tmp_HIV_Infections h ON h.Person_ID = i.Person_ID
         WHERE (h.DOI IS NULL OR h.DOI > i.Start)
-          AND EXISTS (SELECT 1 FROM tmp_HIV_Infections)"""),
+          AND (SELECT Recorded FROM tmp_HIV_Recorded)"""),
     # [Q3]: serosurvey spells only while observed, to death (person_years_sql)
     ("table", "tmp_HIV_Incidence_Exposure", "SELECT 'serosurvey' AS Source, * FROM ("
         + person_years_sql("""

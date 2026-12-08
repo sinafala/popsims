@@ -115,6 +115,13 @@ pub const AT_VA: i64 = 14;
 pub const AT_RESULT: i64 = 15;
 /// Attribute type: union type (marriage or affair).
 pub const AT_UNION_TYPE: i64 = 16;
+/// Attribute type: whether a record holds every HIV infection of its people (on its Initiate
+/// event, with the text [`ALL_RECORDED`]).
+pub const AT_INFECTIONS: i64 = 17;
+/// The text of [`AT_INFECTIONS`] on the Initiate event of a record that holds every HIV
+/// infection of its people (a complete history): the analyses then count no infection as none,
+/// not as unknown (spec 2.2, Q2).
+pub const ALL_RECORDED: &str = "all recorded";
 
 /// Analysis concept: the person's own birth (`Analysis_Concepts`).
 pub const C_BORN: i64 = 1;
@@ -884,6 +891,7 @@ mod tests {
             (AT_VA, "VA cause"),
             (AT_RESULT, "HIV test result"),
             (AT_UNION_TYPE, "Union type"),
+            (AT_INFECTIONS, "HIV infections"),
         ] {
             assert_eq!(name(&at, c), Some(n));
         }

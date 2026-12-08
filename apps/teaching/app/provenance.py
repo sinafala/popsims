@@ -95,12 +95,15 @@ def _file(input, prefix):
     return files[0]["name"] if files else "(no file)"
 
 
-def schedule_inputs(input, mystery, nudges, srb, n):
-    """What made the three input schedules, read from the inputs as the server reads them
-    (srv_core: `fert_model`, `mort_at`, `mig_model`, `params`), so it reads only the inputs
-    the schedules depend on. `mystery`: `mystery_spec()`; `nudges`: the click counts as arrays
-    (mx, fx, nu, nu_in); `srb`: the sex ratio at birth in use; `n`: the width in years of the
-    schedules' age groups.
+ALL_KINDS = ("fertility", "mortality", "migration")
+
+
+def schedule_inputs(input, mystery, nudges, srb, n, kinds=ALL_KINDS):
+    """What made the input schedules in `kinds`, read from the inputs as the server reads them
+    (srv_core: `fert_model`, `mort_at`, `mig_at`, `params`, `spehs_schedules`), so it reads
+    only the inputs those schedules depend on. `mystery`: `mystery_spec()`; `nudges`: the click
+    counts as arrays (mx, fx, nu, nu_in); `srb`: the sex ratio at birth in use (fertility);
+    `n`: the width in years of the schedules' age groups.
 
     Returns {"mystery": None or {code, name, spec}, "fertility": [(setting, value)],
     "mortality": [...], "migration": [...]}. It goes with the parameters
@@ -109,20 +112,22 @@ def schedule_inputs(input, mystery, nudges, srb, n):
     if mystery:
         spec, name = mystery
         out["mystery"] = {"code": input.code() or "demo", "name": name, "spec": dict(spec)}
-        out["fertility"] = [("Schedule from", "the mystery population")]
-        out["mortality"] = [("Schedule from", "the mystery population")]
+        for k in ("fertility", "mortality"):
+            if k in kinds:
+                out[k] = [("Schedule from", "the mystery population")]
     else:
-        if input.fx_src() == "upload" and input.fx_file():
-            fert = [("Schedule from", "my own file"), ("File", _file(input, "fx"))]
-        else:
-            fert = [("Schedule from", "model (sliders)"),
-                    ("Total fertility rate (level)", float(input.s_tfr())),
-                    ("Timing (component 2)", float(input.s_zf2())),
-                    ("Spread (component 3)", float(input.s_zf3()))]
-        out["fertility"] = fert + [
-            ("Sex ratio at birth (males per female)", float(srb)),
-            ("Nudges (clicks; each 0.01 births per woman-year)",
-             _clicks(nudges["fx"], by_sex=False))]
+        if "fertility" in kinds:
+            if input.fx_src() == "upload" and input.fx_file():
+                fert = [("Schedule from", "my own file"), ("File", _file(input, "fx"))]
+            else:
+                fert = [("Schedule from", "model (sliders)"),
+                        ("Total fertility rate (level)", float(input.s_tfr())),
+                        ("Timing (component 2)", float(input.s_zf2())),
+                        ("Spread (component 3)", float(input.s_zf3()))]
+            out["fertility"] = fert + [
+                ("Sex ratio at birth (males per female)", float(srb)),
+                ("Nudges (clicks; each 0.01 births per woman-year)",
+                 _clicks(nudges["fx"], by_sex=False))]
         if input.mx_src() == "upload" and input.mx_file():
             mort = [("Schedule from", "my own file"), ("File", _file(input, "mx"))]
         else:
@@ -141,11 +146,10 @@ def schedule_inputs(input, mystery, nudges, srb, n):
                ("Age at the labour-migration peak", float(input.g_peak())),
                ("Child migration at birth (relative to the peak)", float(input.g_child())),
                ("Female rate as a share of the male rate", float(input.g_ratio()))]
-    # SPEHS and Scenarios take these rates in the projection's age groups, and a run with
-    # 1-year groups is not the run with 5-year groups (found 2026-12-08: no record said which)
+    # the projection and the forecast take these rates in their own age groups; SPEHS and
+    # Scenarios, by single years of age whatever those are (`srv_core.spehs_schedules`)
     out["migration"] = mig + [
-        ("Age groups of the rates (years; the projection's age groups and time step)",
-         int(n)),
+        ("Age groups of the rates (years)", int(n)),
         ("Nudges, out-migration (clicks; each 1 per 1,000 per year)", _clicks(nudges["nu"])),
         ("Nudges, in-migration (clicks; each 1 per 1,000 per year)", _clicks(nudges["nu_in"]))]
     return out
@@ -238,8 +242,9 @@ def spehs_rows(pop, hidden, group="SPEHS run"):
         ("Years recorded", int(p.years)),
         ("Random seed", int(p.seed)),
         ("HIV at the start, ages 15-49 (%; each person by chance)", 100.0 * p.seed_prevalence),
-        ("Infection from outside the population (a month, ages 15-48)",
-         float(p.random_incidence) if p.random_incidence else "off"),
+        # in the slider's unit, which is a scenario's lever's too
+        ("Infection from outside (per 10,000 a month, ages 15-48)",
+         1e4 * float(p.random_incidence)),
         ("Background mortality", "Gwembe (SPEHS)" if p.background_mx is None
          else "from Projection & forecast (below)"),
         ("Migration", "off" if p.out_rate is None

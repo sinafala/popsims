@@ -217,11 +217,13 @@ def _self_test():
             report["page_s"] = round(server.wait_ready(), 2)
             with urllib.request.urlopen(server.url, timeout=10) as r:
                 page = r.read().decode("utf-8")
-            # every section of the top bar and every page (the app's common.PAGES)
+            # every section of the top bar and every page (the app's common.PAGES, with the
+            # sections that are a page themselves: Settings, About)
             report["page_has_tabs"] = all(f'data-value="{html.escape(x)}"' in page for x in (
                 "Projection & forecast", "Fertility", "Mortality", "Migration", "Results",
                 "Observation", "Export", "SPEHS", "One run", "Scenarios", "Guide", "Start here",
-                "Observation & HDSS", "SPEHR & downloads", "Data dictionaries", "About"))
+                "Observation & HDSS", "SPEHR & downloads", "Data dictionaries", "Settings",
+                "About"))
             report["page_has_guides"] = len(set(re.findall(r'id="g_(\w+)_start"', page))) == 7
             # the 3D views: the frozen program serves its own Plotly (no internet needed)
             report["plotly_local"] = False

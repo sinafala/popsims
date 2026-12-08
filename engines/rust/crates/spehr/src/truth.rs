@@ -314,6 +314,15 @@ pub fn build_truth(rec: &Record, start: i64) -> Result<(Tables, StateIds), Strin
         Text::Fixed("Start of record"),
         init,
     );
+    // a complete history holds every HIV infection of its people: with none, the analyses say
+    // prevalence 0 and incidence 0, not missing (Sam, 2026-12-08; spec 4.7, 4.8, Q2)
+    b.event_text(
+        init,
+        ET_INITIATE,
+        AT_INFECTIONS,
+        Text::Fixed(ALL_RECORDED),
+        init,
+    );
     let place = b.state(ST_PLACE);
     b.influence(1, init, place, O_NONE, None);
     b.state_text(place, ST_PLACE, AT_NAME, Text::Fixed("Study area"), init);

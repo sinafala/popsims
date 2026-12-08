@@ -190,6 +190,8 @@ pub fn build_twin_truth(rec: &TwinRecord, start: i64) -> Result<Tables, String> 
         Text::Fixed("Start of record"),
         init,
     );
+    // The forecast has no HIV in its model, so this register does not say that it holds every
+    // HIV infection (`AT_INFECTIONS`, which `truth` writes): its HIV tables stay missing, not 0.
     let place = b.state(ST_PLACE);
     b.influence(1, init, place, O_NONE, None);
     b.state_text(place, ST_PLACE, AT_NAME, Text::Fixed("Study area"), init);

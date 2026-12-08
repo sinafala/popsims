@@ -6,7 +6,8 @@ import observation
 from rust import demog
 from shiny import reactive, render, req, ui
 from common import (COL_DET, COL_F, COL_M, COL_STO, FEMALE, GREY, MALE, OB_FOUND, constrained,
-                    fmt, grid, html_table, legend_cols, narrow, num, observation_refused, plural,
+                    fmt, grid, html_table, legend_cols, link, narrow, num, observation_refused,
+                    plural,
                     run_person_years)
 
 
@@ -65,19 +66,39 @@ def register(input, output, session, ctx):
             obs_cache[key] = dict(d, obs=ob)
         return obs_cache[key]
 
+    # One choice of run for this page and for Export's one-run tables and SPEHR database,
+    # which give "what the Observation page's HDSS recorded": each page has a box for it, and
+    # the two are one value (until 2026-12-08 they were two, so Export could give another run
+    # than the one studied here; the audit of inputs).
+    run_shown = reactive.value(0)
+
+    def cur_run():
+        """The run observed and exported: the one chosen, or the first kept."""
+        kept = stoch()["micro"]
+        r = run_shown()
+        return r if r in kept else min(kept, default=0)
+
+    def run_select(id, label):
+        kept = sorted(stoch()["micro"].keys())
+        with reactive.isolate():
+            r = cur_run()
+        return ui.input_select(id, label, {str(i): f"Run {i + 1}" for i in kept},
+                               selected=str(r))
+
+    link(input, run_shown, ("ob_run", "ex_run"), lambda i: int(input[i]() or 0),
+         lambda i, r: ui.update_select(i, selected=str(r)))
+
     @render.ui
     def ob_run_ui():
-        kept = sorted(stoch()["micro"].keys())
-        return ui.input_select("ob_run", "Forecast run to observe",
-                               {str(i): f"Run {i + 1}" for i in kept})
+        return run_select("ob_run", "Forecast run to observe")
 
     @render.ui
     def ob_refused():
-        return too_large(int(input.ob_run() or 0))
+        return too_large(cur_run())
 
     @reactive.calc
     def ob_cur():
-        return observed(int(input.ob_run() or 0))
+        return observed(cur_run())
 
     @reactive.calc
     def ob_rates():
@@ -104,7 +125,7 @@ def register(input, output, session, ctx):
                     ha="center", color=GREY)
             return fig
         k = max(1, min(num(input, "ob_npeople"), 200, len(cand)))
-        rng = np.random.default_rng([num(input, "ob_draw"), int(input.ob_run() or 0)])
+        rng = np.random.default_rng([num(input, "ob_draw"), cur_run()])
         pick = np.sort(rng.choice(cand, k, replace=False))
         b = t["birth"]
         for i in pick:
@@ -162,7 +183,7 @@ def register(input, output, session, ctx):
                       f"Years since the start ({ob_start()}); shaded = fieldwork")
         ax.set_ylabel("Age")
         ax.set_title(f"Lexis diagram: {k} people from forecast run "
-                     f"{int(input.ob_run() or 0) + 1}")
+                     f"{cur_run() + 1}")
         ax.grid(alpha=0.2)
         return fig
 
@@ -377,6 +398,8 @@ def register(input, output, session, ctx):
     ctx.ob_rates_note = ob_rates_note
     ctx.ob_rounds = ob_rounds
     ctx.ob_run_ui = ob_run_ui
+    ctx.cur_run = cur_run
+    ctx.run_select = run_select
     ctx.ob_settings = ob_settings
     ctx.ob_start = ob_start
     ctx.ob_summary = ob_summary

@@ -155,12 +155,9 @@ def run_one(values, years, seed, scale=1, migration=None, start="2025-01-01"):
              "pos": _grid(A, "A_HIV_Prevalence", "Positive_Person_Years"),
              "new": _grid(A, inc, "New_Infections", src("infections")),
              "risk": _grid(A, inc, "Person_Years_At_Risk", src("infections"))}
-    # The analysis reports no time at risk when the database records no infection at all
-    # (docs/spec/spehr-analysis.md, 4.8: a database cannot tell "no HIV" from "HIV not
-    # recorded"). This is a complete history, so no infection means no HIV: everyone is at risk
-    # for all their time, and incidence is 0, not missing (2026-12-08).
-    if not grids["risk"].any():
-        grids["risk"] = grids["py"].copy()
+    # A scenario with no HIV: the complete history says that it holds every infection, so the
+    # analysis itself gives everyone at risk for all their time and incidence 0, not missing
+    # (docs/spec/spehr-analysis.md, 4.7, 4.8 and Q2; 2026-12-08). Nothing is patched here.
     starts = np.asarray(A["AD_Age_Groups"]["Start_Age"], float)
     return {"years": h["year"], "lines": {k: np.asarray(h[k], float) for k in LINES},
             "grids": grids, "ages": starts}

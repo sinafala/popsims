@@ -69,7 +69,8 @@ happened: "truth") and the **record** (what the HDSS wrote down), so you can com
 three ways: the input, the truth and the record.
 """),
     Topic("layout", "How the app is laid out", """
-The bar at the top has a **section** for each simulator, then Guide and About. A section has a
+The bar at the top has a **section** for each simulator, then Guide, Settings and About. A
+section has a
 row of **pages**, and a page can have **views** (the tabs inside it). This Guide writes a page
 as "Projection & forecast › Mortality".
 
@@ -81,13 +82,17 @@ as "Projection & forecast › Mortality".
   of the results and an export; **Scenarios** runs two settings of it, A and B, side by side.
   Each page has its own sidebar and Run button.
 - **Guide:** this text, a page for each part of the app.
+- **Settings:** save every setting of the two sections to one file, and load a saved file
+  (below, "Saving and loading settings").
 - **About:** who made the app, how to cite it, its licences, and what this copy runs on.
 
 **A sidebar belongs to the Run button at its top** and sits inside its own section: nothing in
 Projection & forecast's sidebar changes a SPEHS run, with two exceptions that SPEHS's sidebars
 name. SPEHS can use two of Projection & forecast's pages: **Migration** (on by default) and
 **Mortality** (if chosen as its background mortality). Its sidebars say which, with a link to
-each page. It never uses Fertility: SPEHS makes its own births.
+each page. It takes their rates by single years of age, after the ▲▼ changes, whatever
+"Age groups and time step" is. It never uses Fertility: SPEHS makes its own births, and
+nothing on that page can change or stop a SPEHS run.
 """),
     Topic("first", "A first session", """
 1. Open **Projection & forecast › Fertility** and press the green **▶ Guided example**. It sets
@@ -156,6 +161,31 @@ share results: give everyone the settings and the seed.
   and not from chance.
 
 Every download records its seeds and settings.
+"""),
+    Topic("settings", "Saving and loading settings", """
+**Settings** (in the bar at the top) saves every setting of the two sections to one small
+file, `popsims_settings.json`, and loads a saved file: the sidebars, the three schedule pages
+with their ▲▼ changes, Results, Observation, One run and Scenarios. With the same settings and
+seeds the runs are the same, so a file is a way to carry on later, or to hand a class the same
+starting point.
+
+- **Loading runs nothing by itself,** except what always follows the inputs: the projection,
+  and the forecast while "Re-run when inputs change" is on. SPEHS and Scenarios wait for their
+  Run buttons.
+- **A schedule file of your own is not in a settings file.** Loading names the page that needs
+  its file chosen again; until then that page's sliders make the schedule.
+- **A mystery population loads hidden.**
+- **The choices offered only after a run** (the run observed, a year, a period) are not
+  settings: they start as they do after any run.
+- A value a copy of the app cannot take (the browser version's limits are lower) is left as it
+  was, and the page says which.
+
+{downloads:settings}
+
+{controls:settings}
+
+A settings file is not the record of a result: every download carries the settings that made
+it (SPEHR & downloads, "What every download carries").
 """),
     Topic("versions", "The desktop program and the browser version", """
 The app runs as a desktop program and in a browser (Shinylive: the same code, compiled to
@@ -287,7 +317,8 @@ Make the two differ to see moves there.
 - **Mystery population** (sidebar). A code picks a real WPP country-year and hides its
   fertility and mortality until you reveal them. Migration stays under your control.
 - **Your own file.** A CSV with one row per age (single years or five-year groups); the page's
-  help gives the columns.
+  help gives the columns. Until a file is chosen the sliders make the schedule and stay on the
+  page; once a file makes it, they go.
 """),
     Topic("pf-projection", "The projection", """
 This is the female-dominant cohort-component method (Preston, Heuveline & Guillot 2001,
@@ -587,7 +618,7 @@ conceptions, pregnancy losses or HIV infections. So:
   share the VAs call AIDS is sensitivity × π + (1 − specificity) × (1 − π). With the starting
   values (80% and 90%) that is 0.8π + 0.1(1 − π): too high when π is below one third, too
   low above it, and 10% even when there is no HIV at all. Deaths with no VA have no cause.
-  (One run › HIV; try "HIV at the start" 0 with "Infection from outside" off.)
+  (One run › HIV; try "HIV at the start" 0 with "Infection from outside" 0.)
 
 **The two ends of the record.** A record starts empty and ends ragged. A death or a move
 after the household's last found visit is never reported, because there is no later visit to
@@ -604,22 +635,22 @@ observation does to the results" has the full table and the reasons):
 |---|---|---|---|
 | Person-years | 82% | 96% | 98% |
 | Births; deaths | 81%; 81% | 96%; 96% | 98%; 98% |
-| Birth rate; death rate | 99.5%; 99% | 100%; 100% | 100%; 100% |
-| Moves in; moves out | 63%; 58% | 85%; 84% | 92%; 92% |
-| Marriages; separations | 64%; 53% | 88%; 83% | 95%; 92% |
-| HIV prevalence from the tests | 100% | 100% | 100% |
-| HIV incidence from the serosurvey | 105% | 102% | 100% |
+| Birth rate; death rate | 100%; 99% | 100%; 100% | 100%; 100% |
+| Moves in; moves out | 75%; 71% | 92%; 91% | 96%; 96% |
+| Marriages; separations | 64%; 52% | 88%; 82% | 95%; 91% |
+| HIV prevalence from the tests | 101.5% | 99.5% | 100% |
+| HIV incidence from the serosurvey | 104% | 102% | 101% |
 
 - **The time lost is at the two ends, and is about (time between rounds) × (2 ÷ found rate − 1)**
   for a person who lives in the area throughout: 0.56 years with the starting fieldwork (two
   rounds a year, 94% found on average), 2.6 years with the sparse one. It is an amount of time,
   not a share: a record twice as long loses half the share.
 - **The formerly married are short whatever the fieldwork:** after one year the record has 5%
-  of people aged 15 and over formerly married where the truth has 19%, after five years 11%
-  against 21%, and dense fieldwork changes this very little. What is missing is the history
+  of people aged 15 and over formerly married where the truth has 18.5%, after five years 10%
+  against 20%, and dense fieldwork changes this very little. What is missing is the history
   before the record.
-- **The verbal autopsy** called 29.9% of deaths AIDS where the true share was 28.1% (the
-  formula gives 29.7%).
+- **The verbal autopsy** called 29.3% of deaths AIDS where the true share was 27.7% (the
+  formula gives 29.4%).
 
 **To see all this at once,** set a poor fieldwork (one round a year, 50 to 60% found) beside a
 good one (four rounds, everyone found) on the same run: neither setting changes the
@@ -692,23 +723,26 @@ VL is viral load (0 to 1), SD sex drive (1 to 5, drawn at birth).
   12.5 years; a faster curve for children under 5). Per-act transmission VL × 0.09 (man to
   woman) or 0.06 (woman to man); mother-to-child at birth 0.2 + 0.8·VL^0.75; death probability
   1 − (1 − background)(1 − VL³); infection from outside the population 0.00015 a month at ages
-  15–48.
+  15–48 (the slider's 1.5 per 10,000).
 - **Background mortality:** the Gwembe table, or the rates of Projection & forecast ›
-  Mortality.
+  Mortality by single years of age.
 
 The paper gives each of these as equations, with the parameter tables.
 """),
     Topic("ps-households", "Households and migration", """
 **Households at the start** are those the household rules above would have made over the base
 population's recorded history (its weddings, separations, deaths and births, replayed in
-order): 546 households, 4.6 people on average. With no HIV that size holds (about 4.5 with
-the default migration). At the default settings it falls, to about 3.5 after 15 years. That
-is a result of HIV, not of the start: HIV breaks up marriages (each separation forms a
+order): 546 households, 4.6 people on average. With no HIV and no migration that size holds;
+with the default migration it settles near 4.3, because some people are then away and adult
+newcomers start households of one. At the default settings it falls, to about 3.4 after 15
+years. Most of that is a result of HIV, not of the start: HIV breaks up marriages (each separation forms a
 household), lowers births and raises deaths.
 
-**Migration,** if on, uses the out- and in-rates of Projection & forecast › Migration. A
-migrant leaves alone and keeps their unions. Arrivals are former residents of the same age and
-sex first, then newcomers. People away age, can die and be infected at random, and their
+**Migration,** if on, uses the out- and in-rates of Projection & forecast › Migration, by
+single years of age (so the peak is the slider's, not a 5-year group's mean). A
+migrant leaves alone and keeps their unions. Arrivals are former residents of the same sex and
+year of age first (someone who is away), then newcomers: about two arrivals in three are
+returners at the default rates. People away age, can die and be infected at random, and their
 unions can end, but they form no unions and have no coital acts.
 
 **Causes of death.** Each death is AIDS or other, by the share of its risk that came from HIV
@@ -724,8 +758,8 @@ starts.
 - So a simulation with no HIV and no migration starts in the model's steady state, and nothing
   in it settles first: 9% of women and 12% of men aged 15–49 are in an affair at the start, as
   in the long run.
-- With the default migration a little does settle, since nobody is away at the start: over 10
-  to 15 years about 2% of people come to be away and household size falls by about 0.15.
+- With the default migration a little does settle, since nobody is away at the start: over 20
+  to 30 years about 4% of people come to be away and household size falls by about 0.3.
 - With HIV the first years do change, because HIV arrives all at once: in the first year many
   marriages with an infected partner break up, and the share married, fertility and household
   size fall. That is the model's result.
@@ -845,7 +879,10 @@ missed.
   infections among those not yet infected (complete history); mother-to-child infections
   (transmitted by the person's mother, at birth in SPEHS), counted apart, with no rate; and
   seroconversions between tests (serosurvey), at most one a person, at risk only while
-  observed.
+  observed. In a run with no HIV the complete history gives prevalence 0 and incidence 0,
+  with everyone at risk: its database says that it holds every infection. A database that
+  does not say so and records no infection leaves both empty, since it cannot tell "no HIV"
+  from "HIV not recorded".
 - **A_Dropped_Influences:** any influence row the analyses could not read (empty if all is
   well).
 """),

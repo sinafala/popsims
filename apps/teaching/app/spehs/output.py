@@ -114,6 +114,9 @@ def build_truth(sim, start_date="2025-01-01"):
     eid = B.events(EV2ET[ev_type], ev_time, ev_obs)
     init = eid[0]
     B.attribute("Event_Texts", init, SP.ET_INITIATE, SP.AT_NAME, "Start of record", init)
+    # a complete history holds every HIV infection of its people: with none, the analyses say
+    # prevalence 0 and incidence 0, not missing (Sam, 2026-12-08; spec 4.7, 4.8, Q2)
+    B.attribute("Event_Texts", init, SP.ET_INITIATE, SP.AT_INFECTIONS, SP.ALL_RECORDED, init)
     place = B.states(SP.ST_PLACE, 1)[0]
     B.influences(init, place, 1)
     B.attribute("State_Texts", place, SP.ST_PLACE, SP.AT_NAME, "Study area", init)

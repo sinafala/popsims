@@ -71,7 +71,7 @@ SCHEDULES = ("fx_src", "s_tfr", "s_zf2", "s_zf3", "srb", "mx_src", "s_zm1", "s_z
 PROJECTION = ("years", "n0", "init", "reps", "seed", "auto")
 RESULTS = ("logy", "rep_show", "pyr_scale", "show_stable")
 OBSERVATION = ("ob_rpy", "ob_months", "ob_found", "ob_start", "ob_npeople", "ob_draw", "ob_pid")
-SPEHS = ("ps_scale", "ps_years", "ps_seed", "ps_seedprev", "ps_incidence",
+SPEHS = ("ps_scale", "ps_years", "ps_seed", "ps_seedprev", "ps_outside",
          "ps_mort", "ps_mig", "ps_rpy", "ps_months", "ps_found", "ps_start", "ps_sero",
          "ps_consent", "ps_va", "ps_va_sens", "ps_va_spec", "ps_period", "ps_ages")
 SCENARIOS = ("sc_years", "sc_scale", "sc_reps", "sc_seed", "sc_mig",
@@ -257,7 +257,7 @@ GUIDES = {
             "years. The Gwembe sample is from before HIV, and the model's marriage odds were "
             "fitted without it. In this run HIV is present: an infected partner makes a "
             "couple much more likely to separate, so fewer are married than in Gwembe. Set "
-            "HIV at the start to 0 and untick Infection from outside to see the fit."),
+            "HIV at the start and Infection from outside to 0 to see the fit."),
             show="Partnerships", run=True),
         Step("Fertility, as HIV arrives", (
             "This run's first-year TFR is {tfr0}; in later years it "

@@ -45,7 +45,7 @@ def test_page_reader():
 def test_the_layout():
     """Three levels (common.PAGES): the sections in the top bar, each section's pages, and the
     guided pages where the guides say they are."""
-    assert PAGE.navsets["main"] == [*PAGES, "About"]
+    assert PAGE.navsets["main"] == [*PAGES, "Settings", "About"]
     for section, (navset, pages) in PAGES.items():
         assert PAGE.navsets[navset] == list(pages), section
     for tab, ((section, page), navset, _run) in guides.TABS.items():

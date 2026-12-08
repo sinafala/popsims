@@ -202,6 +202,58 @@ fn a_family() {
 }
 
 #[test]
+fn a_complete_history_with_no_infection_has_no_hiv_not_missing_values() {
+    // the same family, in a record that says it holds every HIV infection (the attribute 17 of
+    // its Initiate event, "all recorded") [Q2]: no infection is then none, not unknown
+    let mut d = Db(family());
+    d.text(1, 17, "all recorded");
+    let (a, b) = (
+        analyse_default(&d.0, 0, AgeScheme::Five).unwrap(),
+        analyse_default(&family(), 0, AgeScheme::Five).unwrap(),
+    );
+    // prevalence by person-time: 0 where there are person-years, missing where there are none
+    let p = &a.prevalence;
+    assert!(p.person_years.iter().any(|&y| y > 0.0) && p.person_years.contains(&0.0));
+    for k in 0..p.person_years.len() {
+        let want = (p.person_years[k] > 0.0).then_some(0.0);
+        assert_eq!(p.prevalence_person_time[k], want);
+        assert_eq!(p.positive_person_years[k], 0.0);
+    }
+    // recorded infections: everyone at risk for all their observed time, and none infected;
+    // the other sources as before
+    let inc = &a.incidence;
+    let n = p.person_years.len();
+    assert_eq!(inc.source.len(), 3 * n);
+    for k in 0..inc.source.len() {
+        if label(&a, inc.source[k]) == "infections" {
+            let y = p.person_years[k % n];
+            assert_eq!(inc.person_years[k], y);
+            assert_eq!(inc.incidence[k], (y > 0.0).then_some(0.0));
+        } else {
+            assert_eq!(inc.person_years[k], 0.0);
+            assert_eq!(inc.incidence[k], None);
+        }
+        assert_eq!(inc.new_infections[k], 0);
+    }
+    // nothing else moves: the tests' columns and every other table's numbers
+    assert_eq!(p.person_years, b.prevalence.person_years);
+    assert_eq!(p.prevalence_tested, b.prevalence.prevalence_tested);
+    assert_eq!(a.rates.person_years, b.rates.person_years);
+    assert_eq!(a.event_rates.events, b.event_rates.events);
+    // a text of the attribute that is not "all recorded" says nothing
+    let mut d = Db(family());
+    d.text(1, 17, "some");
+    let c = analyse_default(&d.0, 0, AgeScheme::Five).unwrap();
+    assert!(
+        c.prevalence
+            .prevalence_person_time
+            .iter()
+            .all(|x| x.is_none())
+    );
+    assert!(c.incidence.incidence.iter().all(|x| x.is_none()));
+}
+
+#[test]
 fn no_persons_give_empty_tables() {
     let mut d = Db::new();
     d.state(1, 1)

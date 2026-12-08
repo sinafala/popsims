@@ -93,9 +93,12 @@ def test_hiv_at_the_start_is_a_lever():
 
 
 def test_a_scenario_with_no_hiv_has_incidence_zero_not_missing():
-    """No HIV at the start and none from outside: the analysis reports no time at risk when a
-    database records no infection (spec 4.8), which made the incidence surface empty, and an
-    empty surface stopped every 3D panel of the page from drawing (2026-12-08)."""
+    """No HIV at the start and none from outside. The analysis used to report no time at risk
+    when a database recorded no infection, which made the incidence surface empty, and an empty
+    surface stopped every 3D panel of the page from drawing (2026-12-08). The complete history
+    now says that it holds every HIV infection, so the analysis itself gives everyone at risk
+    for all their time, with incidence and prevalence 0 (spec 4.7, 4.8, Q2): `run_one` takes
+    the analysis's tables as they are."""
     v = dict(SC.DEFAULTS, start=0.0, outside=0.0)
     S = SC.combine([SC.run_one(v, 5, s) for s in (1, 2)])
     assert np.nansum(S["lines"]["infections"]) == 0

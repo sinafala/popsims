@@ -26,11 +26,13 @@ import spehs_hdss
 import spehs_rust
 import nuptiality_view
 import provenance
+import scenarios as SC
 import spehs_spehr
 import structure_view
 import yearly
 from common import (PF, PS_SCALE_MAX, constrained, database_refused, goto, grid, guarded,
-                    legend_cols, narrow, num, number, schedules_used, where)
+                    legend_cols, link, narrow, num, number, schedules_used, where)
+from scenarios_tab import lever_slider
 
 # the model the tab runs: the latest (Sam, 2026-12-04: no choice of version in the app)
 MODEL = "v0.3"
@@ -107,11 +109,11 @@ def page(head=None):
                         "SPEHS Gwembe base population)", 1, PS_SCALE_MAX, 1, step=1),
         number("ps_years", "Years recorded"),
         number("ps_seed", "Random seed"),
-        ui.input_slider("ps_seedprev",
-                        "HIV at the start, ages 15–49 (each person by chance, so about)", 0, 30, 10,
-                        step=1, post="%"),
-        ui.input_checkbox("ps_incidence", "Infection from outside (0.00015 a month, 15–48)",
-                          True),
+        # the run's HIV: the same two settings, in the same form and units, as a scenario's
+        # levers on SPEHS › Scenarios (until 2026-12-08 infection from outside was a tick box
+        # here, "0.00015 a month", and a slider there, "per 10,000 a month")
+        lever_slider("ps_seedprev", "start"),
+        lever_slider("ps_outside", "outside"),
         # the two settings that read another section's pages: named by where those are, with
         # a link there and a line on what they now hold
         ui.input_radio_buttons("ps_mort", "Background mortality",
@@ -130,10 +132,19 @@ def page(head=None):
                         step=1, post="%"),
         ui.input_date("ps_start", "Calendar date of year 0", value="2025-01-01"),
         number("ps_sero", "Serosurvey every … rounds (0 = none)"),
-        ui.input_slider("ps_consent", "Consent to an HIV test", 50, 100, 80, step=1, post="%"),
+        # a setting that does nothing is not shown: consent without a serosurvey, the verbal
+        # autopsy's sensitivity and specificity when none is done
+        ui.panel_conditional(
+            "input.ps_sero > 0",
+            ui.input_slider("ps_consent", "Consent to an HIV test", 50, 100, 80, step=1,
+                            post="%")),
         ui.input_slider("ps_va", "Verbal autopsy done", 0, 100, 90, step=5, post="%"),
-        ui.input_slider("ps_va_sens", "VA sensitivity for AIDS", 50, 100, 80, step=1, post="%"),
-        ui.input_slider("ps_va_spec", "VA specificity for AIDS", 50, 100, 90, step=1, post="%"),
+        ui.panel_conditional(
+            "input.ps_va > 0",
+            ui.input_slider("ps_va_sens", "VA sensitivity for AIDS", 50, 100, 80, step=1,
+                            post="%"),
+            ui.input_slider("ps_va_spec", "VA specificity for AIDS", 50, 100, 90, step=1,
+                            post="%")),
         ui.hr(),
         ui.h6("Analysis periods and ages"),
         ui.input_radio_buttons("ps_period", "Periods (AD_Time_Intervals)",
@@ -203,14 +214,16 @@ def page(head=None):
                                      ui.output_ui("ps_kind_ui"),
                                      ui.output_plot("ps_event_rates", height="420px"))),
         ui.nav_panel("One person",
-                     ui.div(number("ps_pid", "Person (simulation key)"),
+                     ui.div(number("ps_pid", "Person (simulation key; the same person as on "
+                                   "Networks)"),
                             ui.output_ui("ps_person"))),
         ui.nav_panel(
             "Networks",
             ui.div(ui.output_plot("ps_networks", height="330px"),
                    ui.output_ui("ps_networks_note"),
                    ui.hr(),
-                   number("ps_gpid", "Person (simulation key)"),
+                   number("ps_gpid", "Person (simulation key; the same person as on One "
+                          "person)"),
                    ui.output_plot("ps_family", height="360px"),
                    ui.output_plot("ps_partner_graph", height="380px"),
                    ui.output_plot("ps_chain", height="260px"),
@@ -246,9 +259,12 @@ def page(head=None):
     return ui.layout_sidebar(controls, ui.div(head, ui.output_ui("ps_placeholder"), tabs))
 
 
-def server(input, params, hidden, hidden_fig):
-    """Register the page's outputs, and return the reactives the guide reads. params: the app's
-    reactive parameter set; hidden: whether rates are hidden (mystery population)."""
+def server(input, params, hidden, hidden_fig, schedules):
+    """Register the page's outputs, and return the reactives the guide reads. params: the
+    projection's parameters (only its fertility, drawn for comparison on Rates); hidden: whether
+    rates are hidden (mystery population); schedules: what SPEHS takes from Projection &
+    forecast's pages, mortality and migration by single years of age
+    (`srv_core.spehs_schedules`)."""
 
     # ---------------------------------------------------------------- links to the schedules
     @reactive.effect
@@ -263,8 +279,19 @@ def server(input, params, hidden, hidden_fig):
 
     @render.ui
     def ps_uses():
-        return schedules_used(params(), hidden(), input.ps_mort() == "tab",
+        return schedules_used(schedules, hidden(), input.ps_mort() == "tab",
                               bool(input.ps_mig()))
+
+    def outside():
+        """Infection from outside, per 10,000 a month (the slider's unit)."""
+        v = input.ps_outside()
+        return SC.DEFAULTS["outside"] if v is None else float(v)
+
+    def used():
+        """The schedules the run takes from Projection & forecast's pages, or None when it
+        takes neither: then nothing of those pages is read, and a fault there cannot stop a
+        run."""
+        return schedules() if input.ps_mort() == "tab" or input.ps_mig() else None
 
     def start_date():
         d = input.ps_start()
@@ -273,24 +300,26 @@ def server(input, params, hidden, hidden_fig):
     def run_settings():
         """Everything the simulation depends on, as it is set now (to say when the results
         are out of date). The HDSS's settings are not here: they apply at once."""
-        p = params()
-        n = int(p["n"])
+        p = used()
         return (num(input, "ps_years"), num(input, "ps_seed"),
-                int(input.ps_scale() or 1), float(input.ps_seedprev() or 0),
-                bool(input.ps_incidence()),
-                np.asarray(p["mx1"], float).tobytes() if input.ps_mort() == "tab" else None,
-                (n, np.asarray(p["out"], float).tobytes(), np.asarray(p["inr"], float).tobytes())
+                int(input.ps_scale() or 1), float(input.ps_seedprev() or 0), outside(),
+                np.asarray(p["mx"], float).tobytes() if input.ps_mort() == "tab" else None,
+                (np.asarray(p["out"], float).tobytes(), np.asarray(p["inr"], float).tobytes())
                 if input.ps_mig() else None)
 
     @reactive.calc
     @reactive.event(input.ps_run)
     def sim():
-        p = params()
-        n = int(p["n"])
-        # by single years, so that infant mortality is not averaged over ages 0-4
-        background = (1, np.asarray(p["mx1"], float)) if input.ps_mort() == "tab" else None
-        migration = ((n, np.asarray(p["out"], float), np.asarray(p["inr"], float))
+        p = used()
+        # by single years of age, so that infant mortality is not averaged over ages 0-4, nor
+        # a migration peak over its 5-year group
+        background = (1, np.asarray(p["mx"], float)) if input.ps_mort() == "tab" else None
+        migration = ((1, np.asarray(p["out"], float), np.asarray(p["inr"], float))
                      if input.ps_mig() else None)
+        # infection from outside is a parameter of the model: the tables with the slider's
+        # value, as a scenario's are made (the model's own tables at its own value)
+        tables = None if outside() == SC.DEFAULTS["outside"] else \
+            SC.params_dir({"outside": outside()}, MODEL)
         ran_with = run_settings()
         t = time.time()
         with ui.Progress() as bar:
@@ -302,11 +331,11 @@ def server(input, params, hidden, hidden_fig):
                                       seed=num(input, "ps_seed"),
                                       scale=int(input.ps_scale() or 1),
                                       seed_prevalence=float(input.ps_seedprev() or 0) / 100.0,
-                                      random_incidence=bool(input.ps_incidence()),
+                                      random_incidence=True, params_dir=tables,
                                       background=background, migration=migration)
         pop.wall = time.time() - t
         pop.ran_with = ran_with
-        pop.app_params = params()
+        pop.app_params = p or {}       # the schedules it was given, with their record
         return pop
 
     def fieldwork():
@@ -600,15 +629,19 @@ def server(input, params, hidden, hidden_fig):
         x = np.arange(len(lab))
         fig, axes = plt.subplots(3, 1, figsize=(10, 9.5), layout=constrained())
         pt, po = rows(At, "A_HIV_Prevalence", kp), rows(Ao, "A_HIV_Prevalence", kp)
+        # with no serosurvey the record has no test: no line of it is drawn, or named
+        fw = fieldwork()
+        sero, none = fw.sero.enabled, "" if fw.sero.enabled else " (no serosurvey)"
         ax = axes[0]
         for s, col in (("Female", COL_F), ("Male", COL_M)):
             k = pt["Sex"] == s
             ax.plot(x, 100 * _f(pt["Prevalence_Person_Time"][k]), color=col, lw=1.3, ls="--",
                     label=f"{s}s, complete history")
             k = po["Sex"] == s
-            ax.plot(x, 100 * _f(po["Prevalence_Tested"][k]), color=col, lw=2, marker="o",
-                    ms=3, label=f"{s}s, serosurvey")
-        ax.set_title(f"HIV prevalence by age (%), {label}")
+            if sero:
+                ax.plot(x, 100 * _f(po["Prevalence_Tested"][k]), color=col, lw=2, marker="o",
+                        ms=3, label=f"{s}s, serosurvey")
+        ax.set_title(f"HIV prevalence by age (%), {label}{none}")
         ax.legend(**LEGEND, ncol=2)
         it, io = rows(At, "A_HIV_Incidence", kp), rows(Ao, "A_HIV_Incidence", kp)
         ax = axes[1]
@@ -617,9 +650,10 @@ def server(input, params, hidden, hidden_fig):
             ax.plot(x, _f(it["Incidence_per_1000"][k]), color=col, lw=1.3, ls="--",
                     label=f"{s}s, complete history")
             k = (io["Sex"] == s) & (io["Source"] == "serosurvey")
-            ax.plot(x, _f(io["Incidence_per_1000"][k]), color=col, lw=2, marker="o", ms=3,
-                    label=f"{s}s, serosurvey")
-        ax.set_title(f"HIV incidence by age (per 1,000 person-years at risk), {label}")
+            if sero:
+                ax.plot(x, _f(io["Incidence_per_1000"][k]), color=col, lw=2, marker="o", ms=3,
+                        label=f"{s}s, serosurvey")
+        ax.set_title(f"HIV incidence by age (per 1,000 person-years at risk), {label}{none}")
         ax.legend(**LEGEND, ncol=2)
         # with single years of age there are too many groups to label each one
         every = max(1, len(lab) // 25)
@@ -639,8 +673,10 @@ def server(input, params, hidden, hidden_fig):
         nv = eo["Events"][eo["Event_Kind"] == "Death (VA): no VA"].sum()
         xx = np.arange(2)
         ax.bar(xx - 0.2, tv, 0.4, color=COL_TRUE, label="Complete history (true cause)")
-        ax.bar(xx + 0.2, ov, 0.4, color=COL_STO, label=f"Verbal autopsy ({int(nv):,} recorded "
-               "deaths without one)")
+        # with no verbal autopsy there is no bar, and no death "without one" to count
+        va = (f"Verbal autopsy ({int(nv):,} recorded deaths without one)"
+              if fw.va.enabled else "Verbal autopsy: none done (set to 0%)")
+        ax.bar(xx + 0.2, ov, 0.4, color=COL_STO, label=va)
         ax.set_xticks(xx)
         ax.set_xticklabels(["AIDS", "Other causes"])
         ax.set_title(f"Deaths by cause, {label}")
@@ -758,9 +794,18 @@ def server(input, params, hidden, hidden_fig):
         kp, label = period()
         ag = Ao["AD_Age_Groups"]
         edges = np.append(ag["Start_Age"], min(float(ag["Stop_Age"][-1]), 105.0))
-        p = pop.app_params
-        ages = np.asarray(p["ages"], float)
-        e_in = np.append(ages, ages[-1] + p["n"])
+        # The projection's fertility, for comparison only (SPEHS does not use it): as its
+        # page has it now, not as it was when SPEHS ran. A fault on that page (a bad file)
+        # leaves the line out and does not stop this view.
+        fx_in = None
+        if not hidden():        # a hidden mystery population's fertility is not drawn
+            try:
+                p = params()
+                ages = np.asarray(p["ages"], float)
+                fx_in = (np.asarray(p["fx"], float), np.append(ages, ages[-1] + p["n"]),
+                         float(p["n"] * np.sum(p["fx"])))
+            except Exception:  # noqa: BLE001 - the Fertility page says what is wrong with it
+                fx_in = None
         rt, ro = rows(At, "A_Time_Sex_Age_Rates", kp), rows(Ao, "A_Time_Sex_Age_Rates", kp)
         order = {g: i for i, g in enumerate(ag["Age_Group"])}
 
@@ -800,9 +845,9 @@ def server(input, params, hidden, hidden_fig):
             ax.legend(**LEGEND, loc="upper left")
             ax.grid(alpha=0.25)
         ax = axes[2]
-        if not hidden():        # a hidden mystery population's fertility is not drawn
-            ax.stairs(p["fx"], e_in, color=COL_DET, lw=2.6,
-                      label="The projection's fertility (for comparison)")
+        if fx_in is not None:
+            ax.stairs(fx_in[0], fx_in[1], color=COL_DET, lw=2.6,
+                      label="The projection's fertility now (for comparison)")
         tfr = {}
         for name, r, kw in (("truth", rt, dict(color=COL_TRUE, lw=1.3, ls="--",
                                                 label="Complete history (truth)")),
@@ -814,7 +859,7 @@ def server(input, params, hidden, hidden_fig):
         y = np.nan_to_num(by_age(ro, "Male", "Fx_per_1000"))
         ax.stairs(y, edges, color=COL_M, lw=1.2, label="Men, observed (fathers' births)")
         ax.set_xlim(10, 75)
-        ax.set_title(fertility_title(label, None if hidden() else p["n"] * p["fx"].sum(),
+        ax.set_title(fertility_title(label, fx_in[2] if fx_in is not None else None,
                                      tfr["truth"], tfr["observed"]))
         ax.set_xlabel("Age")
         ax.set_ylabel("Births per woman-year")
@@ -888,24 +933,37 @@ def server(input, params, hidden, hidden_fig):
             out[name] = dict(zip(n["State_ID"][k].tolist(), n["State_Number"][k].tolist()))
         return out
 
+    # One person, chosen in either of two views (One person, Networks): each has a box, and a
+    # key typed in one goes to the other (until 2026-12-08 the two boxes were separate, and
+    # each view showed its own person).
+    person_shown = reactive.value(0)
+
+    def person():
+        return max(0, int(person_shown() or 0))
+
+    show_person = link(input, person_shown, ("ps_pid", "ps_gpid"),
+                       lambda i: None if input[i]() is None else num(input, i),
+                       lambda i, key: ui.update_numeric(i, value=key))
+
     @reactive.effect
     @reactive.event(sim)
     @guarded
     def _default_person():
-        # after each run (only then: not when the periods change), show someone with a full
-        # life: the most events in the complete history (marriages, births, affairs,
+        # after each run (only then: not when the periods change), show someone whose family,
+        # partners and infection draw readably on Networks; if there is none, someone with a
+        # full life: the most events in the complete history (marriages, births, affairs,
         # moves...), the lowest key among ties
-        h = truth_a()["A_Observed_Event_Histories"]
-        keys = [k for k, kind in zip(h["Person_Key"].tolist(), h["Kind"])
-                if kind is not None and k is not None]
-        if keys:
-            counts = np.bincount(np.asarray(keys, dtype=np.intp))   # intp: int32 in Pyodide
-            ui.update_numeric("ps_pid", value=int(np.argmax(counts)))
-        # the Networks panel: someone whose family, partners and infection draw readably
         x = networks.example_person(truth_a(), networks.infection_types(dbs()["truth"]))
         key = graph_people()["truth"].get(x, (None, None))[0] if x is not None else None
+        if key is None:
+            h = truth_a()["A_Observed_Event_Histories"]
+            keys = [k for k, kind in zip(h["Person_Key"].tolist(), h["Kind"])
+                    if kind is not None and k is not None]
+            if keys:
+                counts = np.bincount(np.asarray(keys, dtype=np.intp))   # intp: int32, Pyodide
+                key = int(np.argmax(counts))
         if key is not None:
-            ui.update_numeric("ps_gpid", value=key)
+            show_person(int(key))
 
     def interval_rows(A, key):
         iv = A["A_Observed_Intervals"]
@@ -933,7 +991,7 @@ def server(input, params, hidden, hidden_fig):
     @render.ui
     def ps_person():
         pop = sim()
-        i = num(input, "ps_pid")
+        i = person()
         P = pop.P
         if not (0 <= i < P.n):
             return ui.p(f"Keys go up to {P.n - 1:,}.", class_="text-muted")
@@ -1038,18 +1096,32 @@ def server(input, params, hidden, hidden_fig):
 
     # ---------------------------------------------------------------- nuptiality
 
-    def nyear():
+    # One year, chosen in either of two views (Structure's counts, Partnerships' marital
+    # status): each has a chooser, and a year picked in one is the other's too (until
+    # 2026-12-08 they were separate).
+    year_shown = reactive.value(None)
+
+    def year():
         ys = structure_view.years(structure_a()["truth"])
-        y = input.ps_nyear() if "ps_nyear" in input else None
+        y = year_shown()
         return y if y in ys else ys[len(ys) // 2]
+
+    nyear = syear = year
+
+    link(input, year_shown, ("ps_syear", "ps_nyear"), lambda i: input[i](),
+         lambda i, y: ui.update_select(i, selected=y))
+
+    def year_select(id, label):
+        ys = structure_view.years(structure_a()["truth"])
+        with reactive.isolate():
+            y = year()
+        return ui.input_select(id, label, ys, selected=y)
 
     @render.ui
     def ps_nyear_ui():
         if not input.ps_run():
             return None
-        ys = structure_view.years(structure_a()["truth"])
-        return ui.input_select("ps_nyear", "Marital status on 1 January of", ys,
-                               selected=ys[len(ys) // 2])
+        return year_select("ps_nyear", "Marital status on 1 January of")
 
     @render.plot(alt="Proportions currently married by age, women and men, on 1 January of the "
                      "chosen year: the complete history, the record and the Gwembe sample")
@@ -1203,18 +1275,11 @@ def server(input, params, hidden, hidden_fig):
             return {"truth": truth_a(), "observed": obs_a()}
         return {name: spehs_spehr.analyse(T, 1, "five") for name, T in dbs().items()}
 
-    def syear():
-        ys = structure_view.years(structure_a()["truth"])
-        y = input.ps_syear() if "ps_syear" in input else None
-        return y if y in ys else ys[len(ys) // 2]
-
     @render.ui
     def ps_syear_ui():
         if not input.ps_run():
             return None
-        ys = structure_view.years(structure_a()["truth"])
-        return ui.input_select("ps_syear", "Year (the counts are on 1 January)", ys,
-                               selected=ys[len(ys) // 2])
+        return year_select("ps_syear", "Year (the counts are on 1 January)")
 
     @render.plot(alt="Age-sex pyramids on 1 January of the chosen year: the complete history "
                      "and what the HDSS recorded")
@@ -1299,7 +1364,7 @@ def server(input, params, hidden, hidden_fig):
 
     def graph_ids():
         """The chosen person's Person_ID in each database (None if not in it)."""
-        key = num(input, "ps_gpid")
+        key = person()
         return {name: next((pid for pid, (k, _) in who.items() if k == key), None)
                 for name, who in graph_people().items()}
 

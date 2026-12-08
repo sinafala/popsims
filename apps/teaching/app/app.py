@@ -1,7 +1,8 @@
 """Population Simulators: the projection and the forecast, and SPEHS (one run, or two scenarios),
 each observed by a simulated HDSS. Three levels: a section for each simulator (the top bar), its
 pages (a row of pills) and their views (card tabs); common.PAGES lists them. Then the Guide (how
-to use the app and how the simulators work, guide.py) and About (authors, licences, this copy).
+to use the app and how the simulators work, guide.py), Settings (save every setting to a file,
+and load one: settings.py) and About (authors, licences, this copy).
 
 Run locally:   shiny run app/app.py
 Static site:   shinylive export app site --template-params '{"title": "Pop Sims"}'
@@ -20,6 +21,7 @@ import help  # noqa: E402
 import inputs  # noqa: E402
 import page_inputs  # noqa: E402
 import scenarios_tab  # noqa: E402
+import settings  # noqa: E402
 import spehs_tab  # noqa: E402
 from rust import demog  # noqa: E402
 from shiny import App, ui  # noqa: E402
@@ -51,6 +53,15 @@ def nudge_grid(prefix, groups):
                         f"margin-left:{AX_LEFT * 100:.1f}%;margin-right:{(1 - AX_RIGHT) * 100:.1f}%;")
 
 
+def sliders_shown(prefix):
+    """The JavaScript condition for a schedule page's sliders: shown while they make the
+    schedule, which is until a file does ("My own file" with a file chosen: the server says so
+    in `output.<prefix>_from`, since the browser does not know whether a file is there). Until
+    2026-12-08 they were hidden as soon as "My own file" was chosen, though with no file yet
+    they still made the schedule."""
+    return f"output.{prefix}_from !== 'file'"
+
+
 def source_controls(prefix, kind, help_text):
     # a mystery population has its own fertility and mortality: while it is on, the controls
     # that would set them (the source, the file, the nudges) are not shown, since they would do
@@ -65,7 +76,8 @@ def source_controls(prefix, kind, help_text):
         ui.panel_conditional(
             f"input.{prefix}_src === 'upload' && ({free})",
             ui.input_file(f"{prefix}_file", "Upload a CSV", accept=[".csv"]),
-            ui.help_text(help_text + " Until a file is chosen, the sliders' schedule is used.")),
+            ui.help_text(help_text + " Until a file is chosen, the sliders below make the "
+                         "schedule.")),
         ui.panel_conditional(
             "false" if prefix == "nu" else "input.mystery",
             ui.help_text("A mystery population is on (sidebar): its fertility and mortality "
@@ -118,7 +130,7 @@ fert_controls = source_controls(
     "slider below). Ages are "
     "lower bounds of 1- or 5-year groups; ages not listed get zero.") + [
     ui.panel_conditional(
-        "input.fx_src === 'model' && !input.mystery",
+        f"{sliders_shown('fx')} && !input.mystery",
         ui.input_slider("s_tfr", "Total fertility rate (level)", 0.5, 8.0, 3.5, step=0.1),
         ui.input_slider("s_zf2", FERT_LABELS[0], *demog.svd_z_range("fert", 1), 0.0,
                         step=0.1),
@@ -126,17 +138,20 @@ fert_controls = source_controls(
                         step=0.1)),
     # a mystery population has its own fertility, mortality and sex ratio at birth: the
     # sliders would do nothing, so they are hidden while it is on
+    # and so does a file with a column srb: the slider is hidden, and a line gives the file's
     ui.panel_conditional(
-        "!input.mystery",
+        "!input.mystery && output.srb_from !== 'file'",
         ui.input_slider("srb", "Sex ratio at birth (males per female)", 1.00, 1.10, 1.05,
                         step=0.005)),
+    ui.panel_conditional("!input.mystery && output.srb_from === 'file'",
+                         ui.output_ui("srb_note")),
 ]
 
 mort_controls = source_controls(
     "mx", "mortality", "Columns: age, mx_female, mx_male (deaths per person-year). Ages start "
     "at 0 and are lower bounds of 1- or 5-year groups; the last row is the open group.") + [
     ui.panel_conditional(
-        "input.mx_src === 'model' && !input.mystery",
+        f"{sliders_shown('mx')} && !input.mystery",
         ui.input_slider("s_zm1", MORT_LABELS[0], *demog.svd_z_range("mort", 0), 0.0,
                         step=0.1),
         ui.input_slider("s_zm2", MORT_LABELS[1], *demog.svd_z_range("mort", 1), 0.0,
@@ -151,7 +166,7 @@ mig_controls = source_controls(
     "resident person-year). Ages start at 0. A file with net rates (age, nu_female, nu_male) "
     "also works: positive values become in-migration, negative ones out-migration.") + [
     ui.panel_conditional(
-        "input.nu_src === 'model'",
+        sliders_shown("nu"),
         ui.input_slider("g_out", "Peak out-migration rate (per 1,000 per year)", 0.0, 40.0,
                         15.0, step=0.5),
         ui.input_slider("g_in", "Peak in-migration rate (per 1,000 residents per year)", 0.0,
@@ -184,7 +199,10 @@ sidebar = ui.sidebar(
     number("reps", "Number of forecast runs"),
     number("seed", "Random seed"),
     ui.input_checkbox("auto", "Re-run when inputs change", True),
-    ui.input_action_button("run", "Run the forecast", class_="btn-primary"),
+    # while the forecast re-runs by itself the button would do nothing: not shown
+    ui.panel_conditional(
+        "!input.auto",
+        ui.input_action_button("run", "Run the forecast", class_="btn-primary")),
     ui.output_ui("stale_note"),
     ui.hr(),
     ui.input_checkbox("mystery", "Mystery population", False),
@@ -209,7 +227,9 @@ def surface_page(prefix, title):
         ui.layout_columns(
             ui.input_select(f"{prefix}_a", "A", SURFACE_SOURCES, selected="ccpm"),
             ui.input_select(f"{prefix}_b", "B", SURFACE_SOURCES, selected="mean"),
-            number(f"{prefix}_run", "Run (for one forecast run)"),
+            # the run's number matters only while A or B shows one forecast run
+            ui.panel_conditional(f"input.{prefix}_a === 'run' || input.{prefix}_b === 'run'",
+                                 number(f"{prefix}_run", "Forecast run shown")),
             ui.input_select(f"{prefix}_sex", "Sex", {"both": "Both sexes", "female": "Female",
                                                      "male": "Male"}),
             col_widths=(3, 3, 3, 3)),
@@ -342,12 +362,15 @@ spehs = section_pages(
     ui.nav_panel("One run", spehs_tab.page(head("ps"))),
     ui.nav_panel("Scenarios", scenarios_tab.page(head("sc"))))
 
+settings_page = settings.page()
+
 app_ui = ui.page_navbar(
     ui.nav_panel(PF, projection),
     ui.nav_panel(PS, spehs),
     # the Guide gives each control's range and starting value as the two sections above have them
     ui.nav_panel(PG, section_pages(
-        PG, *guide.panels(page_inputs.read(ui.TagList(projection, spehs))))),
+        PG, *guide.panels(page_inputs.read(ui.TagList(projection, spehs, settings_page))))),
+    ui.nav_panel("Settings", settings_page),
     ui.nav_panel("About", ui.div(ui.markdown(ABOUT), class_="about-text")),
     title="Population Simulators",
     fillable=False,
@@ -371,10 +394,12 @@ def server(input, output, session):
     srv_inputs.register(input, output, session, ctx)
     srv_results.register(input, output, session, ctx)
     srv_observation.register(input, output, session, ctx)
-    ctx.spehs = spehs_tab.server(input, ctx.params, ctx.hidden, ctx.hidden_fig)
-    ctx.scenarios = scenarios_tab.server(input, session, ctx.params)
+    ctx.spehs = spehs_tab.server(input, ctx.params, ctx.hidden, ctx.hidden_fig,
+                                 ctx.spehs_schedules)
+    ctx.scenarios = scenarios_tab.server(input, session, ctx.spehs_schedules)
     srv_export.register(input, output, session, ctx)
     guides.server(input, session, PAGE, ctx)
+    settings.server(input, PAGE, ctx)
     guide.server(input)
 
 

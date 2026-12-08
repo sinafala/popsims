@@ -112,7 +112,8 @@ HELP = {
               "the record with the complete history."),
         how=("Set the rounds per year (default {ob_rpy}), the months of fieldwork in a round "
              "and the range of the share found in a round.",
-             "Choose the forecast run to observe (the forecast must have run).",
+             "Choose the forecast run to observe (the forecast must have run). It is the "
+             "run of Export's one-run tables too: the two pages share the choice.",
              "Choose a view: the Lexis diagram, coverage, death and fertility rates, one "
              "person's record, or the rounds."),
         read=("Rates are shown three ways: the input, the rate from the complete history "
@@ -128,7 +129,8 @@ HELP = {
               "by month, then a simulated HDSS that visits the households. The views compare "
               "what the HDSS recorded with what happened."),
         how=("Set the run in the sidebar: the starting population, the years recorded "
-             "(default {ps_years}), the seed, HIV at the start, "
+             "(default {ps_years}), the seed, HIV at the start and infection from outside "
+             "(the same two settings as a scenario's on Scenarios), "
              "and whether mortality and migration come from Projection & forecast's pages.",
              "Set the fieldwork: rounds a year, the share of households found, the serosurvey "
              "and verbal autopsies.",

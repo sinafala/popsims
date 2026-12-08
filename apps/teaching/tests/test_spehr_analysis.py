@@ -705,6 +705,90 @@ def test_mother_to_child_by_source():
     assert risk.sum() == pytest.approx(61 * 86400 / 31557600)  # 1 August to 1 October 2025
 
 
+def _without_the_text(tabs):
+    """`tabs` without the text that says every HIV infection is recorded (attribute 17 of the
+    Initiate event, "all recorded"): the database as one written before SPEHS-5."""
+    x = tabs["Event_Texts"]
+    keep = ~((np.asarray(x["Attribute_Type_ID"]) == spehr.AT_INFECTIONS)
+             & (np.asarray(x["Event_Text"], object) == spehr.ALL_RECORDED))
+    assert (~keep).sum() == 1
+    return dict(tabs, Event_Texts={k: np.asarray(v)[keep] for k, v in x.items()})
+
+
+def _bits(x):
+    x = np.asarray(x)
+    return repr(x.tolist()).encode() if x.dtype == object else x.tobytes()
+
+
+def _hiv(a):
+    """The HIV tables' numbers: person-years, positive person-years and prevalence by
+    person-time (4.7), and the time at risk, new infections and incidence of each source
+    (4.8), as floats (missing: NaN)."""
+    p, i = a["A_HIV_Prevalence"], a["A_HIV_Incidence"]
+    out = {"py": np.asarray(p["Person_Years"], float),
+           "pos": np.asarray(p["Positive_Person_Years"], float),
+           "prev": np.asarray(p["Prevalence_Person_Time"], float)}
+    for s in ("infections", "mother-to-child", "serosurvey"):
+        m = np.asarray(i["Source"], object) == s
+        out[s] = {c: np.asarray(i[c], float)[m]
+                  for c in ("Person_Years_At_Risk", "New_Infections", "Incidence_per_1000")}
+    return out
+
+
+def test_a_complete_history_with_no_hiv_says_zero_not_missing():
+    """[Q2] (Sam, 2026-12-08). A complete history says that it holds every HIV infection of its
+    people (the attribute 17 of its Initiate event, "all recorded"), so with no infection there
+    is no HIV: prevalence by person-time is 0 wherever there are person-years, everyone is at
+    risk for all their observed time, and incidence is 0, in both implementations. The HDSS's
+    database of the same run does not say so (it cannot tell "no HIV" from "HIV not recorded"):
+    its prevalence by person-time and its time at risk stay missing and zero, as does the
+    complete history's own if the text is taken out. A database that records an infection gets
+    the same tables with the text as without it, bit for bit."""
+    dbs = databases("v0.3-6years-noincidence", "default")
+    for tabs in dbs.values():                        # no infection in either database
+        assert not (np.asarray(tabs["Influences"]["Influence_Type_ID"]) == 62).any()
+    says = lambda tabs: bool(  # noqa: E731
+        (np.asarray(tabs["Event_Texts"]["Attribute_Type_ID"]) == spehr.AT_INFECTIONS).any())
+    assert says(dbs["truth"]) and not says(dbs["observed"])
+    for analyse in (RS.analyse, study.analyse):
+        h = _hiv(analyse(dbs["truth"], 1, "five"))
+        some = h["py"] > 0
+        assert some.any() and not some.all()
+        assert not h["pos"].any()
+        np.testing.assert_array_equal(h["prev"], np.where(some, 0.0, np.nan))
+        inf = h["infections"]
+        np.testing.assert_array_equal(inf["Person_Years_At_Risk"], h["py"])
+        assert not inf["New_Infections"].any()
+        np.testing.assert_array_equal(inf["Incidence_per_1000"], np.where(some, 0.0, np.nan))
+        for s in ("mother-to-child", "serosurvey"):  # no infection, and no test in the truth
+            assert not h[s]["Person_Years_At_Risk"].any() and not h[s]["New_Infections"].any()
+            assert np.isnan(h[s]["Incidence_per_1000"]).all()
+        # the HDSS's database, and the complete history without the text: as before
+        for tabs in (dbs["observed"], _without_the_text(dbs["truth"])):
+            h = _hiv(analyse(tabs, 1, "five"))
+            assert (h["py"] > 0).any() and np.isnan(h["prev"]).all()
+            assert not h["infections"]["Person_Years_At_Risk"].any()
+            assert np.isnan(h["infections"]["Incidence_per_1000"]).all()
+    old = _without_the_text(dbs["truth"])
+    check(RS.analyse(old, 1, "five"), study.analyse(old, 1, "five"), "no HIV, without the text")
+    # with an infection recorded the text changes nothing but the Detail of the start of the
+    # record in the event histories, where it is shown as every event's texts are
+    tabs = databases("v0.3", "default")["truth"]
+    assert (np.asarray(tabs["Influences"]["Influence_Type_ID"]) == 62).any() and says(tabs)
+    for analyse in (RS.analyse, study.analyse):
+        a, b = analyse(tabs, 1, "five"), analyse(_without_the_text(tabs), 1, "five")
+        assert list(a) == list(b)
+        for t in a:
+            assert list(a[t]) == list(b[t]), t
+            for c in a[t]:
+                if (t, c) != ("A_Observed_Event_Histories", "Detail"):
+                    assert _bits(a[t][c]) == _bits(b[t][c]), (analyse.__module__, t, c)
+        d = [np.asarray(x["A_Observed_Event_Histories"]["Detail"], object) for x in (a, b)]
+        differ = d[0] != d[1]
+        assert set(d[0][differ]) == {"Name: Start of record; HIV infections: all recorded"}
+        assert set(d[1][differ]) == {"Name: Start of record"}
+
+
 def test_graph_extracts():
     """The graph case's extracts (both implementations, as test_edge_cases keeps them equal)."""
     a = RS.analyse(edge_cases()["graph-relations-kin-partners"], 0, "standard")
