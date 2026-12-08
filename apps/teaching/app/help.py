@@ -133,7 +133,7 @@ HELP = {
               "by month, then a simulated HDSS that visits the households. The sub-tabs compare "
               "what the HDSS recorded with what happened."),
         how=("Set the run in the sidebar: the starting population, the years recorded "
-             "(default {ps_years}), the burn-in before the record, the seed, HIV at the start, "
+             "(default {ps_years}), the seed, HIV at the start, "
              "and whether mortality and migration come from their tabs.",
              "Set the fieldwork: rounds a year, the share of households found, the serosurvey "
              "and verbal autopsies.",
@@ -148,8 +148,8 @@ HELP = {
         limits=("Fertility comes from the model's coital acts and fecundability (Gwembe "
                 "parameters), not from the Fertility tab. The base population is in the model's "
                 "steady state with no HIV, so with HIV the first years change: marriages "
-                "break up, and the share married, fertility and household size fall. A burn-in "
-                "does not remove this, because HIV is put in when the record starts. The rates "
+                "break up, and the share married, fertility and household size fall. That is "
+                "the model's result, not a quirk of the start. The rates "
                 "are fixed over time (no treatment or prevention yet)."),
         about="SPEHS (SPEHS tab); SPEHR databases"),
     "sc": TabHelp(

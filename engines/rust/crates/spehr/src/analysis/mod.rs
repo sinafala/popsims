@@ -644,7 +644,8 @@ pub fn analyse(db: &Database, params: Params) -> Result<Analysis, String> {
         graph::GENERATIONS,
         &mut strings,
     );
-    let partners = graph::partners(db, &persons);
+    let before = graph::stopped_before_record(db, &codes, &inf);
+    let partners = graph::partners(db, &persons, &before);
     let networks = graph::networks(&partners);
 
     // 4.17, the sources of infection: each infection observed (as an event, 2.8), at its time

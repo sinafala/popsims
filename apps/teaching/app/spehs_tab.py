@@ -15,6 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
 from shiny import reactive, render, ui
+from shiny.types import SilentException
 
 from spehs import hdss, spehr, study
 from spehs import population as S
@@ -28,8 +29,8 @@ import provenance
 import spehs_spehr
 import structure_view
 import yearly
-from common import (PS_SCALE_MAX, database_refused, grid, guarded, legend_cols, narrow, num,
-                    number)
+from common import (PS_SCALE_MAX, constrained, database_refused, grid, guarded, legend_cols,
+                    narrow, num, number)
 
 # the model the tab runs: the latest (Sam, 2026-12-04: no choice of version in the app)
 MODEL = "v0.3"
@@ -96,12 +97,11 @@ def page(head=None):
         ui.input_slider("ps_scale", "Starting population (copies of the 2,524 people of the "
                         "SPEHS Gwembe base population)", 1, PS_SCALE_MAX, 1, step=1),
         number("ps_years", "Years recorded"),
-        number("ps_burnin", "Burn-in years before the record"),
         number("ps_seed", "Random seed"),
         ui.input_slider("ps_seedprev",
                         "HIV at the start, ages 15–49 (each person by chance, so about)", 0, 30, 10,
                         step=1, post="%"),
-        ui.input_checkbox("ps_incidence", "Random HIV incidence (0.00015 a month, 15–48)",
+        ui.input_checkbox("ps_incidence", "Infection from outside (0.00015 a month, 15–48)",
                           True),
         ui.input_radio_buttons("ps_mort", "Background mortality",
                                {"gwembe": "Gwembe (SPEHS)", "tab": "Mortality tab"}),
@@ -109,7 +109,8 @@ def page(head=None):
         ui.hr(),
         ui.h6("Fieldwork"),
         number("ps_rpy", "Rounds per year"),
-        ui.input_slider("ps_months", "Fieldwork per round (months)", 0.5, 12.0, 3.0, step=0.5),
+        ui.input_slider("ps_months", "Fieldwork per round (months; at most the time "
+                        "between rounds)", 0.5, 12.0, 3.0, step=0.5),
         ui.input_slider("ps_found", "Share of households found in a round", 50, 100, (90, 98),
                         step=1, post="%"),
         ui.input_date("ps_start", "Calendar date of year 0", value="2025-01-01"),
@@ -143,7 +144,11 @@ def page(head=None):
                                               {"truth": "Complete history",
                                                "observed": "What the HDSS recorded"},
                                               inline=True),
-                       ui.download_button("ps_ydl", "Download (CSV, in a zip)", class_="btn-sm"),
+                       # nothing to download before a run
+                       ui.panel_conditional(
+                           "input.ps_run > 0",
+                           ui.download_button("ps_ydl", "Download (CSV, in a zip)",
+                                              class_="btn-sm")),
                        col_widths=(9, 3), fill=False),
                    ui.output_ui("ps_year_table"))),
         ui.nav_panel(
@@ -216,7 +221,9 @@ def page(head=None):
                     ui.input_radio_buttons("ps_tfmt", "Format",
                                            {"csv": "CSV", "json": "JSON (an array of rows)"}),
                     col_widths=(7, 5), fill=False),
-                ui.download_button("ps_tdl", "Download table", class_="btn-primary"),
+                ui.panel_conditional(
+                    "input.ps_run > 0",
+                    ui.download_button("ps_tdl", "Download table", class_="btn-primary")),
                 ui.output_ui("ps_export_note"))),
         id="ps_tabs",
     )
@@ -236,7 +243,7 @@ def server(input, params, hidden, hidden_fig):
         are out of date). The HDSS's settings are not here: they apply at once."""
         p = params()
         n = int(p["n"])
-        return (num(input, "ps_years"), num(input, "ps_burnin"), num(input, "ps_seed"),
+        return (num(input, "ps_years"), num(input, "ps_seed"),
                 int(input.ps_scale() or 1), float(input.ps_seedprev() or 0),
                 bool(input.ps_incidence()),
                 np.asarray(p["mx1"], float).tobytes() if input.ps_mort() == "tab" else None,
@@ -259,7 +266,7 @@ def server(input, params, hidden, hidden_fig):
                     detail="large or long runs take up to a minute")
             pop = spehs_rust.simulate(model=MODEL,
                                       years=num(input, "ps_years"),
-                                      burnin=num(input, "ps_burnin"),
+                                      burnin=0,     # the start is the model's steady state
                                       seed=num(input, "ps_seed"),
                                       scale=int(input.ps_scale() or 1),
                                       seed_prevalence=float(input.ps_seedprev() or 0) / 100.0,
@@ -328,7 +335,12 @@ def server(input, params, hidden, hidden_fig):
         have the same labels, but its last runs to the end of the record (a little after the
         last visit); its periods are matched by position."""
         labels = list(obs_a()["AD_Time_Intervals"]["Time_Interval"])
-        sel = input.ps_tsel()
+        # the selector is drawn in the sidebar, which is folded away on a narrow screen: until
+        # it exists, the first period is shown (the plots were blank there: audit 2026-12-07)
+        try:
+            sel = input.ps_tsel()
+        except SilentException:
+            sel = None
         k = labels.index(sel) if sel in labels else 0
         return k, labels[k]
 
@@ -349,12 +361,13 @@ def server(input, params, hidden, hidden_fig):
 
     @render.ui
     def ps_dl_ui():
-        if input.ps_run():
-            note = database_refused(
-                person_years(sim()),
-                "Use fewer copies of the starting population or fewer years, and run again.")
-            if note is not None:
-                return note
+        if not input.ps_run():
+            return ui.help_text("Press Run SPEHS first: there is nothing to download yet.")
+        note = database_refused(
+            person_years(sim()),
+            "Use fewer copies of the starting population or fewer years, and run again.")
+        if note is not None:
+            return note
         return ui.download_button("ps_dl", "Download database", class_="btn-primary")
 
     @render.ui
@@ -485,12 +498,11 @@ def server(input, params, hidden, hidden_fig):
                   ["HIV infections", f"{ev['infections']:,}"],
                   ["Out-migrations", f"{ev['out']:,}"],
                   ["In-migrations", f"{ev['in']:,}"]]
-        note = "Model " + ", ".join(pop.p.switches.on()) + " (the Rust engine)."
         return ui.div(ui.layout_columns(
             html_table(["", "Start", "End"], rows_),
             html_table(["Events in the area over the record (complete history)", "Number"],
                        events),
-            col_widths=(7, 5)), ui.p(note, class_="text-muted", style="font-size:0.85rem"))
+            col_widths=(7, 5)))
 
     # ---------------------------------------------------------------- partnerships
 
@@ -514,7 +526,8 @@ def server(input, params, hidden, hidden_fig):
                             label=f"{lab}, {what}")
         ax.set_title("By age at the end (%)")
         ax.set_xlabel("Age")
-        ax.legend(**LEGEND)
+        # below the axes: inside, the legend sat on the curves
+        ax.legend(**LEGEND, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2)
         ax = axes[0, 1]
         nw = P.view("n_marr")[res & (sex == MALE) & (P.view("n_marr") > 0)]
         if len(nw):
@@ -538,7 +551,7 @@ def server(input, params, hidden, hidden_fig):
             if len(d):
                 ax.hist(np.minimum(d, 60), bins=np.arange(0, 62, 2), histtype="step", lw=1.6,
                         color=col, label=f"{lab} ({k.sum():,} ended)", density=True)
-        ax.set_title("Length of partnerships that ended by separation (months)")
+        ax.set_title("Ended by separation: length (months)")
         ax.legend(**LEGEND)
         for a in axes.ravel():
             a.grid(alpha=0.25)
@@ -548,14 +561,12 @@ def server(input, params, hidden, hidden_fig):
 
     @render.plot(alt="HIV prevalence and incidence by age from the complete history and the serosurvey, and deaths by cause")
     def ps_hiv():
-        if hidden():
-            return hidden_fig("Mystery population: rates are hidden.")
         kp, label = period()
         At, Ao = truth_a(), obs_a()
         ag = Ao["AD_Age_Groups"]
         lab = list(ag["Age_Group"])
         x = np.arange(len(lab))
-        fig, axes = plt.subplots(3, 1, figsize=(10, 9.5), layout="constrained")
+        fig, axes = plt.subplots(3, 1, figsize=(10, 9.5), layout=constrained())
         pt, po = rows(At, "A_HIV_Prevalence", kp), rows(Ao, "A_HIV_Prevalence", kp)
         ax = axes[0]
         for s, col in (("Female", COL_F), ("Male", COL_M)):
@@ -578,10 +589,15 @@ def server(input, params, hidden, hidden_fig):
                     label=f"{s}s, serosurvey")
         ax.set_title(f"HIV incidence by age (per 1,000 person-years at risk), {label}")
         ax.legend(**LEGEND, ncol=2)
+        # with single years of age there are too many groups to label each one
+        every = max(1, len(lab) // 25)
         for a in axes[:2]:
-            a.set_xticks(x)
-            a.set_xticklabels([v.replace(" Years", "") for v in lab], rotation=60, fontsize=7)
+            a.set_xticks(x[::every])
+            a.set_xticklabels([v.replace(" Years", "") for v in lab][::every], rotation=60,
+                              fontsize=7)
             a.grid(alpha=0.25)
+            # no HIV: an axis from 0, not one centred on a line of zeros
+            a.set_ylim(0, max(a.get_ylim()[1], 1.0))
         ax = axes[2]
         et_, eo = rows(At, "A_Time_Sex_Age_Event_Rates", kp), \
             rows(Ao, "A_Time_Sex_Age_Event_Rates", kp)
@@ -637,7 +653,7 @@ def server(input, params, hidden, hidden_fig):
         cand = np.unique(ep["pid"][inwin])
         if input.ps_movers():
             cand = np.intersect1d(cand, np.unique(ep["pid"][ep["end_kind"] == S.EV_OUT]))
-        fig, ax = plt.subplots(figsize=(10, 6.6), layout="constrained")
+        fig, ax = plt.subplots(figsize=(10, 6.6), layout=constrained())
         if not len(cand):
             ax.text(0.5, 0.5, "Nobody to show", transform=ax.transAxes, ha="center", color=GREY)
             return fig
@@ -703,9 +719,6 @@ def server(input, params, hidden, hidden_fig):
 
     @render.plot(alt="Death and fertility rates by age: input, complete history and observed")
     def ps_rates():
-        if hidden():
-            return hidden_fig("Mystery population: rates are hidden.\n"
-                              "Estimate them from the exported observed data.")
         pop = sim()
         At, Ao = truth_a(), obs_a()
         kp, label = period()
@@ -724,11 +737,13 @@ def server(input, params, hidden, hidden_fig):
                 out[order[g]] = v / 1000.0 if py > 0 else np.nan
             return out
 
-        fig, axes = plt.subplots(3, 1, figsize=(10, 9.5), layout="constrained")
+        fig, axes = plt.subplots(3, 1, figsize=(10, 9.5), layout=constrained())
         bg = pop.p.background_mx
         for s_, sex, ax, col in ((FEMALE, "Female", axes[0], COL_F),
                                  (MALE, "Male", axes[1], COL_M)):
-            if bg is not None:
+            if bg is not None and hidden():
+                pass        # a hidden mystery population's death rates: not drawn as the input
+            elif bg is not None:
                 # the background's own groups (single years), the last one open
                 w = pop.p.background_width
                 e_bg = np.r_[np.arange(len(bg[s_])) * w, 120.0]
@@ -751,7 +766,9 @@ def server(input, params, hidden, hidden_fig):
             ax.legend(**LEGEND, loc="upper left")
             ax.grid(alpha=0.25)
         ax = axes[2]
-        ax.stairs(p["fx"], e_in, color=COL_DET, lw=2.6, label="Fertility tab (for comparison)")
+        if not hidden():        # a hidden mystery population's fertility is not drawn
+            ax.stairs(p["fx"], e_in, color=COL_DET, lw=2.6,
+                      label="Fertility tab (for comparison)")
         tfr = {}
         for name, r, kw in (("truth", rt, dict(color=COL_TRUE, lw=1.3, ls="--",
                                                 label="Complete history (truth)")),
@@ -802,15 +819,13 @@ def server(input, params, hidden, hidden_fig):
 
     @render.plot(alt="Event rates by age from the SPEHR analysis")
     def ps_event_rates():
-        if hidden():
-            return hidden_fig("Mystery population: rates are hidden.")
         kp, label = period()
         kind = input.ps_kind()
         At, Ao = truth_a(), obs_a()
         ag = Ao["AD_Age_Groups"]
         lab = list(ag["Age_Group"])
         x = np.arange(len(lab))
-        fig, ax = plt.subplots(figsize=(10, 4.2), layout="constrained")
+        fig, ax = plt.subplots(figsize=(10, 4.2), layout=constrained())
         for A, ls, name in ((At, "--", "complete history"), (Ao, "-", "observed")):
             r = rows(A, "A_Time_Sex_Age_Event_Rates", kp)
             for s, col in (("Female", COL_F), ("Male", COL_M)):
@@ -1029,12 +1044,16 @@ def server(input, params, hidden, hidden_fig):
                     "or more), formerly married (widowed or separated), or never married. The "
                     "black marks are the Gwembe Tonga sample's proportions married, averaged over "
                     "1957–95 (Clark 2001, Tables 31–32), which the model's marriage odds were fitted "
-                    "to with no HIV. With HIV, infected partners separate much more often (about "
-                    "four times the divorces at the default settings), so fewer people are "
+                    "to with no HIV. With HIV, infected partners separate much more often (more than "
+                    "three times the divorces at the default settings), so fewer people are "
                     "married than the marks. The singulate mean age at marriage comes from the proportions never "
-                    "married (Hajnal). A marriage that ended before the record began is not in "
-                    "the record, so a few of the 'never married' had married before. From "
-                    "A_Time_Sex_Age_Marital_Status.",
+                    "married (Hajnal). The complete history knows every marriage, those that ended "
+                    "before the record too. The HDSS learns of a marriage only by seeing a spouse "
+                    "while it lasts, so it counts people widowed or separated before it first saw "
+                    "them as never married: its 'formerly married' start near zero and rise, and "
+                    "its mean age at marriage for women starts years too low. Men's mean age at "
+                    "marriage leans on the few men not yet married at 45–54, so it moves by a few "
+                    "years as cohorts pass. From A_Time_Sex_Age_Marital_Status.",
                     class_="text-muted mt-2", style="font-size:0.85rem")
 
     # ---------------------------------------------------------------- fertility by year
@@ -1043,9 +1062,6 @@ def server(input, params, hidden, hidden_fig):
                      "complete history and the record against the Gwembe sample; and conceptions, "
                      "births and pregnancy losses per 1,000 women 15-49")
     def ps_fertility():
-        if hidden():
-            return hidden_fig("Mystery population: rates are hidden.\n"
-                              "Estimate them from the exported observed data.")
         A = structure_a()
         fig, axes = grid(1, 3, figsize=(10, 3.3))
         fertility_view.draw(np.ravel(axes), ((A["truth"], "Complete history", COL_DET, "-"),
@@ -1054,7 +1070,7 @@ def server(input, params, hidden, hidden_fig):
 
     @render.ui
     def ps_fertility_note():
-        if not input.ps_run() or hidden():
+        if not input.ps_run():
             return None
         lost = fertility_view.lost(structure_a()["truth"])
         start = ("" if not float(input.ps_seedprev() or 0) else
@@ -1092,8 +1108,6 @@ def server(input, params, hidden, hidden_fig):
     @render.plot(alt="New HIV infections by source: by year, and by age and sex over the record "
                      "(complete history)")
     def ps_sources():
-        if hidden():
-            return hidden_fig("Mystery population: rates are hidden.")
         A = yearly_a()["truth"]
         fig, axes = grid(1, 2, figsize=(10, 3.8))
         ys, by_y = sources_by(A, "Time_Interval")
@@ -1129,7 +1143,7 @@ def server(input, params, hidden, hidden_fig):
 
     @render.ui
     def ps_sources_note():
-        if not input.ps_run() or hidden():
+        if not input.ps_run():
             return None
         _, by_y = sources_by(yearly_a()["truth"], "Time_Interval")
         tot = {s: by_y[(s, "all")].sum() for s, *_ in SOURCES}
@@ -1182,7 +1196,7 @@ def server(input, params, hidden, hidden_fig):
                      "the complete history and what the HDSS recorded")
     def ps_households():
         A, y = structure_a(), syear()
-        fig, ax = plt.subplots(figsize=(10, 3.2), layout="constrained")
+        fig, ax = plt.subplots(figsize=(10, 3.2), layout=constrained())
         structure_view.draw_households(ax, ((A["truth"], "Complete history", COL_TRUE),
                                             (A["observed"], "Recorded", COL_STO)), y)
         return fig

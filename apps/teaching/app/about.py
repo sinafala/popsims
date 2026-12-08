@@ -1,5 +1,6 @@
 """The About tab's text."""
 
+import provenance
 import dictionary
 import guides
 import svd_components
@@ -12,6 +13,8 @@ _OTHER = dictionary.markdown(dictionary.OTHER, dictionary.SHARED_NOTES)
 _GUIDES = "\n".join(f"- **{guides.TABS[k][0]}:** {g.title} ({len(g.steps)} steps)"
                      for k, g in guides.GUIDES.items())
 ABOUT = f"""
+*popsims {provenance.VERSION}*
+
 ### Where to start
 
 Each tab opens with a line on what it does, a green **▶ Guided example** button and a folded
@@ -81,12 +84,12 @@ die out.
 
 **A limit of the forecast: birth spacing.** A woman's births are independent Poisson
 draws, step by step, and nothing happens to her after a birth: no pregnancy, no time to
-recover. So the totals and the rates are right, but her births can fall weeks apart. In the
-app's audit, 16% of the gaps between one woman's births were under nine months and 2% under a
-month. Do not use the forecast for birth intervals or the timing of parity. **SPEHS** (the
+recover. So the totals and the rates are right, but her births can fall weeks apart: at the
+default settings about 15% of the gaps between one woman's births are under nine months, and
+about 2% under a month. Do not use the forecast for birth intervals or the timing of parity. **SPEHS** (the
 SPEHS tab) does not let this happen: there a woman is pregnant for nine months and recovers
-after each birth before she can conceive again, and has no twins, so none of its births to one
-woman were less than nine months apart in the audit.
+after each birth before she can conceive again, and has no twins, so its births to one woman are
+never less than nine months apart.
 
 ### Where the schedules come from
 
@@ -188,7 +191,7 @@ HDSS, in monthly steps. Marriage uses hazards estimated from the Gwembe data, ad
 Gwembe's proportions married; affairs follow the survey literature.
 
 **Each month:** migration, deaths, marriages, affairs, separations, coital acts and
-conceptions, births, HIV transmission, random infection. Every event gets an exact time within
+conceptions, births, HIV transmission, infection from outside. Every event gets an exact time within
 its month. Fertility comes from the model; the Fertility tab is shown only for comparison. A
 woman is pregnant for nine months and recovers after a birth before she can conceive again,
 so her births are realistically spaced (unlike the forecast of the Results tab).
@@ -218,7 +221,7 @@ so her births are realistically spaced (unlike the forecast of the Results tab).
 - **HIV:** viral load by months since infection (about 0.05 in the first year, rising to 1 at
   12.5 years; a faster curve for children under 5). Per-act transmission VL × 0.09 (man to
   woman) or 0.06 (woman to man); mother-to-child at birth 0.2 + 0.8·VL^0.75; death probability
-  1 − (1 − background)(1 − VL³); random incidence 0.00015 a month at ages 15–48.
+  1 − (1 − background)(1 − VL³); infection from outside the population 0.00015 a month at ages 15–48.
 - **Background mortality:** the Gwembe table, or the Mortality tab's rates.
 
 
@@ -237,14 +240,16 @@ is AIDS or other, by the share of its risk that came from HIV (a death that eith
 have brought counts as AIDS half the time).
 
 **Start:** whole copies of the SPEHS base population (2,524 people, 437 marriages, 98
-affairs); burn-in years, not recorded; then HIV in the chosen share of residents 15–49. The
+affairs); then HIV in the chosen share of residents 15–49, when the record starts. The
 base population was grown by this model from 30 founders, with no HIV and no migration, and
-was chosen as the most typical of a thousand such populations of its size. So a run with no
-HIV starts in the model's steady state, and nothing in it settles first: 9% of women and 12%
-of men aged 15–49 are in an affair at the start, as in the long run. With HIV the first years
+is the most typical of those of about this size among a thousand grown this way. So a run with no
+HIV and no migration starts in the model's steady state, and nothing in it settles first: 9%
+of women and 12% of men aged 15–49 are in an affair at the start, as in the long run. With
+the default migration a little does settle, since nobody is away at the start: over 10 to 15
+years about 2% of people come to be away and household size falls by about 0.15. With HIV the first years
 do change, because HIV arrives all at once: in the first year many marriages with an infected
 partner break up, and the share married, fertility and household size fall. That is the
-model's result, and a burn-in does not remove it (HIV is put in when the record starts).
+model's result.
 
 **The HDSS** visits households on a route, as the Observation tab visits people:
 
@@ -319,7 +324,8 @@ death. The analyses give:
   piece, with Start, Start_Event, Stop and Stop_Event, the other person of the stop event (the
   child of a birth, the spouse of a marriage) and the ages at Start and Stop. Every event is a
   Stop_Event exactly once (an in-migration or the person's own birth, "Born", is the
-  Start_Event of an interval's first piece), and the pieces add up to the observed
+  Start_Event of an interval's first piece; in the HDSS's record an in-migration there is
+  labelled "first observation after in-migration"), and the pieces add up to the observed
   person-time. Exposure by age and time is the pieces' time split by age and calendar period;
   events by age and time are the pieces counted by Stop_Event, at Stop and Age_Stop. From the
   complete history (truth) it is each person's whole life in the area. From the Results
@@ -362,7 +368,10 @@ living with their mother or whose mother has died.
 spouse or to two or more, formerly married (widowed or separated), never married. The
 Partnerships sub-tab draws the proportions married by age against the Gwembe sample (1957–95),
 and by year the share of women married, polygyny, the singulate mean age at marriage and the
-share of women formerly married.
+share of women formerly married. The complete history holds every marriage, those that ended
+before the record too. The HDSS's record does not: it learns of a marriage only by seeing a
+spouse while it lasts, so people widowed or separated before it first saw them count as
+never married there, a real left truncation.
 
 **A_Time_Sex_Age_Infection_Sources** gives every HIV infection by its source: a spouse or an
 affair partner (by the union the transmission happened in), the mother at birth, or no one
@@ -382,7 +391,8 @@ read it as one:
   wife and husband, two partners in an affair, the infected and the person who infected them.
 - **A_Kin:** each person's ancestors to great-grandparents, one row per line of descent ("FM",
   the mother's father).
-- **A_Partners:** the two members of each union, marriage or affair.
+- **A_Partners:** the two members of each union of the record, marriage or affair (a
+  marriage that ended before the record began is in the marital-status table, not here).
 - **A_Partner_Networks:** the network each person with a partner belongs to (partners,
   partners' partners and so on, over the whole record) and its size.
 

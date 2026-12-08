@@ -16,6 +16,15 @@ The surface
                                -1 for none). P: people; U: marriages and affairs; H: households;
                                G: pregnancies.
   pop.rec0                     the record's start, as `start_record` keeps it.
+  pop.earlier                  not the Python engine's (Sam, 2026-12-07): the marriages that ended
+                               before the record began of which one partner died before the run,
+                               so that they are not rows of U (which holds unions between two
+                               people of P). A dict of columns, a row per marriage: `person` (the
+                               partner in P), `partner_id` (the Rust life ID of the other),
+                               `start`, `end` (years since the record's start, mid-month) and
+                               `end_type` (SEPARATED, FEMALE_DIED or MALE_DIED). The complete
+                               history carries them (`spehs_spehr.record`), so that a person
+                               widowed or separated before the record is formerly married in it.
   pop.ev_type, pop.ev_time     the event log (lists): the Python's EV_* codes, times in years
                                since the record's start; event 0 is the initiation.
   pop.roles                    [(event, person, R_* role)]
@@ -74,7 +83,9 @@ Mapping (computed in Rust: the `population` crate, engines/rust/crates/populatio
     in the Rust order (lives that died before the run are left out, and parent links to them
     are dropped, as `init.base1800` drops links to people not in the base population).
     Households are the Rust households in order (number n -> index n - 1); unions are the Rust
-    unions between people kept; pregnancies are built from conceptions and their ends.
+    unions between people kept (a marriage with one partner kept, the other dead before the
+    run, is a row of `pop.earlier` instead); pregnancies are built from conceptions and their
+    ends.
   - Status: RES 0, AWAY 1, DEAD 2 (the Rust keeps a dead life's last status; here it is DEAD).
 
 Differences from the Python engine
@@ -404,7 +415,8 @@ def _build(self, run):
     d = run.population()
     self.P, self.U, self.H, self.G = (Table(f, d[k]) for f, k in (
         (P_FIELDS, "P"), (U_FIELDS, "U"), (H_FIELDS, "H"), (G_FIELDS, "G")))
-    for key in ("omitted", "unmatched_pregnancy_ends", "life_id", "union_id", "rec0"):
+    for key in ("omitted", "unmatched_pregnancy_ends", "life_id", "union_id", "rec0",
+                "earlier"):
         setattr(self, key, d[key])
     self.log_arrays = {key: d[key] for key in LOG}
     for a in self.log_arrays.values():

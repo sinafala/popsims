@@ -2,7 +2,7 @@
 were ported from `spehs/output.py` (`build_truth`, `build_observed`, `rounds_table`) with the
 table definitions and builder of `spehs/spehr.py`, and are now **the reference** (Sam,
 2026-12-03): the observed database fixes the Python's oddities, so it no longer matches it
-(the truth database still does). The fixes (details in the crate's docs):
+(the truth database does but for fix 12). The fixes (details in the crate's docs):
 
 6. "visit missed the household" (influence 17) only after the household's first successful
    visit;
@@ -13,7 +13,12 @@ table definitions and builder of `spehs/spehr.py`, and are now **the reference**
    (intended, documented);
 10. a period observed once (no birth, death or departure recorded) gets a Stop as well as a
     Start at that visit, so no observation is left open (likewise a residence observed once);
-    the SQL's observed intervals are unchanged.
+    the SQL's observed intervals are unchanged;
+11. a household's observation starts at the first visit that found it and stops at the last;
+12. the complete history holds every marriage of every person in the record, also one that
+    ended before the record began (Sam, 2026-12-07): a union state with its wedding and its
+    end before the record, so that a person widowed or separated before it is formerly
+    married from the first day. The observed database does not: an HDSS cannot know of them.
 
 (1-5 are the household HDSS's, `spehs_hdss`.) These tables feed the analyses.
 
@@ -88,13 +93,27 @@ def _log(sim):
                 ev_pregnancy=_rows(sim.ev_pregnancy, 3))
 
 
+def _earlier(sim):
+    """`sim.earlier` (a Rust run's: the marriages that ended before the record began of which
+    one partner died before the run, `spehs_rust`), or none: the Python engine keeps no such
+    marriages."""
+    e = getattr(sim, "earlier", None)
+    if e is None:
+        return dict(person=np.zeros(0, np.intp), partner_id=np.zeros(0, np.int64),
+                    start=np.zeros(0), end=np.zeros(0), end_type=np.zeros(0, np.int8))
+    return e
+
+
 def record(sim):
     """The arrays the SPEHR tables read from `sim`: those of `spehs_hdss.record(sim)` (with
     roles; the same keys, so the record serves both) and people's sex drive, circumcision,
     father and entry; households' end events; the unions; the union, cause-of-death and
-    pregnancy logs; and the rest of the record's start. The logs as `_log` gives them."""
+    pregnancy logs; the rest of the record's start; and the earlier marriages that are not
+    unions of `U` (`e_...`, from `sim.earlier`; the complete history alone reads them). The
+    logs as `_log` gives them."""
     P, H, U, r0 = sim.P, sim.H, sim.U, sim.rec0
     log = _log(sim)
+    e = _earlier(sim)
     return dict(
         horizon=float(sim.horizon),
         mother=P.view("mother"), dob=P.view("dob"), sex=P.view("sex"), hiv=P.view("hiv"),
@@ -112,6 +131,8 @@ def record(sim):
         uevents=log["uevents"], ev_cause=log["ev_cause"], ev_pregnancy=log["ev_pregnancy"],
         n_persons0=int(r0["n_persons"]), unions0=r0["unions"],
         pregnancies0=r0["pregnancies"], hiv0=r0["hiv"],
+        e_person=e["person"], e_partner_id=e["partner_id"], e_start=e["start"],
+        e_end=e["end"], e_end_type=e["end_type"],
     )
 
 

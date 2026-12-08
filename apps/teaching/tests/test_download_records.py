@@ -155,7 +155,8 @@ def test_schedules_record_files_and_nudges():
     fx[5] = 3
     made = provenance.schedule_inputs(
         Inputs(fx_src="upload", fx_file=[{"name": "my fertility.csv"}], mx_src="model",
-               s_zm1=-1.5, s_zm2=0.0, s_zm3=0.5, nu_src="upload", nu_file=None),
+               s_zm1=-1.5, s_zm2=0.0, s_zm3=0.5, nu_src="upload", nu_file=None,
+               g_out=15.0, g_in=15.0, g_peak=23.0, g_child=0.3, g_ratio=1.0),
         None, {"mx": mx, "fx": fx, "nu": k, "nu_in": k}, 1.06)
     rows = {(g, s): v for g, s, v in provenance.schedule_rows(made, hidden=False)}
     assert rows[("Fertility", "Schedule from")] == "my own file"
@@ -164,12 +165,15 @@ def test_schedules_record_files_and_nudges():
     assert rows[("Fertility", "Nudges (clicks; each 0.01 births per woman-year)")] == "25-29: +3"
     assert rows[("Mortality", "Level (component 1)")] == "-1.5"
     assert rows[("Mortality", "Nudges (clicks; each x1.1 or /1.1)")] == "0-4: +2; 20-24: F -1"
-    assert rows[("Migration", "File")] == "(no file)"
+    # "My own file" with no file chosen yet: the sliders' schedule is used, and recorded
+    assert rows[("Migration", "Schedule from")] == "model (sliders)"
+    assert rows[("Migration", "Age at the labour-migration peak")] == "23"
     assert rows[("Migration", "Nudges, in-migration (clicks; each 1 per 1,000 per year)")] \
         == "none"
     # a mystery population: the sliders are not read, and nothing is given while it is hidden
     spec, name = mystery.mystery_pick("abc")
-    made = provenance.schedule_inputs(Inputs(code="abc", nu_src="upload", nu_file=None),
+    made = provenance.schedule_inputs(Inputs(code="abc", nu_src="upload", nu_file=None,
+                                             g_out=15.0, g_in=15.0, g_peak=23.0, g_child=0.3, g_ratio=1.0),
                                       (spec, name), {"mx": k, "fx": fx, "nu": k, "nu_in": k},
                                       spec["srb"])
     hidden = provenance.schedule_rows(made, hidden=True)
@@ -185,7 +189,7 @@ def test_schedules_record_files_and_nudges():
 PROJECTION = dict(seed=7, years=20, n0=300, reps=2, s_tfr=4.2, g_out=12.5, ob_rpy=3,
                   ob_start="2020-01-01")
 # the Export list (srv_export.DATASETS)
-DATA = ("all", "summary_ccpm", "summary_runs", "counts_ccpm", "counts_runs", "inputs",
+DATA = ("all", "summary_projection", "summary_runs", "counts_projection", "counts_runs", "inputs",
         "lifetables", "micro", "events", "obs_people", "obs_visits", "obs_rounds",
         "spehr_episodes", "spehr_intervals", "spehr_truth_episodes")
 
@@ -245,7 +249,7 @@ def test_projection_csv_is_a_zip_with_its_readme(proj):
         assert setting(readme, "Peak out-migration rate (per 1,000 per year)") == "12.5"
         assert setting(readme, "Initial population size") == "300"
         assert setting(readme, "Years projected") == "20"
-        from_inputs = data in ("summary_ccpm", "counts_ccpm", "inputs", "lifetables")
+        from_inputs = data in ("summary_projection", "counts_projection", "inputs", "lifetables")
         assert ("Random seed" in readme) == (not from_inputs), data
         if not from_inputs:
             assert setting(readme, "Random seed") == "7"
@@ -263,7 +267,7 @@ def test_projection_csv_is_a_zip_with_its_readme(proj):
 def test_projection_everything(proj):
     fname, blob = proj[("all", "csv")]
     files = unzip(blob)
-    names = ["summary_ccpm", "summary_runs", "counts_ccpm", "counts_runs", "inputs",
+    names = ["summary_projection", "summary_runs", "counts_projection", "counts_runs", "inputs",
              "lifetables"]
     assert fname == "popsim_all_csv.zip"
     assert list(files) == [f"{k}.csv" for k in names] + ["README.txt"]
@@ -285,7 +289,7 @@ def test_projection_workbook_and_json_hold_the_two_tables(proj):
     fname, blob = proj[("all", "xlsx")]
     assert fname == "popsim_all.xlsx"
     wb = openpyxl.load_workbook(io.BytesIO(blob), read_only=True)
-    assert wb.sheetnames[0] == "summary_ccpm" and wb.sheetnames[-2:] == [
+    assert wb.sheetnames[0] == "summary_projection" and wb.sheetnames[-2:] == [
         "Run_Settings", "Data_Dictionary"]
     sheet = {n: [[c.value for c in r] for r in wb[n].iter_rows()] for n in wb.sheetnames[-2:]}
     fname, blob = proj[("all", "json")]
@@ -401,7 +405,7 @@ def test_projection_records_the_last_run_not_the_screen():
     assert setting(runs, "Total fertility rate (level)") == "4.2"
     assert setting(runs, "Initial population size") == "300"
     assert setting(runs, "Random seed") == "7"
-    ccpm = unzip(out[("summary_ccpm", "csv")][1])["README.txt"].decode()
+    ccpm = unzip(out[("summary_projection", "csv")][1])["README.txt"].decode()
     assert setting(ccpm, "Total fertility rate (level)") == "6.5"
     assert setting(ccpm, "Initial population size") == "900"
     both = unzip(out[("all", "csv")][1])["README.txt"].decode()
@@ -476,7 +480,6 @@ def spehs_settings(text):
     assert text.startswith(MADE_BY + ": SPEHS: ")
     assert setting(text, "Random seed") == "7"
     assert setting(text, "Years recorded") == "6"
-    assert setting(text, "Burn-in years before the record") == "0"
     assert setting(text, "Starting population (copies of the 2,524 people)") == "1"
     assert setting(text, "HIV at the start, ages 15-49 (%; each person by chance)") == "12"
     assert setting(text, "Infection from outside the population (a month, ages 15-48)") \

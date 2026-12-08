@@ -12,6 +12,12 @@ Intervals, A_Person_Name_Sex_Observed_Intervals, tmp_Time_Sex_Age_Person_Years,
 A_Time_Sex_Age_Rates). Phase 2 of the audit (2026-12-04) rewrote it to Sam's decisions on the
 specification's questions Q1-Q24.
 
+The SQL has to run in two versions of DuckDB: the desktop program's (2.0.1) and the browser
+build's, which is Pyodide's (1.1.2 in Pyodide 0.27.7). The older one needs the types of a
+macro's arguments stated (age_at), and the columns of an ORDER BY named by their table where a
+self-join gives two of the name (A_Relations, A_Partners). Until 2026-12-07 these three stopped
+every DuckDB download in a browser; apps/teaching/tools/duckdb_versions.py checks a version.
+
 Everything is selected by ID and through the analysis concepts (Analysis_Concepts,
 Analysis_Influence_Types), never by name. The concepts used here:
   1 Born, 2 Birth, 3 Death, 4 In-migration, 5 Out-migration, 11 HIV infection, 12 HIV test.
@@ -78,7 +84,8 @@ CREATE OR REPLACE MACRO age_seconds(n, unit) AS
                                    WHEN 'week' THEN n * 604800.0
                                    ELSE n * 86400.0 END) AS BIGINT);
 CREATE OR REPLACE MACRO age_at(dob, months, seconds) AS
-    dob + to_months(months) + to_seconds(seconds);
+    CAST(dob AS TIMESTAMP) + to_months(CAST(months AS INTEGER))
+    + to_seconds(CAST(seconds AS BIGINT));
 """
 
 
@@ -876,8 +883,8 @@ CHAIN = [
         JOIN Influence_Types t ON t.Influence_Type_ID = a.Influence_Type_ID
         JOIN tmp_Influences b ON b.Event_ID = a.Event_ID
          AND b.Influence_Type_ID = t.Counterpart_Influence_Type_ID AND b.State_ID <> a.State_ID
-        ORDER BY Person_ID, Event_Timestamp, Event_ID, Influence_Type_ID, Other_Person_ID,
-                 Other_Influence_Type_ID"""),
+        ORDER BY a.State_ID, a.Event_Timestamp, a.Event_ID, a.Influence_Type_ID, b.State_ID,
+                 b.Influence_Type_ID"""),
     # §4.11: parents (a relation whose other influence is in the concept "Born" makes the
     # person a parent of the other person), and each person's ancestors to 3 generations, one
     # row per line of descent: the sexes along the path, F, M or ? each
@@ -902,20 +909,28 @@ CHAIN = [
             WHERE k.Generation < {GENERATIONS})
         SELECT Person_ID, Ancestor_ID, CAST(Generation AS BIGINT) AS Generation, Line
         FROM kin ORDER BY Person_ID, Generation, Line, Ancestor_ID"""),
-    # §4.12: partners: the members in P of each union state, paired both ways
+    # §4.12: partners: the members in P of each union state, paired both ways. A union that
+    # stopped before the record began (its Stop earlier than the earliest Initiate event) is
+    # left out: the complete history holds marriages that ended before the record
     ("table", "A_Partners", """
-        WITH m AS (
+        WITH rec AS (
+            SELECT MIN(Event_Timestamp) AS T0 FROM tmp_Events
+            WHERE Event_Type_ID = 1 /* Initiate */),
+        m AS (
             SELECT DISTINCT m.Collection_State_ID AS Union_ID, m.Member_State_ID AS Person_ID,
                    m.Membership_Type_ID
             FROM Memberships m
             JOIN States s ON s.State_ID = m.Collection_State_ID
              AND s.State_Type_ID = 4 /* Union */
-            JOIN tmp_Persons p ON p.Person_ID = m.Member_State_ID)
+            JOIN tmp_Persons p ON p.Person_ID = m.Member_State_ID
+            LEFT JOIN Select_State_Starts_Stops ss ON ss.State_ID = m.Collection_State_ID
+            CROSS JOIN rec
+            WHERE ss.Stop_Timestamp IS NULL OR rec.T0 IS NULL OR ss.Stop_Timestamp >= rec.T0)
         SELECT DISTINCT a.Union_ID, a.Person_ID, a.Membership_Type_ID, b.Person_ID AS Partner_ID,
                b.Membership_Type_ID AS Partner_Membership_Type_ID
         FROM m a JOIN m b ON b.Union_ID = a.Union_ID AND b.Person_ID <> a.Person_ID
-        ORDER BY Person_ID, Union_ID, Partner_ID, Membership_Type_ID,
-                 Partner_Membership_Type_ID"""),
+        ORDER BY a.Person_ID, a.Union_ID, b.Person_ID, a.Membership_Type_ID,
+                 b.Membership_Type_ID"""),
     # §4.13: partner networks, the connected components of the partner pairs, each named by its
     # smallest Person_ID. A label starts at each person with no smaller partner and passes to
     # a partner only while it is smaller than every person on the way; a network's smallest

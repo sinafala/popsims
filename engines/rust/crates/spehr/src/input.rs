@@ -59,6 +59,19 @@ pub struct Record<'a> {
     pub pregnancies0: &'a [i64],
     /// People infected at the start (`rec0["hiv"]`).
     pub hiv0: &'a [i64],
+    /// Earlier marriages that are not rows of the unions (`sim.earlier`; none from the Python
+    /// engine): each ended before the record began, and its other partner died before the run
+    /// began, so is not among the people. The partner who is.
+    pub e_person: &'a [i64],
+    /// The run's own ID of the other partner (any number that tells the dead apart: two
+    /// marriages ended by one death share it).
+    pub e_partner_id: &'a [i64],
+    /// When it began (before the record: negative).
+    pub e_start: &'a [f64],
+    /// When it ended.
+    pub e_end: &'a [f64],
+    /// How it ended: [`SEPARATED`], [`FEMALE_DIED`] or [`MALE_DIED`].
+    pub e_end_type: &'a [i64],
 }
 
 /// Whether `i` is an index numpy accepts for an array of `n`.
@@ -138,6 +151,20 @@ impl Record<'_> {
             self.u_start_ev.len(),
         ];
         lengths("unions", &uc, u)?;
+        let ec = [
+            self.e_partner_id.len(),
+            self.e_start.len(),
+            self.e_end.len(),
+            self.e_end_type.len(),
+        ];
+        lengths("earlier marriages", &ec, self.e_person.len())?;
+        if self
+            .e_end_type
+            .iter()
+            .any(|&t| ![SEPARATED, FEMALE_DIED, MALE_DIED].contains(&t))
+        {
+            return Err("an earlier marriage ended neither in separation nor in a death".into());
+        }
         if b.ev_type.iter().any(|&t| !(0..=EV_END).contains(&t)) {
             return Err("an event type is not one of the log's".into());
         }
@@ -148,6 +175,7 @@ impl Record<'_> {
         person("union women", self.u_female)?;
         person("union men", self.u_male)?;
         person("infected at the start", self.hiv0)?;
+        person("earlier marriages' partners", self.e_person)?;
         indices("fathers", self.father.iter().map(|&f| f.max(0)), n)?;
         indices("household ends", self.h_end_ev.iter().map(|&x| x.max(0)), e)?;
         indices("union starts", self.u_start_ev.iter().map(|&x| x.max(0)), e)?;

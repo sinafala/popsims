@@ -32,7 +32,7 @@ from common import LABELS5
 APP = "popsims"
 # the release this code belongs to: the same as the desktop program's
 # (desktop/src/popsims_desktop/__init__.py; tests/test_download_records.py keeps them equal)
-VERSION = "1.0.4"
+VERSION = "1.0.5"
 
 SETTINGS_TABLE, DICTIONARY_TABLE, README = "Run_Settings", "Data_Dictionary", "README.txt"
 WIDTH = 100
@@ -111,7 +111,7 @@ def schedule_inputs(input, mystery, nudges, srb):
         out["fertility"] = [("Schedule from", "the mystery population")]
         out["mortality"] = [("Schedule from", "the mystery population")]
     else:
-        if input.fx_src() == "upload":
+        if input.fx_src() == "upload" and input.fx_file():
             fert = [("Schedule from", "my own file"), ("File", _file(input, "fx"))]
         else:
             fert = [("Schedule from", "model (sliders)"),
@@ -122,7 +122,7 @@ def schedule_inputs(input, mystery, nudges, srb):
             ("Sex ratio at birth (males per female)", float(srb)),
             ("Nudges (clicks; each 0.01 births per woman-year)",
              _clicks(nudges["fx"], by_sex=False))]
-        if input.mx_src() == "upload":
+        if input.mx_src() == "upload" and input.mx_file():
             mort = [("Schedule from", "my own file"), ("File", _file(input, "mx"))]
         else:
             mort = [("Schedule from", "model (sliders)"),
@@ -131,7 +131,7 @@ def schedule_inputs(input, mystery, nudges, srb):
                     ("Young adult vs. old age (component 3)", float(input.s_zm3()))]
         out["mortality"] = mort + [("Nudges (clicks; each x1.1 or /1.1)",
                                     _clicks(nudges["mx"]))]
-    if input.nu_src() == "upload":
+    if input.nu_src() == "upload" and input.nu_file():
         mig = [("Schedule from", "my own file"), ("File", _file(input, "nu"))]
     else:
         mig = [("Schedule from", "model (sliders)"),
@@ -220,7 +220,6 @@ def spehs_rows(pop, hidden, group="SPEHS run"):
     rows = _rows(group, [
         ("Starting population (copies of the 2,524 people)", int(p.scale)),
         ("Years recorded", int(p.years)),
-        ("Burn-in years before the record", int(p.burnin)),
         ("Random seed", int(p.seed)),
         ("HIV at the start, ages 15-49 (%; each person by chance)", 100.0 * p.seed_prevalence),
         ("Infection from outside the population (a month, ages 15-48)",

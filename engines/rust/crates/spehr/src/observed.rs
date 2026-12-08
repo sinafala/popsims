@@ -742,6 +742,11 @@ mod tests {
                 unions0: &[],
                 pregnancies0: &[],
                 hiv0: &[],
+                e_person: &[],
+                e_partner_id: &[],
+                e_start: &[],
+                e_end: &[],
+                e_end_type: &[],
             }
         }
     }

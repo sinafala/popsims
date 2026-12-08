@@ -27,7 +27,7 @@ DRAWN = {"ob_run": "0", "ob_window": (0.0, 20.0)}
 def test_page_reader():
     i = PAGE.inputs
     assert i["s_tfr"].kind == "slider" and i["s_tfr"].value == 3.5
-    assert i["ob_found"].kind == "range" and i["ob_found"].value == (90, 98)
+    assert i["ob_found"].kind == "range" and i["ob_found"].value == (70, 90)
     assert i["years"].kind == "numeric" and (i["years"].lo, i["years"].hi) == (5, 300)
     assert i["init"].kind == "select" and i["init"].value == "stable"
     assert i["width"].kind == "radio" and i["width"].choices == ["5", "1"]

@@ -5,8 +5,9 @@ import numpy as np
 import observation
 from rust import demog
 from shiny import reactive, render, req, ui
-from common import (COL_DET, COL_F, COL_M, COL_STO, FEMALE, GREY, MALE, fmt, html_table,
-                    grid, legend_cols, narrow, num, plural)
+from common import (COL_DET, COL_F, COL_M, COL_STO, FEMALE, GREY, MALE, OB_FOUND, constrained,
+                    fmt, grid, html_table, legend_cols, narrow, num, observation_refused, plural,
+                    run_person_years)
 
 
 def register(input, output, session, ctx):
@@ -22,7 +23,7 @@ def register(input, output, session, ctx):
 
     @reactive.calc
     def ob_settings():
-        lo, hi = input.ob_found() or (90, 98)
+        lo, hi = input.ob_found() or OB_FOUND
         rpy = max(1, min(num(input, "ob_rpy"), 12))
         return rpy, float(input.ob_months() or 3.0), lo / 100.0, hi / 100.0
 
@@ -45,7 +46,12 @@ def register(input, output, session, ctx):
                 horizon=observation.horizon_years(res["counts"][run], p["n"]))
         return times_cache[key]
 
+    def too_large(run):
+        """The note for a run too large to observe here (common.OB_LIMIT_PY), or None."""
+        return observation_refused(run_person_years(stoch(), run))
+
     def observed(run):
+        req(too_large(run) is None)       # the note below stands in for every output
         d = times_for(run)
         res, st = stoch(), ob_settings()
         key = (res["token"], run, st)
@@ -64,6 +70,10 @@ def register(input, output, session, ctx):
         kept = sorted(stoch()["micro"].keys())
         return ui.input_select("ob_run", "Forecast run to observe",
                                {str(i): f"Run {i + 1}" for i in kept})
+
+    @render.ui
+    def ob_refused():
+        return too_large(int(input.ob_run() or 0))
 
     @reactive.calc
     def ob_cur():
@@ -88,7 +98,7 @@ def register(input, output, session, ctx):
         w0, w1 = input.ob_window() or (0.0, min(H, 20.0))
         ext = np.where(np.isfinite(t["exit"]), t["exit"], H)
         cand = np.flatnonzero((t["entry"] <= w1) & (ext >= w0))
-        fig, ax = plt.subplots(figsize=(10, 6.6), layout="constrained")
+        fig, ax = plt.subplots(figsize=(10, 6.6), layout=constrained())
         if not len(cand):
             ax.text(0.5, 0.5, "Nobody lived here in these years", transform=ax.transAxes,
                     ha="center", color=GREY)
@@ -161,7 +171,7 @@ def register(input, output, session, ctx):
         d = ob_cur()
         ob, D = d["obs"], observation.DAYS
         tg, true, obsn = observation.population_over_time(d["times"], ob, d["horizon"])
-        fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(9, 5.4), sharex=True, layout="constrained",
+        fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(9, 5.4), sharex=True, layout=constrained(),
                                        gridspec_kw={"height_ratios": [2.2, 1]})
         ax1.plot(tg, true, color="#9ca3af", lw=4, label="Living in the area (truth)")
         ax1.plot(tg, obsn, color=COL_STO, lw=1.3, label="Under observation")
@@ -177,8 +187,10 @@ def register(input, output, session, ctx):
         ax2.plot(r["start_day"] / D, share, color=COL_STO, lw=1.0, label="Share actually found")
         ax2.set_ylabel("% found")
         ax2.set_xlabel("Years since the start")
+        # the legend sits in a band kept clear under the lines, whatever the share found
+        low = min(100 * ob_settings()[2], np.nanmin(share))
         ax2.legend(frameon=False, loc="lower left", ncol=2)
-        ax2.set_ylim(min(100 * ob_settings()[2], np.nanmin(share)) - 4, 101)
+        ax2.set_ylim(low - max(4.0, 0.3 * (101 - low)), 101)
         ax2.grid(alpha=0.25)
         return fig
 
@@ -214,7 +226,11 @@ def register(input, output, session, ctx):
         return ui.div(
             ui.p("Observed counts rise during the census round (the team needs the whole "
                  "fieldwork period to reach everyone) and fall at the end (after their last "
-                 "visit, people's status is unknown).", class_="text-muted",
+                 "visit, people's status is unknown). In between, the two lines stay close: the "
+                 "record misses a person's time before they are first found, and after they "
+                 "are last found unless their death or departure is recorded later. Fewer "
+                 "rounds, a lower share found or a shorter record (Years to project) widen "
+                 "the gap.", class_="text-muted",
                  style="font-size:0.85rem"),
             html_table(["", "This run"], rows), class_="mt-2")
 
@@ -267,7 +283,7 @@ def register(input, output, session, ctx):
         d, rt = ob_cur(), ob_rates()
         p = d["params"]
         ages, n = p["ages"], p["n"]
-        fig, ax = plt.subplots(figsize=(9, 4), layout="constrained")
+        fig, ax = plt.subplots(figsize=(9, 4), layout=constrained())
         e = stair_edges(ages)
         ax.stairs(p["fx"], e, color=COL_DET, lw=2.6, label="Input")
         ax.stairs(np.nan_to_num(rt["true"]["fx"]), e, color="#9ca3af", lw=1.3, ls="--",

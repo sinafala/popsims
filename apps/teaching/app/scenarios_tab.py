@@ -40,8 +40,9 @@ def page(head=None):
         number("sc_years", "Years"),
         ui.input_slider("sc_scale", "Starting population (copies of the 2,524 people)", 1, 4,
                         1, step=1),
-        ui.input_slider("sc_prev", "HIV prevalence at the start, ages 15–49", 0, 30, 10,
-                        step=1, post="%"),
+        ui.input_slider("sc_prev",
+                        "HIV at the start, ages 15–49 (each person by chance, so about)", 0, 30,
+                        10, step=1, post="%"),
         ui.input_slider("sc_reps", "Runs of each scenario", 1, 8, 3, step=1),
         number("sc_seed", "First seed"),
         ui.input_checkbox("sc_mig", "Migration from the Migration tab", True),
@@ -225,7 +226,6 @@ def server(input, session, params):
             ("Runs of each scenario", m["reps"]),
             ("Seeds (the same for A and B)",
              ", ".join(str(m["seed"] + r) for r in range(m["reps"]))),
-            ("Burn-in years before the record", 0),
             ("Background mortality", "Gwembe (SPEHS)"),
             ("Migration", "the Migration tab's rates (below)" if m["migration"] else "off"))]
         for side in ("a", "b"):

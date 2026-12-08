@@ -5,8 +5,8 @@ import numpy as np
 from rust import demog
 import surfaces
 from shiny import reactive, render, req, ui
-from common import (COL_DET, COL_F, COL_M, COL_STO, FEMALE, GREY, MALE, age_labels, nan_to_none,
-                    guarded, legend_cols, num, plotly_frame, plural)
+from common import (COL_DET, COL_F, COL_M, COL_STO, FEMALE, GREY, MALE, age_labels, constrained,
+                    guarded, legend_cols, nan_to_none, num, plotly_frame, plural)
 
 
 def register(input, output, session, ctx):
@@ -54,7 +54,7 @@ def register(input, output, session, ctx):
     @render.plot(alt="Population size over time: the projection and the forecast runs")
     def plot_total():
         x, md, mr = axes_years(), meas_det(), meas_runs()
-        fig, ax = plt.subplots(figsize=(9, 4.6), layout="constrained")
+        fig, ax = plt.subplots(figsize=(9, 4.6), layout=constrained())
         ts(ax, x["pd"], md["total"], x["ps"], mr["total"])
         if input.logy():
             ax.set_yscale("log")
@@ -89,7 +89,7 @@ def register(input, output, session, ctx):
     @render.plot(alt="Growth rate over time: the projection and the forecast runs")
     def plot_growth():
         x, md, mr = axes_years(), meas_det(), meas_runs()
-        fig, ax = plt.subplots(figsize=(9, 4.6), layout="constrained")
+        fig, ax = plt.subplots(figsize=(9, 4.6), layout=constrained())
         ts(ax, x["md"], md["growth"], x["ms"], mr["growth"], scale=100)
         if not hidden():
             s = summ()
@@ -104,7 +104,7 @@ def register(input, output, session, ctx):
     @render.plot(alt="Sex ratio over time: the projection and the forecast runs")
     def plot_sexratio():
         x, md, mr = axes_years(), meas_det(), meas_runs()
-        fig, ax = plt.subplots(figsize=(9, 4.6), layout="constrained")
+        fig, ax = plt.subplots(figsize=(9, 4.6), layout=constrained())
         ts(ax, x["pd"], md["sex_ratio"], x["ps"], mr["sex_ratio"])
         ax.axhline(100, color="#9ca3af", lw=0.7)
         return finish(fig, ax, "Males per 100 females", "Sex ratio of the population")
@@ -112,7 +112,7 @@ def register(input, output, session, ctx):
     @render.plot(alt="Dependency ratios over time: the projection and the forecast runs")
     def plot_dep():
         x, md, mr = axes_years(), meas_det(), meas_runs()
-        fig, ax = plt.subplots(figsize=(9, 4.6), layout="constrained")
+        fig, ax = plt.subplots(figsize=(9, 4.6), layout=constrained())
         ts(ax, x["pd"], md["dep_ratio"], x["ps"], mr["dep_ratio"])
         ax.plot(x["pd"], md["child_dep"], color=COL_DET, lw=1.2, ls=":",
                 label="Child (0–14), projection")
@@ -124,7 +124,7 @@ def register(input, output, session, ctx):
     @render.plot(alt="Crude birth, death and migration rates and the TFR over time")
     def plot_rates():
         x, md, mr = axes_years(), meas_det(), meas_runs()
-        fig, axes = plt.subplots(4, 1, figsize=(9, 7.2), sharex=True, layout="constrained")
+        fig, axes = plt.subplots(4, 1, figsize=(9, 7.2), sharex=True, layout=constrained())
         panels = [("Crude birth rate\n(per 1,000)", "cbr"), ("Crude death rate\n(per 1,000)", "cdr"),
                   ("Net migration rate\n(per 1,000)", "cnmr"), ("Total fertility rate", "tfr")]
         for ax, (lab, key) in zip(axes, panels):
@@ -171,7 +171,7 @@ def register(input, output, session, ctx):
             Ks = Ks / tot * 100 if tot > 0 else Ks
         ages = p["ages"]
         y = np.arange(len(ages))
-        fig, ax = plt.subplots(figsize=(9, 5.6), layout="constrained")
+        fig, ax = plt.subplots(figsize=(9, 5.6), layout=constrained())
         h = 0.9
         ax.barh(y, -Ks[MALE], height=h, color=COL_M, alpha=0.55, label=f"Males, run {r + 1}")
         ax.barh(y, Ks[FEMALE], height=h, color=COL_F, alpha=0.55, label=f"Females, run {r + 1}")
@@ -203,9 +203,9 @@ def register(input, output, session, ctx):
         ax.set_ylabel("Age")
         ax.text(0.02, 0.97, "Males", transform=ax.transAxes, va="top", color=COL_M)
         ax.text(0.98, 0.97, "Females", transform=ax.transAxes, va="top", ha="right", color=COL_F)
-        ax.set_title(f"Year {k * n}: projection total {d['K'][k].sum():,.0f}, forecast run "
-                     f"{r + 1} total "
-                     f"{np.nansum(res['counts'][r, k]) if same else float('nan'):,.0f}")
+        run_total = (f"forecast run {r + 1} total {np.nansum(res['counts'][r, k]):,.0f}" if same
+                     else "the forecast is out of date (press Run the forecast)")
+        ax.set_title(f"Year {k * n}: projection total {d['K'][k].sum():,.0f}, {run_total}")
         ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.09),
                   ncol=legend_cols(4))
         return fig
@@ -242,7 +242,9 @@ def register(input, output, session, ctx):
                 src = input[f"{prefix}_{side}"]()
                 K, n, ages = counts_for(src, run)
                 Z = value(sex_slice(K, sex))
-                name = labels[src] + (f" {max(1, int(run or 1))}" if src == "run" else "")
+                # the run shown: the number asked for, or the last run if there are fewer
+                shown = max(1, min(int(run or 1), stoch()["reps"])) if src == "run" else 0
+                name = labels[src] + (f" {shown}" if src == "run" else "")
                 sides[side] = (Z, np.arange(Z.shape[0]) * n, ages, n, name)
             hi = max(float(np.nanmax(sides[k][0])) for k in sides if np.isfinite(sides[k][0]).any())
             coh = bool(input[f"{prefix}_coh"]())
@@ -279,7 +281,11 @@ def register(input, output, session, ctx):
 
     @render.ui
     def heat_sexratio():
-        K, n, ages = counts_for(input.sr_src(), num(input, "sr_run"))
+        src = input.sr_src()
+        K, n, ages = counts_for(src, num(input, "sr_run"))
+        shown = (f", forecast run {max(1, min(num(input, 'sr_run'), stoch()['reps']))}"
+                 if src == "run" else f", {labels[src][0].lower() + labels[src][1:]}"
+                 if src in labels else "")
         with np.errstate(divide="ignore", invalid="ignore"):
             SR = np.where(K[:, FEMALE] > 0, 100 * K[:, MALE] / K[:, FEMALE], np.nan)
         years = np.arange(SR.shape[0]) * n
@@ -288,7 +294,7 @@ def register(input, output, session, ctx):
                  "colorscale": "RdBu", "reversescale": True, "zmid": 100, "zmin": 50,
                  "zmax": 150, "colorbar": {"title": {"text": "Males per 100 females"}},
                  "hovertemplate": "Year %{x}<br>Age %{y}<br>Sex ratio %{z:.1f}<extra></extra>"}]
-        layout = {"title": {"text": "Sex ratio by age and year (blue = more males)",
+        layout = {"title": {"text": f"Sex ratio by age and year{shown} (blue = more males)",
                             "font": {"size": 14}},
                   "margin": {"l": 70, "r": 10, "t": 40, "b": 50},
                   "xaxis": {"title": {"text": "Year"}},

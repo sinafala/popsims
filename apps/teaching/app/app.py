@@ -1,7 +1,8 @@
 """Population Simulators: the projection, the forecast, SPEHS and Scenarios, with observation.
 
 Run locally:   shiny run app/app.py
-Static site:   shinylive export app site     (then serve or publish the `site` folder)
+Static site:   shinylive export app site --template-params '{"title": "Pop Sims"}'
+               (then serve or publish the `site` folder; the title is the browser tab's)
 """
 
 from types import SimpleNamespace
@@ -18,8 +19,8 @@ import scenarios_tab  # noqa: E402
 import spehs_tab  # noqa: E402
 from rust import demog  # noqa: E402
 from shiny import App, ui  # noqa: E402
-from common import (AX_LEFT, AX_RIGHT, CSS, LABELS5, NAV_JS, PLOTLY_LOCAL, WWW,  # noqa: E402
-                    keep_numbers, number)
+from common import (AX_LEFT, AX_RIGHT, CSS, LABELS5, NAV_JS, OB_FOUND, PLOTLY_LOCAL,  # noqa: E402
+                    WWW, keep_numbers, number)
 import srv_core  # noqa: E402
 import srv_export  # noqa: E402
 import srv_inputs  # noqa: E402
@@ -47,13 +48,24 @@ def nudge_grid(prefix, groups):
 
 
 def source_controls(prefix, kind, help_text):
+    # a mystery population has its own fertility and mortality: while it is on, the controls
+    # that would set them (the source, the file, the nudges) are not shown, since they would do
+    # nothing (migration stays the student's)
+    free = "true" if prefix == "nu" else "!input.mystery"
     return [
-        ui.input_radio_buttons(f"{prefix}_src", "Schedule from",
-                               {"model": "Model (sliders)", "upload": "My own file"}, inline=True),
         ui.panel_conditional(
-            f"input.{prefix}_src === 'upload'",
+            free,
+            ui.input_radio_buttons(f"{prefix}_src", "Schedule from",
+                                   {"model": "Model (sliders)", "upload": "My own file"},
+                                   inline=True)),
+        ui.panel_conditional(
+            f"input.{prefix}_src === 'upload' && ({free})",
             ui.input_file(f"{prefix}_file", "Upload a CSV", accept=[".csv"]),
-            ui.help_text(help_text)),
+            ui.help_text(help_text + " Until a file is chosen, the sliders' schedule is used.")),
+        ui.panel_conditional(
+            "false" if prefix == "nu" else "input.mystery",
+            ui.help_text("A mystery population is on (sidebar): its fertility and mortality "
+                         "replace this tab's, and cannot be changed here.")),
         # a hidden schedule (a mystery population's fertility or mortality, until revealed)
         # has nothing to download
         ui.panel_conditional(
@@ -79,12 +91,15 @@ def input_page(prefix, title, controls, nudge_groups, nudge_note, below=None, se
     right = ui.card(
         ui.card_header("Schedule: solid = from the model or file, grey = after your nudges"),
         ui.output_plot(f"{prefix}_plot", height="380px"),
-        nudge_grid(prefix, nudge_groups),
-        ui.div(ui.span(nudge_note, class_="text-muted me-3", style="font-size:0.8rem"),
-               *(extra_ctrl or []), *nudge_ctrl,
-               ui.input_action_button(f"{prefix}_reset", "Reset nudges",
-                                      class_="btn-sm btn-outline-secondary"),
-               class_="d-flex flex-wrap align-items-center gap-2 mt-2"),
+        # the nudges do nothing to a mystery population's fertility and mortality: not shown
+        ui.panel_conditional(
+            "true" if prefix == "nu" else "!input.mystery",
+            nudge_grid(prefix, nudge_groups),
+            ui.div(ui.span(nudge_note, class_="text-muted me-3", style="font-size:0.8rem"),
+                   *(extra_ctrl or []), *nudge_ctrl,
+                   ui.input_action_button(f"{prefix}_reset", "Reset nudges",
+                                          class_="btn-sm btn-outline-secondary"),
+                   class_="d-flex flex-wrap align-items-center gap-2 mt-2")),
         ui.output_ui(f"{prefix}_readout"),
         *(below or []),
     )
@@ -94,7 +109,8 @@ def input_page(prefix, title, controls, nudge_groups, nudge_note, below=None, se
 # ----------------------------------------------------------------------------- UI
 
 fert_controls = source_controls(
-    "fx", "fertility", "Columns: age, fx (births per woman-year), optional srb. Ages are "
+    "fx", "fertility", "Columns: age, fx (births per woman-year), optional srb (it then replaces the "
+    "slider below). Ages are "
     "lower bounds of 1- or 5-year groups; ages not listed get zero.") + [
     ui.panel_conditional(
         "input.fx_src === 'model' && !input.mystery",
@@ -218,7 +234,9 @@ results = ui.navset_card_tab(
             number("rep_show", "Forecast run to show"),
             ui.input_radio_buttons("pyr_scale", "Scale",
                                    {"count": "Counts", "share": "Percent of total"}, inline=True),
-            ui.input_checkbox("show_stable", "Show stable shape", False),
+            # the stable shape would give a hidden population's rates away
+            ui.panel_conditional("!(input.mystery && !input.reveal)",
+                                 ui.input_checkbox("show_stable", "Show stable shape", False)),
             col_widths=(4, 4, 4)),
         ui.output_plot("plot_pyramid", height="560px")),
     surface_page("sf", "Population (3D)"),
@@ -241,10 +259,13 @@ results = ui.navset_card_tab(
 observation_page = ui.layout_columns(
     ui.card(
         ui.card_header("Fieldwork (simulated HDSS or census)"),
+        # a note when the run is too large to observe in a browser (common.OB_LIMIT_PY)
+        ui.output_ui("ob_refused"),
         number("ob_rpy", "Rounds per year"),
-        ui.input_slider("ob_months", "Fieldwork per round (months)", 0.5, 12.0, 3.0, step=0.5),
+        ui.input_slider("ob_months", "Fieldwork per round (months; at most the time "
+                        "between rounds)", 0.5, 12.0, 3.0, step=0.5),
         ui.input_slider("ob_found", "Share found in a round (each round drawn between)", 50, 100,
-                        (90, 98), step=1, post="%"),
+                        OB_FOUND, step=1, post="%"),
         ui.input_date("ob_start", "Calendar date of year 0", value="2025-01-01"),
         ui.output_ui("ob_run_ui"),
         ui.help_text(

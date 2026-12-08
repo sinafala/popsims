@@ -15,6 +15,13 @@ Observation actions sit on the person states, as in the SPEHR 2.0 example databa
              intervals) or at the first observation (enrollment, or the first observation
              after moving in), and stops at a recorded death, a recorded out-migration (its
              reported date) or the last observation.
+
+The teaching app builds both databases in Rust (engines/rust/crates/spehr, the reference since
+2026-12-03), which differs from this module where its docs say (fixes 6 to 12). Among them,
+since 2026-12-07: its complete history also holds the marriages that ended before the record
+began, so that a person widowed or separated before it is formerly married, not never
+married. This module writes only the unions current at the start or begun in the record (and
+those a birth in the record reveals).
 """
 
 import numpy as np

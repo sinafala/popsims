@@ -144,4 +144,7 @@ def layout(title, ztitle, zrange=None):
             "margin": {"l": 0, "r": 0, "t": 36, "b": 0},
             "scene": {"xaxis": {"title": {"text": "Year"}},
                       "yaxis": {"title": {"text": "Age"}}, "zaxis": z,
+                      # one shape for every panel: left to itself Plotly sizes each scene
+                      # from its own data, so A and B could differ in shape (audit 2026-12-07)
+                      "aspectmode": "cube",
                       "camera": {"eye": {"x": 1.6, "y": -1.6, "z": 0.9}}}}

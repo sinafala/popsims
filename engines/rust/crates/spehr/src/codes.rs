@@ -7,6 +7,9 @@ pub const RES: i64 = 0;
 /// How a person entered the simulation: arrived from outside, born elsewhere.
 pub const NEWCOMER: i64 = 2;
 
+/// Sex: female (`P.sex`; male is 1).
+pub const FEMALE: i64 = 0;
+
 /// Union type: a marriage.
 pub const MARRIAGE: i64 = 0;
 /// Union type: an affair.

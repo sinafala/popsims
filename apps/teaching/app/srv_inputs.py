@@ -123,6 +123,10 @@ def register(input, output, session, ctx):
 
     @render.ui
     def nu_readout():
+        if hidden():        # the growth rates would give a hidden population's rates away
+            return ui.p("The ▲▼ buttons change the out- or in-migration rate, as chosen. (The "
+                        "long-run growth rates are hidden with the mystery population.)",
+                        class_="text-muted readout mt-2")
         s = summ()
         return ui.p(f"Long-run growth rate: {100 * s['r']:.2f}% per year without migration, "
                     f"{100 * s['r_mig']:.2f}% with the net rate. The ▲▼ buttons change the "

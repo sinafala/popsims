@@ -90,7 +90,11 @@ pub fn measures(k: &[BySex], flows: &RunFlows, n: usize, ages: &[f64]) -> Measur
             let asfr: f64 = (0..ages.len())
                 .map(|g| {
                     let woman_years = n * (k[t][FEMALE][g] + k[t + 1][FEMALE][g]) / 2.0;
-                    if woman_years > 0.0 {
+                    if woman_years.is_nan() {
+                        // a forecast run that stopped early has no counts from then on: its
+                        // TFR is missing, like its other measures, not 0
+                        f64::NAN
+                    } else if woman_years > 0.0 {
                         flows.births_age[t][g] / woman_years
                     } else {
                         0.0

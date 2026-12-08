@@ -7,6 +7,11 @@
 //! events; and the record's start. Everything is in the Python's codes, with 0-based indices and
 //! -1 for none.
 //!
+//! One table is not the Python engine's (Sam, 2026-12-07): [`Earlier`], the marriages that ended
+//! before the record began of which one partner had died before the run. The unions table
+//! holds only unions between two people of the run, so a widow of the start population would
+//! otherwise have no marriage at all. The complete history reads it (`spehr::truth`).
+//!
 //! This is the computation of the teaching app's adapter (`apps/teaching/app/spehs_rust.py`,
 //! whose module docstring states the mapping and how it differs from the Python engine),
 //! ported exactly from its numpy `_build`. Every array equals the Python's, value for value
@@ -231,6 +236,25 @@ pub struct Unions {
     pub acts: Vec<f64>,
 }
 
+/// `pop.earlier`: the marriages that ended before the record began and are not rows of
+/// [`Unions`], because one partner died before the run began and so is not among the people
+/// (Sam, 2026-12-07: the complete history carries a person's earlier marriages). One row per
+/// such marriage, in the engine's order of unions. A marriage that ended before the record
+/// between two people kept is a row of [`Unions`], as before.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Earlier {
+    /// The partner kept (person index).
+    pub person: Vec<i64>,
+    /// The engine's life ID of the other partner, who is not among the people.
+    pub partner_id: Vec<i64>,
+    /// Start, years since the record's start (mid-month).
+    pub start: Vec<f64>,
+    /// End (mid-month).
+    pub end: Vec<f64>,
+    /// 0 separated, 1 the woman died, 2 the man died.
+    pub end_type: Vec<i8>,
+}
+
 /// `pop.H`: one row per household of the add-on, in order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Households {
@@ -330,6 +354,8 @@ pub struct Population {
     pub union_id: Vec<i64>,
     /// `rec0`.
     pub rec0: Rec0,
+    /// `earlier`.
+    pub earlier: Earlier,
 }
 
 // ----------------------------------------------------------------------------- numpy's idioms
@@ -927,6 +953,21 @@ pub fn build(t: &Tables, a: &AddOn, s: Start<'_>) -> Result<Population, Error> {
         acts: vec![0.0; ukept.len()],
     };
     let union = |id: i64| at(&urow2u, urows.get(id), -1);
+    // marriages that ended before the record with one partner kept: the other died before
+    // the run, so the marriage is no row of `U` (dates at mid-month: no event of the run)
+    let ej: Vec<usize> = (0..n_u)
+        .filter(|&j| u_kind[j] == MARRIAGE && (fem[j] >= 0) != (mal[j] >= 0) && dos[j] < rsf)
+        .collect();
+    let earlier = Earlier {
+        person: ej.iter().map(|&j| fem[j].max(mal[j])).collect(),
+        partner_id: ej
+            .iter()
+            .map(|&j| if fem[j] >= 0 { u_male[j] } else { u_female[j] })
+            .collect(),
+        start: ej.iter().map(|&j| ustart[j]).collect(),
+        end: ej.iter().map(|&j| uend[j]).collect(),
+        end_type: ej.iter().map(|&j| end_type[j]).collect(),
+    };
 
     // ------------------------------------------------------------ roles, union events
     // rows of (event, seq, person, role) / (event, seq, union, act), sorted below
@@ -1398,6 +1439,7 @@ pub fn build(t: &Tables, a: &AddOn, s: Start<'_>) -> Result<Population, Error> {
         life_id,
         union_id,
         rec0,
+        earlier,
     })
 }
 

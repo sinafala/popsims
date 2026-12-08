@@ -8,7 +8,8 @@ import spehs_spehr
 from rust import demog
 from shiny import render, req, ui
 from spehs import spehr, study
-from common import FEMALE, MALE, database_refused, num, plural
+from common import (FEMALE, MALE, SMALLER_FORECAST, database_refused, num,
+                    observation_refused, plural, run_person_years)
 
 
 def register(input, output, session, ctx):
@@ -30,9 +31,9 @@ def register(input, output, session, ctx):
 
     DATASETS = {
         "all": "Everything below except the one-run tables",
-        "summary_ccpm": "Summary by year: the projection",
+        "summary_projection": "Summary by year: the projection",
         "summary_runs": "Summary by year: forecast runs",
-        "counts_ccpm": "Population by year, sex and age: projection",
+        "counts_projection": "Population by year, sex and age: projection",
         "counts_runs": "Population by year, sex and age: forecast runs",
         "inputs": "Input schedules (model and after nudges)",
         "lifetables": "Life tables used in the projection and the forecast",
@@ -49,9 +50,11 @@ def register(input, output, session, ctx):
     PER_RUN = ("micro", "events", "obs_people", "obs_visits", "obs_rounds", "spehr_episodes",
                "spehr_intervals", "spehr_truth_episodes")
     # the tables made from the inputs as they are now, not from the stochastic runs
-    FROM_INPUTS = ("summary_ccpm", "counts_ccpm", "inputs", "lifetables")
+    FROM_INPUTS = ("summary_projection", "counts_projection", "inputs", "lifetables")
     # the one-run tables that use the calendar date of year 0 only, not the fieldwork
     DATES_ONLY = ("micro", "events", "spehr_truth_episodes")
+    # the tables made from the run's observation by the HDSS (the Observation tab's)
+    HDSS_TABLES = ("obs_people", "obs_visits", "obs_rounds")
     # the SPEHR tables (Sam, 2026-12-05): each is (database, analysis table)
     SPEHR_TABLES = {"spehr_episodes": ("observed", "A_Observed_Episodes"),
                     "spehr_intervals": ("observed", "A_Observed_Intervals"),
@@ -74,7 +77,8 @@ def register(input, output, session, ctx):
                 ui.input_select("ex_run", "Run (for one-run tables)",
                                 {str(i): f"Run {i + 1}" for i in kept}),
                 col_widths=(5, 4, 3)),
-            ui.download_button("ex_dl", "Download", class_="btn-primary"),
+            # the button, or a note when the run is too large for the table chosen (common.py)
+            ui.output_ui("ex_dl_ui"),
             ui.p("Summary tables have one row per step. Population, sex "
                  "ratio and dependency ratios refer to that year; births, deaths, migrants and "
                  "rates refer to the step that starts in that year. 'Everything' gives one "
@@ -152,7 +156,7 @@ def register(input, output, session, ctx):
         p, d, md = params(), det(), meas_det()
         res, mr = stoch(), meas_runs()
         n, ages = p["n"], p["ages"]
-        if name == "summary_ccpm":
+        if name == "summary_projection":
             return summary_table(md, d["K"], d, n)
         if name == "summary_runs":
             cols, rows = None, []
@@ -162,7 +166,7 @@ def register(input, output, session, ctx):
                 cols, rr = summary_table(m, res["counts"][r], fl, res["params"]["n"], run=r + 1)
                 rows += rr
             return cols, rows
-        if name == "counts_ccpm":
+        if name == "counts_projection":
             return counts_table(d["K"], n, ages)
         if name == "counts_runs":
             cols, rows = None, []
@@ -271,17 +275,24 @@ def register(input, output, session, ctx):
 
     @render.ui
     def ex_spehr_dl_ui():
-        res = stoch()
-        r = int(input.ex_run() or 0)
-        if r < res["counts"].shape[0]:
-            total = res["counts"][r].sum(axis=(1, 2)).astype(float)
-            total = total[np.isfinite(total)]
-            person_years = res["params"]["n"] * float(((total[:-1] + total[1:]) / 2).sum())
-            note = database_refused(
-                person_years, "Use a smaller starting population or fewer years, and run again.")
-            if note is not None:
-                return note
-        return ui.download_button("ex_spehr_dl", "Download SPEHR database", class_="btn-primary")
+        person_years = run_person_years(stoch(), int(input.ex_run() or 0))
+        note = None if person_years is None else database_refused(person_years, SMALLER_FORECAST)
+        return note or ui.download_button("ex_spehr_dl", "Download SPEHR database",
+                                          class_="btn-primary")
+
+    @render.ui
+    def ex_dl_ui():
+        """The Download button; for a one-run table that is read from the run's SPEHR database,
+        or made from its observation, a note in its place when the run is too large for that
+        here."""
+        name = input.ex_data()
+        person_years = run_person_years(stoch(), int(input.ex_run() or 0))
+        note = None
+        if person_years is not None and name in SPEHR_TABLES:
+            note = database_refused(person_years, SMALLER_FORECAST, table=True)
+        elif name in HDSS_TABLES:
+            note = observation_refused(person_years)
+        return note or ui.download_button("ex_dl", "Download", class_="btn-primary")
 
     def spehr_dl_name():
         r = int(input.ex_run() or 0) + 1
@@ -317,7 +328,7 @@ def register(input, output, session, ctx):
     def ex_base():
         """The download's name without its ending: popsim_<table>, with the run of a one-run
         table."""
-        name = input.ex_data() or "summary_ccpm"
+        name = input.ex_data() or "summary_projection"
         if name in PER_RUN:
             name = f"{name}_run{int(input.ex_run() or 0) + 1}"
         return f"popsim_{name}"

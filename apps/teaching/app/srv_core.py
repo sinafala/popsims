@@ -28,6 +28,12 @@ def register(input, output, session, ctx):
     def mystery_spec():
         return mystery_pick(input.code() or "demo") if input.mystery() else None
 
+    def from_file(prefix):
+        """Whether the schedule comes from an uploaded file: "My own file" chosen and a file
+        there. Until a file is chosen the sliders' schedule is used (a blank tab and an empty
+        "Input problem:" before: audit 2026-12-07)."""
+        return input[f"{prefix}_src"]() == "upload" and bool(input[f"{prefix}_file"]())
+
     def upload_text(prefix):
         files = input[f"{prefix}_file"]()
         req(files)
@@ -43,7 +49,7 @@ def register(input, output, session, ctx):
         if ms:
             sp = ms[0]
             return demog.svd_fx(sp["tfr"], sp["zf2"], sp["zf3"], n), sp["srb"]
-        if input.fx_src() == "upload":
+        if from_file("fx"):
             up = inputs.read_upload(upload_text("fx"), "fertility", n)
             return up["fx"], up.get("srb", float(input.srb()))
         return (demog.svd_fx(float(input.s_tfr()), float(input.s_zf2()),
@@ -55,7 +61,7 @@ def register(input, output, session, ctx):
         if ms:
             sp = ms[0]
             return demog.svd_mx([sp["zm1"], sp["zm2"], sp["zm3"]], n)
-        if input.mx_src() == "upload":
+        if from_file("mx"):
             up = inputs.read_upload(upload_text("mx"), "mortality", n)
             return np.vstack([up["mx_female"], up["mx_male"]])
         z = [float(input.s_zm1()), float(input.s_zm2()), float(input.s_zm3())]
@@ -68,7 +74,7 @@ def register(input, output, session, ctx):
     @reactive.calc
     def mig_model():
         n = n_width()
-        if input.nu_src() == "upload":
+        if from_file("nu"):
             up = inputs.read_upload(upload_text("nu"), "migration", n)
             return (np.vstack([up["out_female"], up["out_male"]]),
                     np.vstack([up["in_female"], up["in_male"]]))

@@ -102,14 +102,14 @@ _COUNTS = (
 )
 
 TABLES = {
-    "summary_ccpm": Table(
+    "summary_projection": Table(
         "Summary by year: the projection",
         "one row per step of the projection (every n years), and a last row for the end",
         _SUMMARY[1:8] + _SUMMARY[9:]),
     "summary_runs": Table(
         "Summary by year: forecast runs",
         "one row per run and step, and a last row of each run for the end", _SUMMARY),
-    "counts_ccpm": Table(
+    "counts_projection": Table(
         "Population by year, sex and age: the projection",
         "one row per year (every n years), sex and age group", _COUNTS[1:]),
     "counts_runs": Table(
@@ -251,7 +251,8 @@ TABLES.update({
             ("Years", "the episode's length, in years of 365.25 days"),
         ),
         ("Every event is a Stop_Event exactly once (an in-migration or the person's own "
-         "birth, Born, is the Start_Event of an interval's first episode), and the episodes "
+         "birth, Born, is the Start_Event of an interval's first episode; in the HDSS's record an "
+         "in-migration there is labelled 'first observation after in-migration'), and the episodes "
          "add up to the observed person-time. Exposure by age and time is the episodes' time "
          "split by age and period; events by age and time are the episodes counted by "
          "Stop_Event, at Stop and Age_Stop.",
@@ -457,8 +458,11 @@ TABLES.update({
             ("Persons", "people of that status counted at the period's first instant"),
         ),
         (FIRST_INSTANT,
-         "A marriage that ended before the record began is not in the record, so 'never "
-         "married' can include people who were married then.")),
+         "The complete history holds every marriage of the people in it, also one that ended "
+         "before the record began, so its statuses are the simulated population's own from "
+         "the first day. The HDSS learns of a marriage only by observing a spouse while it "
+         "lasts: in its record 'never married' includes people widowed or separated before it "
+         "first saw them, and 'formerly married' starts near zero and grows.")),
     "A_Time_Sex_Age_Infection_Sources": Table(
         "A_Time_Sex_Age_Infection_Sources: HIV infections by source",
         "one row per source, period, sex and age group", (
@@ -695,12 +699,12 @@ TABLES.update({
         "SPEHS year by year: the complete history",
         "one row per calendar year of the record, and a last row, End, for the population "
         "at the end of the record",
-        tuple(((h,), MEASURES[k]) for k, h, _ in yearly.HISTORY),
+        tuple(((yearly.plain_heading(h),), MEASURES[k]) for k, h, _ in yearly.HISTORY),
         (_YEARLY_NOTE, "The population at the start of each year comes from the run's "
                        "yearly snapshots.")),
     "yearly_observed": Table(
         "SPEHS year by year: what the HDSS recorded", "one row per calendar year of the record",
-        tuple(((h,), _RECORDED[k]) for k, h, _ in yearly.RECORDED),
+        tuple(((yearly.plain_heading(h),), _RECORDED[k]) for k, h, _ in yearly.RECORDED),
         (_YEARLY_NOTE, "The HDSS does not count the population on a date: compare "
                        "person-years.")),
 })
@@ -788,7 +792,7 @@ def markdown(keys, skip=()):
 
 
 # the tables in the order About lists them
-PROJECTION = ("summary_ccpm", "summary_runs", "counts_ccpm", "counts_runs", "inputs",
+PROJECTION = ("summary_projection", "summary_runs", "counts_projection", "counts_runs", "inputs",
               "lifetables", "micro", "events", "obs_people", "obs_visits", "obs_rounds")
 SPEHR = ("A_Observed_Episodes", "A_Observed_Intervals", "A_Observed_Event_Histories",
          "A_Time_Sex_Age_Rates", "A_Time_Sex_Age_Event_Rates", "A_HIV_Prevalence",

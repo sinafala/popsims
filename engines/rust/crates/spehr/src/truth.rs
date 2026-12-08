@@ -6,8 +6,38 @@
 //! area, or at in-migration, and stops at death, out-migration or the end of the record.
 //!
 //! The rows are made table by table, in the order of the Python this was ported from
-//! (`output.build_truth`), whose comments are kept. None of the fixes in the crate's docs
-//! touches the truth database, so it still equals the Python's, row for row.
+//! (`output.build_truth`), whose comments are kept. None of the fixes 6 to 11 in the crate's
+//! docs touches the truth database. Since 2026-12-07 it holds more than the Python's: the
+//! earlier marriages, below. Every row the Python makes is still made, with the same IDs (the
+//! new states and events come after them), except the event that recorded a marriage known
+//! from a birth, which is now the start of the record.
+//!
+//! # Earlier marriages (Sam, 2026-12-07; fix 12 in the crate's docs)
+//!
+//! The complete history holds every marriage of every person in the record, also one that
+//! ended before the record began, so that a person widowed or separated before it is formerly
+//! married from the record's first instant, not never married ([`earlier_marriages`]). Such a
+//! marriage is a union state like any other, with:
+//!
+//! - its name, key and type, and its partners who are in the record as members (wife,
+//!   husband): the other may have died before the record;
+//! - a Wedding event at its true date, before the record ("Wedding, starts, union", 34; and
+//!   72 or 73 on each partner in the record);
+//! - the event that ended it, at its true date, also before the record: a Separation
+//!   ("Separation, stops, union", 43; and 74 or 75 on each partner in the record), or the
+//!   Death of the spouse ("Death, stops, union", 22; "Death, widows, person", 21, on the
+//!   survivor). That spouse is not in the record, so the death stops no person; a man's death
+//!   that widowed two wives is one event.
+//!
+//! All of it is recorded at the start of the record (the events' `Observation_Event_ID`), as
+//! the births and the weddings of the people and marriages current then are. No metadata row
+//! is new: these are the kinds of state, event and influence the record already had. Nothing
+//! here is in a person's observed interval (which begins at the start of the record at the
+//! earliest), so no event count, exposure or rate changes; the partners and networks extracts
+//! leave out a union that stopped before the record began (spec 4.12).
+//!
+//! Affairs are not carried: an affair that ended before the record is in the database only if
+//! a child conceived in it was born in the record, as before, with no start or stop.
 
 use std::collections::{HashMap, HashSet};
 
@@ -129,6 +159,83 @@ fn sorted_unique(mut v: Vec<i64>) -> Vec<i64> {
     v.sort_unstable();
     v.dedup();
     v
+}
+
+/// A marriage that ended before the record began, of a person in the record.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EarlierMarriage {
+    /// Its row in the record's unions; `None` for a row of the record's earlier marriages
+    /// (`Record::e_person`: the other partner died before the run).
+    pub union: Option<i64>,
+    /// Its simulation key: the union's row, or the number of unions plus its row among the
+    /// record's earlier marriages.
+    pub key: i64,
+    /// The wife (a person of the run), if she is among the run's people.
+    pub wife: Option<i64>,
+    /// The husband, likewise.
+    pub husband: Option<i64>,
+    /// When it began, years since the record's start.
+    pub start: f64,
+    /// When it ended (negative).
+    pub end: f64,
+    /// How: [`SEPARATED`], [`FEMALE_DIED`] or [`MALE_DIED`].
+    pub end_type: i64,
+    /// Who died, if a death ended it: `(0, person)` or `(1, the run's ID of someone not among
+    /// its people)`. Marriages ended by one death (at one time) share one Death event.
+    pub dead: (i64, i64),
+}
+
+/// The marriages that ended before the record began of which a partner is in the record
+/// (`in_record`: a person of the run who has a state), in order: those of the record's unions
+/// (a marriage neither current at the start, `current0`, nor begun in the record, that ended
+/// before it), then those of its earlier marriages.
+pub fn earlier_marriages(
+    rec: &Record,
+    current0: &[bool],
+    in_record: impl Fn(i64) -> bool,
+) -> Vec<EarlierMarriage> {
+    let n = rec.people() as i64;
+    let ends = [SEPARATED, FEMALE_DIED, MALE_DIED];
+    let mut out = Vec::new();
+    for u in 0..rec.unions() {
+        let (f, m) = (rec.u_female[u], rec.u_male[u]);
+        let (end, how) = (rec.u_end[u], rec.u_end_type[u]);
+        if rec.u_type[u] == MARRIAGE
+            && !current0[u]
+            && rec.u_start_ev[u] < 0
+            && end < 0.0
+            && ends.contains(&how)
+            && (in_record(f) || in_record(m))
+        {
+            let dead = if how == FEMALE_DIED { f } else { m };
+            out.push(EarlierMarriage {
+                union: Some(u as i64),
+                key: u as i64,
+                wife: Some(f),
+                husband: Some(m),
+                start: rec.u_start[u],
+                end,
+                end_type: how,
+                dead: (0, if dead < 0 { dead + n } else { dead }),
+            });
+        }
+    }
+    for (k, &p) in rec.e_person.iter().enumerate() {
+        if rec.e_end[k] < 0.0 && in_record(p) {
+            let woman = at(rec.base.sex, p) == FEMALE;
+            out.push(EarlierMarriage {
+                union: None,
+                key: (rec.unions() + k) as i64,
+                wife: woman.then_some(p),
+                husband: (!woman).then_some(p),
+                start: rec.e_start[k],
+                end: rec.e_end[k],
+                end_type: rec.e_end_type[k],
+                dead: (1, rec.e_partner_id[k]),
+            });
+        }
+    }
+    out
 }
 
 /// The SPEHR state IDs given to the run's people, households and unions (0 for none), indexed
@@ -442,11 +549,21 @@ pub fn build_truth(rec: &Record, start: i64) -> Result<(Tables, StateIds), Strin
     let us = |u: i64| at(&u_state, u);
     let use_ = |u: i64| at(rec.u_start_ev, u);
     let current0 = |u: i64| in0[u as usize];
-    // recorded at its start, at the record's start, or at the first birth that reveals it
+    // marriages that ended before the record began: written at the end, below; those among
+    // them known from a birth in the record are states here already
+    let earlier = earlier_marriages(rec, &in0, |p| ps(p) > 0);
+    let mut is_earlier = vec![false; n_u];
+    for x in &earlier {
+        if let Some(u) = x.union {
+            is_earlier[u as usize] = true;
+        }
+    }
+    // recorded at its start, at the record's start (also an earlier marriage), or at the first
+    // birth that reveals it (an affair that ended before the record)
     let u_oe = |u: i64| {
         if use_(u) >= 0 {
             eid(use_(u))
-        } else if current0(u) {
+        } else if current0(u) || is_earlier[u as usize] {
             init
         } else {
             eid(first_birth[u as usize])
@@ -615,6 +732,93 @@ pub fn build_truth(rec: &Record, start: i64) -> Result<(Tables, StateIds), Strin
         }
     }
 
+    // earlier marriages (the module's docs): the states of those that have none yet, then the
+    // weddings, then the events that ended them; all before the record, recorded at its start.
+    // They come last, so that every other state and event keeps its ID
+    let mut e_state: Vec<i64> = earlier.iter().map(|x| x.union.map_or(0, us)).collect();
+    let fresh: Vec<usize> = (0..earlier.len()).filter(|&i| e_state[i] == 0).collect();
+    let first = b.states(ST_UNION, fresh.len());
+    for (j, &i) in fresh.iter().enumerate() {
+        e_state[i] = first + j as i64;
+    }
+    let here = |p: Option<i64>| p.map(ps).filter(|&s| s > 0);
+    for &i in &fresh {
+        let name = Text::Name('U', earlier[i].key);
+        b.state_text(e_state[i], ST_UNION, AT_NAME, name, init);
+    }
+    for &i in &fresh {
+        b.state_number(e_state[i], ST_UNION, AT_KEY, earlier[i].key, init);
+    }
+    for &i in &fresh {
+        let t = Text::Fixed("marriage");
+        b.state_text(e_state[i], ST_UNION, AT_UNION_TYPE, t, init);
+    }
+    for &i in &fresh {
+        if let Some(w) = here(earlier[i].wife) {
+            b.membership(M_WIFE, e_state[i], e_state[i], w, init);
+        }
+    }
+    for &i in &fresh {
+        if let Some(h) = here(earlier[i].husband) {
+            b.membership(M_HUSBAND, e_state[i], e_state[i], h, init);
+        }
+    }
+    let e0 = b.next_event();
+    for x in &earlier {
+        b.event(ET_WEDDING, x.start, Some(init));
+    }
+    let wed = (e0..).zip(&earlier);
+    for (e, &s) in (e0..).zip(&e_state) {
+        b.influence(34, e, s, O_NONE, None);
+    }
+    for (e, x) in wed.clone() {
+        if let Some(w) = here(x.wife) {
+            b.influence(72, e, w, O_NONE, None);
+        }
+    }
+    for (e, x) in wed {
+        if let Some(h) = here(x.husband) {
+            b.influence(73, e, h, O_NONE, None);
+        }
+    }
+    let mut death: HashMap<(i64, i64, u64), i64> = HashMap::new();
+    let mut end_ev = Vec::with_capacity(earlier.len());
+    for x in &earlier {
+        end_ev.push(if x.end_type == SEPARATED {
+            b.event(ET_SEPARATION, x.end, Some(init))
+        } else {
+            *death
+                .entry((x.dead.0, x.dead.1, x.end.to_bits()))
+                .or_insert_with(|| b.event(ET_DEATH, x.end, Some(init)))
+        });
+    }
+    for (i, x) in earlier.iter().enumerate() {
+        let stops = if x.end_type == SEPARATED { 43 } else { 22 };
+        b.influence(stops, end_ev[i], e_state[i], O_NONE, None);
+    }
+    for (i, x) in earlier.iter().enumerate() {
+        // a separation separates each partner in the record; a death widows the survivor
+        let (wife, husband) = match x.end_type {
+            SEPARATED => (74, 75),
+            _ => (21, 21),
+        };
+        if x.end_type != FEMALE_DIED
+            && let Some(w) = here(x.wife)
+        {
+            b.influence(wife, end_ev[i], w, O_NONE, None);
+        }
+        if x.end_type != MALE_DIED
+            && let Some(h) = here(x.husband)
+        {
+            b.influence(husband, end_ev[i], h, O_NONE, None);
+        }
+    }
+    for (x, &s) in earlier.iter().zip(&e_state) {
+        if let Some(u) = x.union {
+            u_state[u as usize] = s;
+        }
+    }
+
     let ids = StateIds {
         person: p_state,
         household: h_state,
@@ -631,4 +835,218 @@ fn sorted_pairs(pairs: impl Iterator<Item = (i64, i64)>) -> Vec<(i64, i64)> {
     v.sort_unstable();
     v.dedup();
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analysis::{self, AgeScheme, Database};
+    use crate::check::violations;
+    use hdss::households;
+
+    /// Four people in the area at the record's start, in one household: W1 (person 0), M1 (1),
+    /// W2 (2) and W3 (3); M2 (4) died a year before it, in the burn-in, so he is a person of the
+    /// run but not of the record.
+    ///
+    /// Unions: 0, W1 and M1 married from -10 to their separation at -4; 1 and 2, M2's
+    /// marriages to W2 and W3, both ended by his death at -1; 3, W1 and M1 married again at
+    /// -2, current; 4, an affair of W3 and M1 from -3 to -2. And two earlier marriages to people
+    /// who died before the run: M1's first wife died at -15; W1 separated at -25 from a man
+    /// who has died since.
+    struct Fixture {
+        none: Vec<i64>,
+        dob: Vec<f64>,
+        sex: Vec<i64>,
+        hiv: Vec<bool>,
+        nan: Vec<f64>,
+        zeros: Vec<i64>,
+        status0: Vec<i64>,
+        u_female: Vec<i64>,
+        u_male: Vec<i64>,
+        u_type: Vec<i64>,
+        u_start: Vec<f64>,
+        u_end: Vec<f64>,
+        u_end_type: Vec<i64>,
+    }
+
+    fn fixture() -> Fixture {
+        Fixture {
+            none: vec![-1; 5],
+            dob: vec![-40.0; 5],
+            sex: vec![0, 1, 0, 0, 1],
+            hiv: vec![false; 5],
+            nan: vec![f64::NAN; 5],
+            zeros: vec![0; 5],
+            status0: vec![RES, RES, RES, RES, 2],
+            u_female: vec![0, 2, 3, 0, 3],
+            u_male: vec![1, 4, 4, 1, 1],
+            u_type: vec![MARRIAGE, MARRIAGE, MARRIAGE, MARRIAGE, AFFAIR],
+            u_start: vec![-10.0, -8.0, -6.0, -2.0, -3.0],
+            u_end: vec![-4.0, -1.0, -1.0, f64::NAN, -2.0],
+            u_end_type: vec![SEPARATED, MALE_DIED, MALE_DIED, -1, SEPARATED],
+        }
+    }
+
+    impl Fixture {
+        fn record(&self) -> Record<'_> {
+            Record {
+                base: households::Record {
+                    horizon: 1.0,
+                    mother: &self.none,
+                    dob: &self.dob,
+                    sex: &self.sex,
+                    hiv: &self.hiv,
+                    doi: &self.nan,
+                    cause: &self.zeros,
+                    h_pos: &[0.5],
+                    h_start: &[-10.0],
+                    h_end: &[f64::NAN],
+                    h_start_ev: &[-1],
+                    persons0: &[0, 1, 2, 3],
+                    hh0: &[0, 0, 0, 0, -1],
+                    status0: &self.status0,
+                    households0: &[0],
+                    ev_type: &[EV_INITIATE],
+                    ev_time: &[0.0],
+                    moves: &[],
+                    roles: &[],
+                },
+                sex_drive: &self.zeros,
+                circ: &self.zeros,
+                father: &self.none,
+                entry: &self.zeros,
+                h_end_ev: &[-1],
+                u_female: &self.u_female,
+                u_male: &self.u_male,
+                u_type: &self.u_type,
+                u_start: &self.u_start,
+                u_end: &self.u_end,
+                u_end_type: &self.u_end_type,
+                u_start_ev: &self.none,
+                pregnancies: 0,
+                uevents: &[],
+                ev_cause: &[],
+                ev_pregnancy: &[],
+                n_persons0: 5,
+                unions0: &[3],
+                pregnancies0: &[],
+                hiv0: &[],
+                e_person: &[1, 0],
+                e_partner_id: &[77, 88],
+                e_start: &[-20.0, -30.0],
+                e_end: &[-15.0, -25.0],
+                e_end_type: &[FEMALE_DIED, SEPARATED],
+            }
+        }
+    }
+
+    /// The states an event of type `et` influences through influence type `it`, per event, in
+    /// event order.
+    fn through(t: &Tables, et: i64, it: i64) -> Vec<Vec<i64>> {
+        let i = &t.influences;
+        (0..t.events.id.len())
+            .filter(|&e| t.events.type_id[e] == et)
+            .map(|e| {
+                (0..i.type_id.len())
+                    .filter(|&k| i.event[k] == t.events.id[e] && i.type_id[k] == it)
+                    .map(|k| i.state[k])
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn fix12_marriages_that_ended_before_the_record_are_in_the_complete_history() {
+        let f = fixture();
+        let (t, ids) = build_truth(&f.record(), 0).unwrap();
+        assert_eq!(violations(&t), Vec::<String>::new());
+        let p = &ids.person;
+        assert!(p[..4].iter().all(|&s| s > 0) && p[4] == 0);
+        // unions 0 to 3 are states (the affair is not), and the two earlier marriages to
+        // people not in the run, with the keys 5 and 6
+        let unions = t.states.type_id.iter().filter(|&&x| x == ST_UNION).count();
+        assert_eq!(unions, 6);
+        assert!(ids.union[..4].iter().all(|&s| s > 0) && ids.union[4] == 0);
+        let last = t.states.id.len() as i64;
+        let key = |s: i64| -> i64 {
+            let n = &t.state_numbers;
+            let k = (0..n.len()).find(|&k| n.id[k] == s && n.attribute[k] == AT_KEY);
+            n.value[k.unwrap()]
+        };
+        assert_eq!((key(last - 1), key(last)), (5, 6));
+        // six weddings, all before the record: each starts its union and marries the partners
+        // who are in the record (M2 is not: his wives' weddings have no husband)
+        assert_eq!(through(&t, ET_WEDDING, 34).concat().len(), 6);
+        let wives: Vec<i64> = through(&t, ET_WEDDING, 72).concat();
+        let husbands: Vec<i64> = through(&t, ET_WEDDING, 73).concat();
+        assert_eq!(wives, vec![p[0], p[0], p[2], p[3], p[0]]);
+        assert_eq!(husbands, vec![p[1], p[1], p[1]]);
+        // the ends: two separations (74 on the wife, 75 on a husband in the record) and two
+        // deaths; M2's one death stops both his marriages and widows both wives
+        assert_eq!(
+            through(&t, ET_SEPARATION, 43),
+            vec![vec![ids.union[0]], vec![last]]
+        );
+        assert_eq!(through(&t, ET_SEPARATION, 74), vec![vec![p[0]], vec![p[0]]]);
+        assert_eq!(through(&t, ET_SEPARATION, 75), vec![vec![p[1]], vec![]]);
+        assert_eq!(
+            through(&t, ET_DEATH, 22),
+            vec![vec![ids.union[1], ids.union[2]], vec![last - 1]]
+        );
+        assert_eq!(
+            through(&t, ET_DEATH, 21),
+            vec![vec![p[2], p[3]], vec![p[1]]]
+        );
+        // no death stops a person: the dead are not in the record
+        assert!(through(&t, ET_DEATH, 9).concat().is_empty());
+        // every wedding and end is before the record, and recorded at its start (event 1)
+        let e = &t.events;
+        for k in 0..e.id.len() {
+            if [ET_WEDDING, ET_SEPARATION, ET_DEATH].contains(&e.type_id[k]) {
+                assert!(e.timestamp[k] < 0 && e.obs_event[k] == 1);
+            }
+        }
+        // members: in the record only (five wives' and three husbands' memberships)
+        let m = &t.memberships;
+        let of = |ty: i64| m.type_id.iter().filter(|&&x| x == ty).count();
+        assert_eq!((of(M_WIFE), of(M_HUSBAND), of(M_AFFAIR)), (5, 3, 0));
+
+        // the analyses: on the first day W1 and M1 are married, W2 and W3 formerly married;
+        // the partners are of the current marriage only; nothing before the record is an
+        // event of it
+        let a = analysis::analyse_default(&Database::from_tables(&t), 0, AgeScheme::Standard);
+        let a = a.unwrap();
+        let persons = |status: &str, sex: &str| -> i64 {
+            (0..a.marital.persons.len())
+                .filter(|&k| {
+                    a.strings.get(a.marital.status[k]) == status
+                        && a.strings.get(a.marital.cells.sex[k]) == sex
+                })
+                .map(|k| a.marital.persons[k])
+                .sum()
+        };
+        assert_eq!(persons("married, 1 spouse", "Female"), 1);
+        assert_eq!(persons("formerly married", "Female"), 2);
+        assert_eq!(persons("married, 1 spouse", "Male"), 1);
+        assert_eq!(persons("never married", "Female"), 0);
+        assert_eq!(a.partners.union, vec![ids.union[3], ids.union[3]]);
+        assert_eq!(a.event_rates.events.iter().sum::<i64>(), 0);
+        assert_eq!(a.rates.deaths.iter().sum::<i64>(), 0);
+    }
+
+    #[test]
+    fn earlier_marriages_are_those_of_people_in_the_record() {
+        let f = fixture();
+        let rec = f.record();
+        let all = earlier_marriages(&rec, &[false, false, false, true, false], |_| true);
+        let unions: Vec<Option<i64>> = all.iter().map(|x| x.union).collect();
+        assert_eq!(unions, vec![Some(0), Some(1), Some(2), None, None]);
+        assert_eq!(all[1].dead, all[2].dead);
+        assert_eq!((all[3].wife, all[3].husband), (None, Some(1)));
+        assert_eq!((all[4].wife, all[4].husband), (Some(0), None));
+        // with no one in the record there is none; a current marriage is not earlier
+        assert!(earlier_marriages(&rec, &[false; 5], |_| false).is_empty());
+        let none = earlier_marriages(&rec, &[true; 5], |p| p == 2);
+        assert!(none.is_empty());
+    }
 }

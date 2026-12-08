@@ -5,13 +5,13 @@
 //! The SQL equivalents are in `spehr_sql.py` (`A_Relations`, `tmp_Parents`, `A_Kin`,
 //! `A_Partners`, `A_Partner_Networks`), kept equal by test.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::db::{Codes, Database, IdIndex, IdMap, Inf, Role};
 use super::persons::{FEMALE, MALE, Persons};
-use super::time::Ts;
+use super::time::{Ts, to_second};
 use super::{Strings, Sym};
-use crate::schema::ST_UNION;
+use crate::schema::{ET_INITIATE, ST_UNION};
 
 /// How many generations of ancestors `A_Kin` lists: parents, grandparents and
 /// great-grandparents.
@@ -176,10 +176,34 @@ pub struct PartnersTable {
     pub partner_mtype: Vec<i64>,
 }
 
+/// The states that stopped before the record began (spec 4.12): those whose Stop (the latest,
+/// as a DOD, 2.5) is earlier than the record's start, the earliest Initiate event with a
+/// timestamp (3.1). None if the database has no such event.
+pub fn stopped_before_record(db: &Database, codes: &Codes, inf: &[Inf]) -> HashSet<i64> {
+    let ev = &db.events;
+    let Some(t0) = (0..ev.id.len())
+        .filter(|&k| ev.type_id[k] == ET_INITIATE)
+        .filter_map(|k| ev.timestamp[k].map(to_second))
+        .min()
+    else {
+        return HashSet::new();
+    };
+    let mut stop: IdMap<Ts> = IdMap::default();
+    for r in inf.iter().filter(|r| codes.itypes[r.itype as usize].stops) {
+        let e = stop.entry(r.state).or_insert(r.ts);
+        *e = (*e).max(r.ts);
+    }
+    stop.into_iter()
+        .filter(|&(_, e)| e < t0)
+        .map(|(s, _)| s)
+        .collect()
+}
+
 /// The partners: the members in P of each union state (a membership whose collection is a
-/// state of type Union), paired both ways, distinct. In order of `Person_ID`, `Union_ID`,
-/// `Partner_ID`, `Membership_Type_ID`, `Partner_Membership_Type_ID`.
-pub fn partners(db: &Database, persons: &Persons) -> PartnersTable {
+/// state of type Union) that had not stopped before the record began (`before`,
+/// [`stopped_before_record`]), paired both ways, distinct. In order of `Person_ID`,
+/// `Union_ID`, `Partner_ID`, `Membership_Type_ID`, `Partner_Membership_Type_ID`.
+pub fn partners(db: &Database, persons: &Persons, before: &HashSet<i64>) -> PartnersTable {
     let states = IdIndex::new(&db.states.id);
     let m = &db.memberships;
     let mut members: Vec<(i64, i64, i64)> = (0..m.collection.len())
@@ -187,6 +211,7 @@ pub fn partners(db: &Database, persons: &Persons) -> PartnersTable {
             states
                 .get(m.collection[k])
                 .is_some_and(|s| db.states.type_id[s] == ST_UNION)
+                && !before.contains(&m.collection[k])
                 && persons.get(m.member[k]).is_some()
         })
         .map(|k| (m.collection[k], m.member[k], m.type_id[k]))
@@ -238,7 +263,8 @@ fn find(parent: &mut [usize], mut x: usize) -> usize {
 }
 
 /// The partner networks: the connected components of the partner pairs, ever over the record
-/// (union–find). In order of `Person_ID`.
+/// (union–find; a union that stopped before the record began is not in `p`). In order of
+/// `Person_ID`.
 pub fn networks(p: &PartnersTable) -> NetworksTable {
     let mut ids: Vec<i64> = p.person.iter().chain(&p.partner).copied().collect();
     ids.sort_unstable();

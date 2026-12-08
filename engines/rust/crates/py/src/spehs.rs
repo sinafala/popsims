@@ -473,7 +473,10 @@ impl Run {
     ///   `log_arrays` (which the records read) and makes the Python's lists from them only on
     ///   first use;
     /// - `omitted` (a dict of two counts), `unmatched_pregnancy_ends`, `life_id`, `union_id`
-    ///   (int64), and `rec0` (a dict: `n_persons` and arrays).
+    ///   (int64), and `rec0` (a dict: `n_persons` and arrays);
+    /// - `earlier` (a dict of columns: `person`, `partner_id`, `start`, `end`, `end_type`): the
+    ///   marriages that ended before the record began of which one partner had died before the
+    ///   run, so that they are not rows of `U` (`population::Earlier`).
     fn population<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let start = population::Start {
             t0: self.t0,
@@ -597,6 +600,17 @@ impl Run {
         rec0.set_item("pregnancies", idx(r.pregnancies))?;
         rec0.set_item("hiv", idx(r.hiv))?;
         out.set_item("rec0", rec0)?;
+        let e = p.earlier;
+        out.set_item(
+            "earlier",
+            table(vec![
+                ("person", idx(e.person)),
+                ("partner_id", arr(py, e.partner_id)),
+                ("start", arr(py, e.start)),
+                ("end", arr(py, e.end)),
+                ("end_type", arr(py, e.end_type)),
+            ])?,
+        )?;
         Ok(out)
     }
 }

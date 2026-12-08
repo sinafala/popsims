@@ -90,7 +90,9 @@ def test_rows_and_csv(run):
         head, body = yearly.rows(table, cols)
         assert len(head) == len(cols) and all(len(r) == len(cols) for r in body)
         back = list(csv.reader(io.StringIO(yearly.csv(table, cols))))
-        assert back[0] == head and len(back) == len(table["year"]) + 1
+        # the CSV's headings are the on-screen ones in plain ASCII (no en dash, no per-mille)
+        assert back[0] == [yearly.plain_heading(h) for h in head]
+        assert all(h.isascii() for h in back[0]) and len(back) == len(table["year"]) + 1
         k = [c for c, _, _ in cols].index("births")
         assert [int(x) for x in (r[k] for r in back[1:]) if x] == \
             [int(v) for v in table["births"] if np.isfinite(v)]

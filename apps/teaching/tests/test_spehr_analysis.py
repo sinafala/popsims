@@ -359,6 +359,10 @@ I_INFECTED, I_TRANSMITTED, I_TESTED = 62, 63, 66
 I_RES_BORN, I_RES_DIES, I_RES_SEEN = 20, 25, 16
 I_INF_UNION = 64                                 # "HIV infection, happens in, union"
 I_UNION_DIES = 22                                # "Death, stops, union"
+# a union's life, and what its events do to the partners
+SEP, AFFAIR_BEGINS, AFFAIR_ENDS = 7, 8, 9        # event types
+I_WED_STARTS, I_SEP_STOPS, I_SEP_WIFE, I_SEP_HUSBAND, I_WIDOWS = 34, 43, 74, 75, 21
+I_AFFAIR_STARTS, I_AFFAIR_STOPS = 49, 51
 START, STOPSTART, STOP, NONE = 1, 2, 3, 4
 NAME, SEX, KEY, CAUSE, VA, RESULT = 1, 2, 6, 13, 14, 15
 
@@ -647,6 +651,29 @@ def edge_cases():
         (I_INFECTED, 10, 7, NONE),
         (I_INFECTED, 11, 8, NONE), (I_TRANSMITTED, 11, 3, NONE)], NUMS + n2, TXT + t2,
         members=[(20, 4, 2), (20, 5, 3), (21, 2, 4), (21, 3, 4)])
+    # Marriages that ended before the record (spec 4.12, 4.18; the complete history carries
+    # them, Sam 2026-12-07). 2 (F) and 3 (M) married in 2010 and separated in 2020 (union 50);
+    # 4 (F) married in 2012 a man who is not in the database and was widowed in 2022 (51); 3
+    # and 4 married in 2023 and separated in September 2025, in the record (52); 2 and 5 (M)
+    # had an affair that ended at the very instant the record began (53). So on 1 January
+    # 2025 woman 2 is formerly married, not never married; 50 is no partnership of the record,
+    # 53 still is; and only the separation of 52 is an event of the record. See
+    # test_earlier_marriages.
+    e = BASE_EVENTS + [(6, WED, 1, "2010-03-01"), (7, SEP, 1, "2020-06-01"),
+                       (8, WED, 1, "2012-05-01"), (9, DEATH, 1, "2022-08-01"),
+                       (10, WED, 1, "2023-02-01"), (11, SEP, 11, "2025-09-01"),
+                       (12, AFFAIR_BEGINS, 1, "2024-04-01"), (13, AFFAIR_ENDS, 1, "2025-01-01")]
+    states = STATES + [(50, 4), (51, 4), (52, 4), (53, 4)]
+    cases["earlier-marriages"] = tiny(states, e, BASE_BIRTHS + _observed(2, 3, 4, 5) + [
+        (I_WED_STARTS, 6, 50, NONE), (I_WIFE, 6, 2, NONE), (I_HUSBAND, 6, 3, NONE),
+        (I_SEP_STOPS, 7, 50, NONE), (I_SEP_WIFE, 7, 2, NONE), (I_SEP_HUSBAND, 7, 3, NONE),
+        (I_WED_STARTS, 8, 51, NONE), (I_WIFE, 8, 4, NONE),
+        (I_UNION_DIES, 9, 51, NONE), (I_WIDOWS, 9, 4, NONE),
+        (I_WED_STARTS, 10, 52, NONE), (I_WIFE, 10, 4, NONE), (I_HUSBAND, 10, 3, NONE),
+        (I_SEP_STOPS, 11, 52, NONE), (I_SEP_WIFE, 11, 4, NONE), (I_SEP_HUSBAND, 11, 3, NONE),
+        (I_AFFAIR_STARTS, 12, 53, NONE), (I_AFFAIR_STOPS, 13, 53, NONE)], NUMS, TXT,
+        members=[(50, 2, 2), (50, 3, 3), (51, 4, 2), (52, 4, 2), (52, 3, 3), (53, 2, 4),
+                 (53, 5, 4)])
     return cases
 
 
@@ -731,6 +758,39 @@ def test_structure():
                    for x in status) for y in ("2025", "2026")}
     # 2025: 2 and 4 married to 3, who has two wives; 2026: 3 dead, 2 formerly married
     assert st == {"2025": (0, 2, 1, 3), "2026": (1, 0, 0, 3)}
+
+
+def test_earlier_marriages():
+    """The earlier-marriages case (both implementations, as test_edge_cases keeps them equal):
+    a marriage that ended before the record makes its partners formerly married from the
+    record's first instant; it is no partnership of the record; its events are not events of
+    the record."""
+    a = RS.analyse(edge_cases()["earlier-marriages"], 1, "standard")
+    S = a["A_Time_Sex_Age_Marital_Status"]
+    status = ("formerly married", "married, 1 spouse", "married, 2+ spouses", "never married")
+    st = {(y, x): tuple(int(S["Persons"][(S["Time_Interval"] == y) & (S["Status"] == k)
+                                         & (S["Sex"] == x)].sum()) for k in status)
+          for y in ("2025", "2026") for x in ("Female", "Male")}
+    # 1 January 2025: 2 formerly married (50 ended in 2020), 4 married to 3 (her first
+    # husband died in 2022), 5 never married; a year later 3 and 4 have separated
+    assert st == {("2025", "Female"): (1, 1, 0, 0), ("2025", "Male"): (0, 1, 0, 1),
+                  ("2026", "Female"): (2, 0, 0, 0), ("2026", "Male"): (1, 0, 0, 1)}
+    p = a["A_Partners"]
+    # 50 stopped before the record began; 51 has one member; 53 stopped as it began
+    assert list(zip(p["Person_ID"].tolist(), p["Union_ID"].tolist(), p["Partner_ID"].tolist())) == [
+        (2, 53, 5), (3, 52, 4), (4, 52, 3), (5, 53, 2)]
+    n = a["A_Partner_Networks"]
+    assert list(zip(*(n[c].tolist() for c in ("Person_ID", "Network_ID", "Network_Size")))) == [
+        (2, 2, 2), (3, 3, 2), (4, 3, 2), (5, 2, 2)]
+    er = a["A_Time_Sex_Age_Event_Rates"]
+    events = {k: int(er["Events"][er["Event_Kind"] == k].sum()) for k in set(er["Event_Kind"])}
+    # the weddings, the first separation and the husband's death are before the record
+    assert events["Separation"] == 2 and events["Marriage"] == 0
+    assert all(v == 0 for k, v in events.items() if k.startswith("Death"))
+    r = a["A_Relations"]
+    # relations are of every event in the database, whenever it happened: both weddings of
+    # two people here, and both separations
+    assert sorted(set(r["Event_ID"].tolist())) == [6, 7, 10, 11]
 
 
 def test_infection_sources():

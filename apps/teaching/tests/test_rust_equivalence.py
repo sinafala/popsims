@@ -214,7 +214,9 @@ def test_project_and_measures(p):
 
 
 def test_measures_of_a_stopped_run():
-    """NaN after a replicate stops (stochastic truncation) behaves as in the Python."""
+    """NaN after a replicate stops (stochastic truncation) behaves as in the Python, but for
+    the TFR: the Python gave 0 for the steps after the stop, which drew the mean of the runs
+    down to 0 (audit 2026-12-07); it is missing there, like the other measures."""
     p = base_params(5)
     d = ref_ccpm.project(p, ref_ccpm.initial_population(p, 1000, "rect").astype(float), 6)
     for k in ("K", "births", "births_age", "deaths", "netmig"):
@@ -222,7 +224,14 @@ def test_measures_of_a_stopped_run():
     args = (d["K"], d["births"], d["births_age"], d["deaths"], d["netmig"], 5, p["ages"])
     m1, m0 = demog.measures(*args), ref_ccpm.measures(*args)
     for k in m0:
-        np.testing.assert_allclose(m1[k], m0[k], rtol=RTOL, equal_nan=True)
+        if k == "tfr":
+            stopped = np.isnan(np.asarray(m1[k]))
+            assert stopped.any() and np.all(np.asarray(m0[k])[stopped] == 0)
+            assert np.array_equal(stopped, np.isnan(np.asarray(m1["cbr"])))
+            np.testing.assert_allclose(np.asarray(m1[k])[~stopped], np.asarray(m0[k])[~stopped],
+                                       rtol=RTOL)
+        else:
+            np.testing.assert_allclose(m1[k], m0[k], rtol=RTOL, equal_nan=True)
 
 
 @pytest.mark.parametrize("p", [p for _, p in PARAMS], ids=IDS)

@@ -145,6 +145,12 @@ def compare(pop, ref):
                 out.append(f"rec0.n_persons: {x} and {y}")
         elif x.dtype != y.dtype or differs(x, y):
             out.append(f"rec0.{k}: {x.dtype} {y.dtype} {differs(x, y)}")
+    assert list(pop.earlier) == list(ref.earlier)
+    for k, y in ref.earlier.items():
+        x = pop.earlier[k]
+        n += 1
+        if x.dtype != y.dtype or differs(x, y):
+            out.append(f"earlier.{k}: {x.dtype} {y.dtype} {differs(x, y)}")
     n += 1
     if len(pop.series) != len(ref.series) or any(
             list(s) != list(r) or differs([s[c] for c in s], [r[c] for c in r])
@@ -167,8 +173,8 @@ def reference(pop):
 def test_the_rust_build_equals_the_reference(name):
     pop = SR.simulate(**CASES[name])
     diffs, n = compare(pop, reference(pop))
-    assert n == 72          # P 24, U 10, H 7, G 7; 6 lists, 2 dicts, 1 count, 2 IDs, rec0 8,
-    #                         series, horizon, t, record_start, t0
+    assert n == 77          # P 24, U 10, H 7, G 7; 6 lists, 2 dicts, 1 count, 2 IDs, rec0 8,
+    #                         earlier 5, series, horizon, t, record_start, t0
     assert not diffs, diffs
 
 
@@ -187,6 +193,14 @@ def test_the_cases_cover_what_they_should():
     assert ((p.P.doi == p.P.dob) & (p.P.entry == SR.BORN)).sum() > 0  # infected at birth
     assert (np.asarray(p.ev_type) == SR.EV_IN).sum() > 0             # migration
     assert pops["scale-4"].P.n > 15000
+    # earlier marriages (a partner dead before the run): separations and both widowhoods, and
+    # with a burn-in still all before the run
+    e = pops["scale-4"].earlier
+    assert set(e["end_type"].tolist()) == {SR.SEPARATED, SR.FEMALE_DIED, SR.MALE_DIED}
+    assert len(e["person"]) > 500 and (e["start"] <= e["end"]).all() and (e["end"] < -3).all()
+    sex = pops["scale-4"].P.sex[e["person"]]
+    assert (sex[e["end_type"] == SR.FEMALE_DIED] == SR.MALE).all()       # the survivor is kept
+    assert (sex[e["end_type"] == SR.MALE_DIED] == SR.FEMALE).all()
 
 
 def test_each_call_builds_afresh():

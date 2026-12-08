@@ -69,7 +69,7 @@ SCHEDULES = ("fx_src", "s_tfr", "s_zf2", "s_zf3", "srb", "mx_src", "s_zm1", "s_z
 PROJECTION = ("years", "n0", "init", "reps", "seed", "auto")
 RESULTS = ("logy", "rep_show", "pyr_scale", "show_stable")
 OBSERVATION = ("ob_rpy", "ob_months", "ob_found", "ob_start", "ob_npeople", "ob_draw", "ob_pid")
-SPEHS = ("ps_scale", "ps_years", "ps_burnin", "ps_seed", "ps_seedprev", "ps_incidence",
+SPEHS = ("ps_scale", "ps_years", "ps_seed", "ps_seedprev", "ps_incidence",
          "ps_mort", "ps_mig", "ps_rpy", "ps_months", "ps_found", "ps_start", "ps_sero",
          "ps_consent", "ps_va", "ps_va_sens", "ps_va_spec", "ps_period", "ps_ages")
 SCENARIOS = ("sc_years", "sc_scale", "sc_prev", "sc_reps", "sc_seed", "sc_mig",
@@ -225,27 +225,27 @@ GUIDES = {
             {"years": 20, "ob_rpy": 4}, show="Coverage"),
     )),
     "ps": Guide("the simulator and its record", SCHEDULES + SPEHS, (
-        Step("A run with a burn-in", (
-            "SPEHS simulated the Gwembe population month by month: {burnin} years of burn-in, "
-            "then {years} years recorded. It had {start} people at the start of the record and "
+        Step("A run", (
+            "SPEHS simulated the Gwembe population month by month for {years} years. It had "
+            "{start} people at the start of the record and "
             "{end} at the end; in the area over the record there were {births} births, "
             "{deaths} deaths, {marriages} marriages, {affairs} affairs and {infections} HIV "
             "infections. A simulated HDSS visited its "
             "households in {rpy} rounds a year, with a serosurvey and verbal autopsies."),
-            {"ps_burnin": 5}, show="Overview", run=True),
+            show="Overview", run=True),
         Step("Structure", (
             "On 1 January {year}, {u15}% of people are under 15 and the dependency ratio is "
             "{dep} (people under 15 and 65 and over per 100 aged 15–64). Households have {hh} "
             "people on average, and {with_mother}% of children under 15 live with their "
             "mother. The right-hand pyramid is what the HDSS recorded on that day."),
-            {"ps_burnin": 5}, show="Structure", run=True),
+            show="Structure", run=True),
         Step("HIV and where it came from", (
             "HIV prevalence at ages 15–49 goes from {hiv0}% on 1 January of the first year to "
             "{hiv1}% at the end. Of the {infections} infections, {spouse}% came from a spouse, "
             "{affair}% from an affair partner, {mother}% from a mother at birth and {outside}% "
             "from outside the population. The HDSS records none of this: a serosurvey sees "
             "only who tests positive."),
-            {"ps_burnin": 5}, show="HIV", run=True),
+            show="HIV", run=True),
         Step("Marriage, against Gwembe", (
             "On 1 January {year}, {married}% of women 15–49 are married, and {married2024}% of "
             "women 20–24, against {gwembe2024}% in the Gwembe sample. {poly}% of married men "
@@ -253,16 +253,16 @@ GUIDES = {
             "years. The Gwembe sample is from before HIV, and the model's marriage odds were "
             "fitted without it. In this run HIV is present: an infected partner makes a "
             "couple much more likely to separate, so fewer are married than in Gwembe. Set "
-            "HIV at the start to 0 and untick Random HIV incidence to see the fit."),
-            {"ps_burnin": 5}, show="Partnerships", run=True),
+            "HIV at the start to 0 and untick Infection from outside to see the fit."),
+            show="Partnerships", run=True),
         Step("Fertility, as HIV arrives", (
-            "This run has no burn-in. Its first year's TFR is {tfr0}; in later years it "
+            "This run's first-year TFR is {tfr0}; in later years it "
             "averages {tfr_later}. The base population has no HIV and is in the model's steady "
             "state; HIV is put in when the record starts, and fertility then falls as infected "
             "couples separate and infected women conceive less. Girls 10–14 have {f10} births "
             "per 1,000 a year in the first year and {f10_later} later. The grey bands are "
             "the Gwembe sample's values. Leave the guide to keep these settings."),
-            {"ps_burnin": 0}, show="Rates", run=True),
+            show="Rates", run=True),
     )),
     "sc": Guide("halving affairs", SCHEDULES + SCENARIOS, (
         Step("A and B as they open", (
@@ -421,7 +421,7 @@ def _ps(input, ctx, page):
     R = ctx.spehs
     pop = R["sim"]()
     ev = yearly.totals(R["yearly_a"]()["truth"])
-    out = {"burnin": _n(num(input, "ps_burnin")), "years": _n(num(input, "ps_years")),
+    out = {"years": _n(num(input, "ps_years")),
            "rpy": _n(num(input, "ps_rpy")), "start": _n(pop.series[0]["residents"]),
            "end": _n(pop.series[-1]["residents"])}
     out |= {k: _n(ev[k]) for k in ("births", "deaths", "marriages", "affairs", "infections")}

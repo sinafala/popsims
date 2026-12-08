@@ -1,7 +1,9 @@
 """REFERENCE ONLY (the Python the app used before the Rust port, kept for the tests): the adapter's `_build`, which turned a finished Rust SPEHS run into the Python engine's record, now the `population` crate (engines/rust/crates/population) through `spehs_rs.spehs.Run.population()`.
 
 Copied unchanged from apps/teaching/app/spehs_rust.py (commit aba3bae): `_build`, its helpers
-`_rows`, `_first` and `_at`, and the engine's event kinds and union end codes. The codes of the
+`_rows`, `_first` and `_at`, and the engine's event kinds and union end codes. One addition
+since (2026-12-07): `earlier`, the marriages that ended before the record of which one partner
+died before the run (the `population` crate's `Earlier`), in numpy as the rest. The codes of the
 Python engine and the tables' fields are the adapter's (unchanged). `_build(obj, run)` sets on
 `obj` every attribute `spehs_rust.RustPopulation` has from the run (P, U, H, G, the event log and
 its lists, rec0, series, ...); tests/test_spehs_adapter_rust.py compares them with the Rust's.
@@ -214,6 +216,15 @@ def _build(self, run):
         "start": ustart[ukept], "end": uend[ukept], "end_type": end_type[ukept],
         "nkids": nkids[ukept], "start_ev": _at(py, ustart_k[ukept]),
         "end_ev": _at(py, uend_k[ukept]), "acts": np.zeros(len(ukept))})
+
+    # Not in the app's old `_build` (added 2026-12-07 with the `population` crate's `Earlier`):
+    # the marriages that ended before the record with one partner kept (the other died before
+    # the run), which are no rows of U
+    one = np.flatnonzero((UN["kind"] == MARRIAGE) & ((fem >= 0) != (mal >= 0)) & (dos < rs))
+    self.earlier = {
+        "person": np.maximum(fem[one], mal[one]).astype(np.intp),
+        "partner_id": np.where(fem[one] >= 0, UN["male"][one], UN["female"][one]).astype(np.int64),
+        "start": ustart[one], "end": uend[one], "end_type": end_type[one]}
 
     def union(ids):
         return _at(urow2u, _rows(uid, ids))

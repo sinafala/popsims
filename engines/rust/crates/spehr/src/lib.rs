@@ -33,7 +33,8 @@
 //! # Fixes to the Python
 //!
 //! Numbered after the `hdss` crate's five (`hdss::households`), whose observation these tables
-//! read; the truth database has none of them, and equals the Python's.
+//! read. Fixes 6 to 11 are the observed database's; the truth database has only the last, 12,
+//! and but for it equals the Python's.
 //!
 //! 6. **"Visit missed the household"** (influence 17) is written only for a miss after the
 //!    household's first successful visit: the HDSS cannot know of a household before it finds
@@ -56,6 +57,18 @@
 //!     Stop-Start at every visit, so a household's observation began with a stop and was never
 //!     closed: found by the metadata checks ([`check`]). The SQL's observed intervals are the
 //!     same (the first visit to the last).
+//! 12. **Earlier marriages** (Sam, 2026-12-07; the audit of 1.0.4, F1). The complete history
+//!     holds every marriage of every person in the record, also one that ended before the
+//!     record began: a union state with its partners who are in the record, its wedding and
+//!     the separation or the spouse's death that ended it, at their true dates before the
+//!     record, recorded at its start ([`truth`], "Earlier marriages"). The Python wrote only
+//!     the unions current at the start or begun in the record, so a person widowed or
+//!     separated before it counted as never married, "formerly married" began at zero, and
+//!     the singulate mean age at marriage rose by four years in fifteen. The observed database
+//!     is unchanged: an HDSS cannot know of a marriage that ended before it first saw either
+//!     spouse. The engine's record carries the marriages its unions lack (`Record::e_person`:
+//!     the other partner died before the run). The partners and networks extracts leave out a
+//!     union that stopped before the record began (spec 4.12), so they are still of the record.
 //!
 //! # Roles, counterparts and context (`docs/design/spehr-metadata.md`)
 //!
@@ -64,8 +77,9 @@
 //!   the father (77) at a conception. The shared types 8, 32, 41 and 55 are retired.
 //! - A birth is linked to the union it was conceived in by "Birth, conceived in, union" (78),
 //!   and by "Birth, happens in, union" (18) only while that union is current. A union that ended
-//!   before the record but in which a child born in it was conceived is a state, recorded at that
-//!   birth, with its partners who are in the record as members.
+//!   before the record but in which a child born in it was conceived is a state, with its
+//!   partners who are in the record as members: a marriage as every earlier marriage is (fix
+//!   12), an affair recorded at that birth, with no start or stop.
 //! - Both builders end by checking the tables against the metadata ([`check::checked`]).
 //! - In the truth database, the births of people born before the record carry their parents'
 //!   influences (70, 71) where the run knows the parents and they are in the record, as in the

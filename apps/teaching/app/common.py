@@ -11,6 +11,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.layout_engine import ConstrainedLayoutEngine  # noqa: E402
 import numpy as np
 import warnings
 from shiny import ui
@@ -119,13 +120,18 @@ IN_BROWSER = sys.platform == "emscripten"
 N0_MAX = 20_000 if IN_BROWSER else 200_000        # starting population of a projection
 PS_YEARS_MAX = 30 if IN_BROWSER else 60           # years of a SPEHS record
 PS_SCALE_MAX = 4 if IN_BROWSER else 8             # copies of the SPEHS base population
+# The Observation tab's share found in a round (%, each round drawn between). With one round a
+# year (`ob_rpy` below) this leaves a gap between the record and the complete history that the
+# first view shows (2026-12-07; until then 90 to 98% in two rounds a year, which observed 99.1%
+# of the default run's person-years). SPEHS's HDSS keeps its own defaults.
+OB_FOUND = (70, 90)
 NUMBERS = {
     "years": (5, 300, 100, 5), "n0": (10, N0_MAX, 1000, 100), "reps": (1, 100, 10, 1),
     "seed": (0, SEED_MAX, 1, 1), "sf_run": (1, 100, 1, 1), "sp_run": (1, 100, 1, 1),
     "rep_show": (1, 100, 1, 1), "sr_run": (1, 100, 1, 1),
-    "ob_rpy": (1, 12, 2, 1), "ob_npeople": (5, 200, 40, 5), "ob_draw": (1, 10**6, 1, 1),
+    "ob_rpy": (1, 12, 1, 1), "ob_npeople": (5, 200, 40, 5), "ob_draw": (1, 10**6, 1, 1),
     "ob_pid": (0, 10**9, 0, 1),
-    "ps_years": (1, PS_YEARS_MAX, 15, 1), "ps_burnin": (0, 100, 0, 1), "ps_seed": (0, SEED_MAX, 1, 1),
+    "ps_years": (1, PS_YEARS_MAX, 15, 1), "ps_seed": (0, SEED_MAX, 1, 1),
     "ps_rpy": (1, 12, 2, 1), "ps_sero": (0, 12, 2, 1), "ps_npeople": (5, 200, 30, 5),
     "ps_draw": (1, 10**6, 1, 1), "ps_pid": (0, 10**9, 0, 1), "ps_gpid": (0, 10**9, 0, 1),
     "sc_years": (5, 40, 20, 1), "sc_seed": (0, SEED_MAX, 1, 1)}
@@ -135,9 +141,19 @@ NUMBERS = {
 # of every person, so the memory it takes grows with the run's person-years: about 5 GB per
 # million person-years for JSON (less for DuckDB), on top of about 0.25 GB for the app
 # (measured 2026-12-06: 0.45 GB at 43,000 person-years, 7.6 to 10.4 GB at 2.0 million). Above
-# the limit the database is not offered; the tables on their own always are.
+# the limit the database is not offered, nor a table that is read from it; the other tables are.
+# The browser's limit was measured 2026-12-07 (Chrome; the WebAssembly heap is at most 4 GB):
+# just under it the heap peaks at 1.7 to 1.9 GB, and a SPEHS database (both, JSON) is built at
+# 681,000 person-years (3.8 GB) and not at 747,000. docs/reviews/2026-12-07_browser-memory.md.
 DB_GB_BASE, DB_GB_PER_MILLION_PY = 0.25, 5.0
 DB_LIMIT_GB = 1.75 if IN_BROWSER else 4.0
+# The Observation tab holds the observed run's people, events and visits in memory. In the
+# browser (same measurement) that took 1.2 GB at 5.0 million person-years and 2.7 GB at 13.3
+# million; at about 23.5 million (20,000 people over 300 years) the heap ran out and the page
+# stopped for good. Above the limit the tab, and the Export's HDSS tables, show a note. The
+# desktop program has no limit (not measured there).
+OB_LIMIT_PY = 10e6 if IN_BROWSER else None
+SMALLER_FORECAST = "Use a smaller starting population or fewer years, and run again."
 
 
 def database_gb(person_years):
@@ -145,19 +161,44 @@ def database_gb(person_years):
     return DB_GB_BASE + DB_GB_PER_MILLION_PY * float(person_years) / 1e6
 
 
-def database_refused(person_years, smaller):
+def run_person_years(res, r):
+    """The person-years lived in run `r` of the forecast `res` (the mean of each step's two
+    ends, over the steps the run reached); None if the run is not there."""
+    if not 0 <= r < res["counts"].shape[0]:
+        return None
+    total = res["counts"][r].sum(axis=(1, 2)).astype(float)
+    total = total[np.isfinite(total)]
+    return res["params"]["n"] * float(((total[:-1] + total[1:]) / 2).sum())
+
+
+def database_refused(person_years, smaller, table=False):
     """None if a run of `person_years` is small enough for its SPEHR database to be built here;
     else the note shown in place of the download button (`smaller`: how to make the run
-    smaller)."""
+    smaller; `table`: the button is for one table that is read from the database)."""
     need = database_gb(person_years)
     if need <= DB_LIMIT_GB:
         return None
     where = "a browser" if IN_BROWSER else "this program"
+    what, rest = ("this table, which is read from the run's SPEHR database. ",
+                  "The tables that are not SPEHR's can still be downloaded.") if table else \
+        ("a database download. ", "The tables on their own can still be downloaded.")
     return ui.div(
-        ui.strong("This run is too large for a database download. "),
+        ui.strong(f"This run is too large for {what}"),
         f"The run has {person_years:,.0f} person-years, and building its database would take "
         f"about {need:.1f} GB of memory; the limit in {where} is {DB_LIMIT_GB:g} GB. "
-        f"{smaller} The tables on their own can still be downloaded.",
+        f"{smaller} {rest}",
+        class_="alert alert-warning mt-2", style="font-size:0.85rem")
+
+
+def observation_refused(person_years):
+    """None if a forecast run of `person_years` can be observed here (OB_LIMIT_PY); else the
+    note shown on the Observation tab and in place of the Export's HDSS tables."""
+    if OB_LIMIT_PY is None or person_years is None or person_years <= OB_LIMIT_PY:
+        return None
+    return ui.div(
+        ui.strong("This run is too large to observe in a browser. "),
+        f"The run has {person_years:,.0f} person-years; the limit here is {OB_LIMIT_PY:,.0f}. "
+        f"{SMALLER_FORECAST} The desktop program has no such limit.",
         class_="alert alert-warning mt-2", style="font-size:0.85rem")
 
 
@@ -251,14 +292,30 @@ def legend_cols(n):
     return min(n, 2) if narrow() else n
 
 
+class _Constrained(ConstrainedLayoutEngine):
+    """Matplotlib's constrained layout, which Shiny would replace with "tight": it does that to
+    every layout engine that is not "adjust compatible", because it maps mouse clicks on a plot
+    through the subplot positions. This app reads no clicks on its plots, and its figures are
+    designed for constrained layout (legends placed outside the axes, titles of full width):
+    under "tight" a legend printed over an axis label and a title was cut (audits 2026-12-06
+    and 2026-12-07). So the engine says it is compatible, and Shiny leaves it in place."""
+
+    _adjust_compatible = True
+
+
+def constrained():
+    """A layout engine for one figure: `plt.subplots(..., layout=constrained())`."""
+    return _Constrained()
+
+
 def grid(rows, cols, **kw):
     """plt.subplots(rows, cols) with constrained layout; on a narrow screen the panels are
     stacked in one column (in the same order, row by row) and `axes` keeps its rows × cols
     shape, so the caller indexes it as before."""
     if narrow() and cols > 1:
-        fig, axes = plt.subplots(rows * cols, 1, layout="constrained", **kw)
+        fig, axes = plt.subplots(rows * cols, 1, layout=constrained(), **kw)
         return fig, np.asarray(axes).reshape(rows, cols) if rows > 1 else np.asarray(axes)
-    return plt.subplots(rows, cols, layout="constrained", **kw)
+    return plt.subplots(rows, cols, layout=constrained(), **kw)
 
 
 def plural(n, word, words=None):

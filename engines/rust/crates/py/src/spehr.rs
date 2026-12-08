@@ -117,6 +117,11 @@ struct RecordCols {
     unions0: Vec<i64>,
     pregnancies0: Vec<i64>,
     hiv0: Vec<i64>,
+    e_person: Vec<i64>,
+    e_partner_id: Vec<i64>,
+    e_start: Vec<f64>,
+    e_end: Vec<f64>,
+    e_end_type: Vec<i64>,
 }
 
 impl RecordCols {
@@ -161,6 +166,11 @@ impl RecordCols {
             unions0: ints(d, "unions0")?,
             pregnancies0: ints(d, "pregnancies0")?,
             hiv0: ints(d, "hiv0")?,
+            e_person: ints(d, "e_person")?,
+            e_partner_id: ints(d, "e_partner_id")?,
+            e_start: floats(d, "e_start")?,
+            e_end: floats(d, "e_end")?,
+            e_end_type: ints(d, "e_end_type")?,
         };
         r.view().check().map_err(value_error)?;
         Ok(r)
@@ -209,6 +219,11 @@ impl RecordCols {
             unions0: &self.unions0,
             pregnancies0: &self.pregnancies0,
             hiv0: &self.hiv0,
+            e_person: &self.e_person,
+            e_partner_id: &self.e_partner_id,
+            e_start: &self.e_start,
+            e_end: &self.e_end,
+            e_end_type: &self.e_end_type,
         }
     }
 }

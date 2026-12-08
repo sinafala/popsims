@@ -1,6 +1,6 @@
 """Smoke test of the running app: visit every tab and sub-tab in headless Chrome, run SPEHS once,
-and record each output's fingerprint (a hash of its image or its text) and any Shiny output
-errors. Two apps that should behave the same (say, before and after a refactor) give the same
+record each output's fingerprint (a hash of its image or its text) and any Shiny output
+errors, and download the SPEHS record's database (it must be a DuckDB file). Two apps that should behave the same (say, before and after a refactor) give the same
 fingerprints, because the app is seeded.
 
     ~/.venvs/ccpm-teach/bin/python apps/teaching/tools/smoke.py APP_DIR OUT.json [--port 8855]
@@ -34,17 +34,26 @@ DOC = "document"
 SITE_DOC = ("(document.querySelector('iframe') ? "
             "document.querySelector('iframe').contentDocument : document)")
 
+# Whether an element is on screen (JavaScript, a function of the element). An output drawn
+# with `display: contents` (ui.output_ui and ui.output_text in a filling layout: about a third
+# of the app's outputs) has no box of its own, so its offsetParent is null even while its
+# contents show; the answer is then its nearest ancestor's that has a box. Until 2026-12-07 the
+# test was offsetParent alone, and those outputs were neither fingerprinted nor checked for
+# errors (the audit of 1.0.4, D).
+SHOWN = ("(e => { while (e && e.ownerDocument.defaultView.getComputedStyle(e).display"
+         " === 'contents') e = e.parentElement; return !!e && e.offsetParent !== null; })")
+
 # Every output's fingerprint: images by their bytes, everything else by its text.
 COLLECT = """(() => {
-  const D = DOC;
+  const D = DOC, shown = SHOWN;
   const out = {};
   D.querySelectorAll('.shiny-bound-output').forEach(e => {
-    if (!e.id || e.offsetParent === null) return;
+    if (!e.id || !shown(e)) return;
     const img = e.querySelector('img');
     out[e.id] = img ? 'img:' + img.src.length + ':' + img.src.slice(-200) : 'txt:' + e.innerText;
   });
   const errors = [...D.querySelectorAll('.shiny-output-error')]
-    .filter(e => e.offsetParent !== null).map(e => (e.id || '?') + ': ' + e.innerText.slice(0, 200));
+    .filter(shown).map(e => (e.id || '?') + ': ' + e.innerText.slice(0, 200));
   // surface panels (surfaces.py) are drawn by Plotly from pushed data, not Shiny outputs
   D.querySelectorAll('.surface-panel').forEach(e => {
     if (e.offsetParent === null) return;
@@ -109,9 +118,9 @@ class CDP:
                     raise RuntimeError(msg["error"])
                 return msg["result"]
 
-    async def js(self, expr):
+    async def js(self, expr, gesture=False):
         r = await self.call("Runtime.evaluate", expression=expr, returnByValue=True,
-                            awaitPromise=True)
+                            awaitPromise=True, userGesture=gesture)
         return r["result"].get("value")
 
 
@@ -122,15 +131,14 @@ async def idle(c, extra=1.0, timeout=120):
     await asyncio.sleep(0.5)
     while time.time() - t0 < timeout:
         busy = await c.js(f"{DOC}.documentElement.classList.contains('shiny-busy') || "
-                          f"[...{DOC}.querySelectorAll('.recalculating')]"
-                          ".some(e => e.offsetParent !== null)")
+                          f"[...{DOC}.querySelectorAll('.recalculating')].some({SHOWN})")
         if not busy:
             await asyncio.sleep(extra)
             return None
         await asyncio.sleep(0.3)
     return await c.js(f"'busy=' + {DOC}.documentElement.classList.contains('shiny-busy') + "
                       f"'; recalculating: ' + [...{DOC}.querySelectorAll('.recalculating')]"
-                      ".filter(e => e.offsetParent !== null).map(e => e.id).join(', ')")
+                      f".filter({SHOWN}).map(e => e.id).join(', ')")
 
 
 def click(text):
@@ -141,7 +149,36 @@ def click(text):
             " if (!a) return false; a.click(); return true; })()")
 
 
-async def drive(url, port):
+async def download(c, link, folder, timeout=180):
+    """Clicks the download link `link` and waits for its file in `folder`. Returns the file,
+    or a sentence saying what went wrong. (A browser build makes the file in Pyodide: until
+    1.0.5 nothing here clicked one, and every DuckDB download from a browser was a 33-byte
+    error message.)"""
+    before = set(folder.iterdir())
+    if not await c.js(f"(() => {{ const a = {DOC}.getElementById('{link}'); "
+                      "if (!a || !a.href) return false; a.click(); return true; })()",
+                      gesture=True):
+        return f"no download link {link}"
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        await asyncio.sleep(0.5)
+        new = [f for f in set(folder.iterdir()) - before if f.suffix != ".crdownload"]
+        if new:
+            return new[0]
+    return f"no file from {link} in {timeout} s"
+
+
+async def drive(url, port, downloads):
+    # Downloads go to a folder of ours, not to the user's Downloads. The setting holds only
+    # while the connection that made it is open, so it stays open for the whole visit.
+    ver = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version"))
+    async with websockets.connect(ver["webSocketDebuggerUrl"]) as ws:
+        await CDP(ws).call("Browser.setDownloadBehavior", behavior="allow",
+                           downloadPath=str(downloads))
+        return await visit_all(url, port, downloads)
+
+
+async def visit_all(url, port, downloads):
     targets = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list"))
     page = next(t for t in targets if t["type"] == "page")
     result = {"outputs": {}, "errors": [], "missing_tabs": []}
@@ -156,6 +193,7 @@ async def drive(url, port):
         while time.time() - t0 < 300 and not await c.js(f"!!{DOC}.querySelector('a.nav-link')"):
             await asyncio.sleep(1)
         await idle(c, extra=2)
+        result["title"] = await c.js("document.title")     # the browser tab's
 
         async def visit(label):
             t = time.time()
@@ -167,7 +205,7 @@ async def drive(url, port):
             print(f"  {label}: {time.time() - t:.1f} s", flush=True)
             if stuck:
                 result["errors"].append(f"[{label}] stalled for 120 s: {stuck}")
-            got = await c.js(COLLECT.replace("DOC", DOC, 1))
+            got = await c.js(COLLECT.replace("DOC", DOC, 1).replace("SHOWN", SHOWN, 1))
             result["outputs"].update(got["out"])
             result["errors"] += [f"[{label}] {e}" for e in got["errors"]]
             return True
@@ -190,6 +228,18 @@ async def drive(url, port):
                 await idle(c, extra=2)
             for sub in subs:
                 await visit(sub)
+            if top == "SPEHS":      # on its Export: the record's database, as offered (DuckDB)
+                t = time.time()
+                f = await download(c, "ps_dl", downloads)
+                ok = isinstance(f, Path) and f.stat().st_size > 100_000 \
+                    and f.read_bytes()[8:12] == b"DUCK"
+                result["download"] = f"{f.name}, {f.stat().st_size:,} bytes" \
+                    if isinstance(f, Path) else f
+                print(f"  download: {result['download']}: {time.time() - t:.1f} s", flush=True)
+                if not ok:
+                    said = f.read_bytes()[:80] if isinstance(f, Path) else b""
+                    result["errors"].append(f"[SPEHS > Export] the database download is not "
+                                            f"a DuckDB file: {result['download']} {said!r}")
     return result
 
 
@@ -241,6 +291,7 @@ def main():
     a.add_argument("out")
     a.add_argument("--port", type=int, default=8855)
     a.add_argument("--site", action="store_true", help="APP_DIR is a Shinylive export")
+    a.add_argument("--texts", help="also write every text output's text to this file")
     args = a.parse_args()
     args.port = free_port(args.port)
     global DOC
@@ -249,6 +300,12 @@ def main():
     shiny = Path(sys.executable).parent / "shiny"
     side_before = chrome_side_folders()
     profile = tempfile.mkdtemp(prefix="smoke-chrome-")
+    downloads = Path(profile) / "smoke-downloads"
+    downloads.mkdir()
+    # the profile's own download folder too, so that no file can reach the user's Downloads
+    (Path(profile) / "Default").mkdir()
+    (Path(profile) / "Default" / "Preferences").write_text(json.dumps(
+        {"download": {"default_directory": str(downloads), "prompt_for_download": False}}))
     # the server's log goes to a file: a pipe nobody reads fills up and stalls the server
     log = open(Path(profile) / "server.log", "w")
     cmd = ([sys.executable, "-c", SITE_SERVER, str(args.port)]
@@ -278,7 +335,7 @@ def main():
                 (Path(profile) / "server.log").read_text().splitlines()[-15:]))
             sys.exit(2)
         t0 = time.time()
-        result = asyncio.run(drive(url, cdp_port))
+        result = asyncio.run(drive(url, cdp_port, downloads))
         result["seconds"] = round(time.time() - t0, 1)
     finally:
         stop(chrome, server)
@@ -286,11 +343,16 @@ def main():
         # a Chrome profile is about 240 MB: never leave one behind
         shutil.rmtree(profile, ignore_errors=True)
         remove_chrome_side_folders(side_before)
+    if args.texts:
+        Path(args.texts).write_text("".join(
+            f"## {k}\n{v[4:]}\n\n" for k, v in sorted(result["outputs"].items())
+            if v.startswith("txt:")))
     result["outputs"] = {k: hashlib.sha256(v.encode()).hexdigest()[:16]
                          for k, v in sorted(result["outputs"].items())}
     Path(args.out).write_text(json.dumps(result, indent=1))
     print(f"{len(result['outputs'])} outputs, {len(result['errors'])} errors, "
-          f"missing tabs {result['missing_tabs']}, {result['seconds']} s")
+          f"missing tabs {result['missing_tabs']}, {result['seconds']} s; "
+          f"the tab's title: {result['title']!r}; download: {result.get('download')}")
     for e in result["errors"]:
         print("ERROR", e)
     sys.exit(1 if result["errors"] or result["missing_tabs"] else 0)
