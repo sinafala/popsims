@@ -74,7 +74,7 @@ OBSERVATION = ("ob_rpy", "ob_months", "ob_found", "ob_start", "ob_npeople", "ob_
 SPEHS = ("ps_scale", "ps_years", "ps_seed", "ps_seedprev", "ps_incidence",
          "ps_mort", "ps_mig", "ps_rpy", "ps_months", "ps_found", "ps_start", "ps_sero",
          "ps_consent", "ps_va", "ps_va_sens", "ps_va_spec", "ps_period", "ps_ages")
-SCENARIOS = ("sc_years", "sc_scale", "sc_prev", "sc_reps", "sc_seed", "sc_mig",
+SCENARIOS = ("sc_years", "sc_scale", "sc_reps", "sc_seed", "sc_mig",
              "sc_measure", "sc_coh") + tuple(f"sc_{s}_{k}" for s in "ab" for k, *_ in SC.LEVERS)
 
 

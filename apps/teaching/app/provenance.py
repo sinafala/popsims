@@ -95,11 +95,12 @@ def _file(input, prefix):
     return files[0]["name"] if files else "(no file)"
 
 
-def schedule_inputs(input, mystery, nudges, srb):
+def schedule_inputs(input, mystery, nudges, srb, n):
     """What made the three input schedules, read from the inputs as the server reads them
     (srv_core: `fert_model`, `mort_at`, `mig_model`, `params`), so it reads only the inputs
     the schedules depend on. `mystery`: `mystery_spec()`; `nudges`: the click counts as arrays
-    (mx, fx, nu, nu_in); `srb`: the sex ratio at birth in use.
+    (mx, fx, nu, nu_in); `srb`: the sex ratio at birth in use; `n`: the width in years of the
+    schedules' age groups.
 
     Returns {"mystery": None or {code, name, spec}, "fertility": [(setting, value)],
     "mortality": [...], "migration": [...]}. It goes with the parameters
@@ -140,7 +141,11 @@ def schedule_inputs(input, mystery, nudges, srb):
                ("Age at the labour-migration peak", float(input.g_peak())),
                ("Child migration at birth (relative to the peak)", float(input.g_child())),
                ("Female rate as a share of the male rate", float(input.g_ratio()))]
+    # SPEHS and Scenarios take these rates in the projection's age groups, and a run with
+    # 1-year groups is not the run with 5-year groups (found 2026-12-08: no record said which)
     out["migration"] = mig + [
+        ("Age groups of the rates (years; the projection's age groups and time step)",
+         int(n)),
         ("Nudges, out-migration (clicks; each 1 per 1,000 per year)", _clicks(nudges["nu"])),
         ("Nudges, in-migration (clicks; each 1 per 1,000 per year)", _clicks(nudges["nu_in"]))]
     return out
@@ -198,13 +203,24 @@ def runs_rows(reps, seed, run=None):
     return _rows("Forecast runs", rows)
 
 
+def _fieldwork_months(months, rounds_per_year):
+    """The months of fieldwork a round has: the slider's, or the time between rounds if that is
+    shorter, as both HDSSs use it (`hdss/src/fieldwork.rs`, `households.rs`). The record gives
+    the value used, and the slider's when it was cut (until 2026-12-08 it gave the slider's)."""
+    months, between = float(months), 12.0 / float(rounds_per_year)
+    if months <= between:
+        return [("Fieldwork per round (months)", months)]
+    return [("Fieldwork per round (months)", between),
+            ("Fieldwork per round as set (months; cut to the time between rounds)", months)]
+
+
 def observation_rows(settings, start, fieldwork=True):
     """The Observation page's settings: (rounds per year, months, found low, found high) and
     the calendar date of year 0 (alone if the table uses the dates only)."""
     rows = [("Calendar date of year 0", start)]
     if fieldwork:
         rpy, months, lo, hi = settings
-        rows = [("Rounds per year", int(rpy)), ("Fieldwork per round (months)", float(months)),
+        rows = [("Rounds per year", int(rpy))] + _fieldwork_months(months, rpy) + [
                 ("Share found in a round (%, each round drawn between)",
                  f"{value(100 * lo)} to {value(100 * hi)}")] + rows
     return _rows("Observation (HDSS)", rows)
@@ -240,8 +256,8 @@ def fieldwork_rows(fw, observed=True, group="Fieldwork (HDSS)"):
         return _rows(group, [("Calendar date of year 0", fw.start_date)])
     lo, hi = fw.found
     s, va = fw.sero, fw.va
-    rows = [("Rounds per year", int(fw.rounds_per_year)),
-            ("Fieldwork per round (months)", float(fw.round_months)),
+    rows = [("Rounds per year", int(fw.rounds_per_year))] + \
+        _fieldwork_months(fw.round_months, fw.rounds_per_year) + [
             ("Households found in a round (%; each round drawn between)",
              f"{value(100 * lo)} to {value(100 * hi)}"),
             ("Calendar date of year 0", fw.start_date),

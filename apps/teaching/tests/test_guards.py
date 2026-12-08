@@ -151,3 +151,29 @@ def test_a_mystery_population_is_named_only_when_revealed():
         shown = _html(ts.get_output("readout"))
         assert f"Mystery population: {name}" in shown and "TFR" in shown
         assert ts.is_ok, ts.error
+
+
+def test_a_hidden_mystery_populations_tfr_is_not_in_the_rates_title():
+    """SPEHS › One run › Rates draws the projection's fertility for comparison. Hidden, it was
+    not drawn, but the panel's title still gave its TFR (the audit of inputs, 2026-12-08)."""
+    import spehs_tab
+
+    shown = spehs_tab.fertility_title("2025-2039", 3.5, 5.9, 5.8)
+    hidden = spehs_tab.fertility_title("2025-2039", None, 5.9, 5.8)
+    assert "the projection's 3.50" in shown
+    assert "projection" not in hidden and "3.5" not in hidden
+    assert "complete history 5.90, observed 5.80" in hidden
+
+
+def test_the_record_gives_the_fieldwork_used():
+    """Both HDSSs cut a round's fieldwork to the time between rounds. The record gives the
+    months used, and the slider's too when it was cut (it gave only the slider's)."""
+    import provenance
+
+    assert provenance._fieldwork_months(3.0, 2) == [("Fieldwork per round (months)", 3.0)]
+    cut = dict(provenance._fieldwork_months(3.0, 12))
+    assert cut["Fieldwork per round (months)"] == 1.0
+    assert cut["Fieldwork per round as set (months; cut to the time between rounds)"] == 3.0
+    rows = provenance.observation_rows((6, 3.0, 0.7, 0.9), "2025-01-01")
+    assert ("Fieldwork per round (months)", provenance.value(2.0)) in [r[-2:] for r in rows]
+

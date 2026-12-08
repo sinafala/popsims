@@ -24,21 +24,29 @@ import yearly
 
 # (key, label, table, columns (a name, or a prefix ending in "*"), "scale" or "set", minimum,
 # maximum, default, step, unit): a slider's value v sets each column to v · unit ("set") or
-# multiplies it by v ("scale")
+# multiplies it by v ("scale"). A lever with no table is not a parameter of the model but of
+# the run: "start", the share infected at the start (`run_one`).
 LEVERS = (
     ("affairs", "Affair activity (× the model's)", "tblAffairs", ("LevelWomen", "LevelMen"), "scale",
      0.0, 2.0, 1.0, 0.1, 1.0),
     ("casual", "Casual share of affairs", "tblAffairs", ("CasualShare",), "set",
      0.0, 1.0, 0.6, 0.05, 1.0),
-    ("transmission", "Transmission per sex act (× the model's)", "tblHIV", ("tm", "tf"), "scale",
-     0.25, 2.0, 1.0, 0.05, 1.0),
-    ("outside", "Infection from outside (per 10,000 a month, 15–48)", "tblHIV",
-     ("RandomIncidence",), "set", 0.0, 5.0, 1.5, 0.25, 1e-4),
     # the women's factors: every marriage cell has one, so every age's odds are scaled once
     ("marriage", "Marriage (× the model's odds, every age)", "tblNuptiality",
      ("OddsWomen*",), "scale",
      0.5, 1.5, 1.0, 0.05, 1.0),
+    ("start", "HIV at the start (% of ages 15–49, each person by chance)", None, (), "run",
+     0.0, 30.0, 10.0, 1.0, 0.01),
+    ("transmission", "Transmission per sex act (× the model's)", "tblHIV", ("tm", "tf"), "scale",
+     0.25, 2.0, 1.0, 0.05, 1.0),
+    ("outside", "Infection from outside (per 10,000 a month, 15–48)", "tblHIV",
+     ("RandomIncidence",), "set", 0.0, 5.0, 1.5, 0.25, 1e-4),
 )
+# The levers as a scenario's card shows them. Everything that sets a scenario's HIV is in one
+# group, and nowhere else on the page (Sam, 2026-12-08: HIV at the start was in the sidebar,
+# for both scenarios, while the other two were levers, so HIV was set in two places).
+GROUPS = (("Partnerships", ("affairs", "casual", "marriage")),
+          ("HIV", ("start", "transmission", "outside")))
 DEFAULTS = {k: d for k, *_, d, _step, _unit in LEVERS}
 # what each surface shows: (label, z title)
 MEASURES = {"population": ("Population (person-years)", "Person-years"),
@@ -84,7 +92,8 @@ _sweep()
 def params_dir(values, model="v0.3"):
     """A folder with the model's parameter tables, the levers' values applied (an unchanged
     lever leaves its table byte for byte). Made once per set of values."""
-    key = (model,) + tuple(sorted((k, float(v)) for k, v in values.items()))
+    tables = {k for k, _label, table, *_ in LEVERS if table}
+    key = (model,) + tuple(sorted((k, float(v)) for k, v in values.items() if k in tables))
     if key in _DIRS and os.path.isdir(_DIRS[key]):
         return _DIRS[key]
     base = spehs_rust.data_dir() / spehs_rust.PARAMS[model]
@@ -93,7 +102,7 @@ def params_dir(values, model="v0.3"):
         shutil.copy(base / f, out)
     for k, _label, table, cols, how, *_rest, default, _step, unit in LEVERS:
         v = float(values.get(k, default))
-        if v == default:
+        if table is None or v == default:
             continue
         path = os.path.join(out, table + ".csv")
         with open(path, newline="") as f:
@@ -128,11 +137,13 @@ def _grid(A, table, column, where=None):
     return Z
 
 
-def run_one(values, years, seed, scale=1, seed_prevalence=0.1, migration=None,
-            start="2025-01-01"):
-    """One run of a scenario: its yearly lines and age × year grids, and the run's size."""
+def run_one(values, years, seed, scale=1, migration=None, start="2025-01-01"):
+    """One run of a scenario: its yearly lines and age × year grids, and the run's size.
+    `values`: the levers (a missing one is at its default); "start" is the percentage of
+    residents aged 15 to 49 infected at the start."""
+    prevalence = float(values.get("start", DEFAULTS["start"])) / 100.0
     pop = spehs_rust.simulate(model="v0.3", years=years, seed=seed, scale=scale,
-                              seed_prevalence=seed_prevalence, random_incidence=True,
+                              seed_prevalence=prevalence, random_incidence=True,
                               migration=migration, params_dir=params_dir(values))
     rec = spehs_spehr.record(pop)
     A = spehs_spehr.analyse(spehs_spehr.build_truth(pop, start, rec=rec)[0], 1, "five")
@@ -144,6 +155,12 @@ def run_one(values, years, seed, scale=1, seed_prevalence=0.1, migration=None,
              "pos": _grid(A, "A_HIV_Prevalence", "Positive_Person_Years"),
              "new": _grid(A, inc, "New_Infections", src("infections")),
              "risk": _grid(A, inc, "Person_Years_At_Risk", src("infections"))}
+    # The analysis reports no time at risk when the database records no infection at all
+    # (docs/spec/spehr-analysis.md, 4.8: a database cannot tell "no HIV" from "HIV not
+    # recorded"). This is a complete history, so no infection means no HIV: everyone is at risk
+    # for all their time, and incidence is 0, not missing (2026-12-08).
+    if not grids["risk"].any():
+        grids["risk"] = grids["py"].copy()
     starts = np.asarray(A["AD_Age_Groups"]["Start_Age"], float)
     return {"years": h["year"], "lines": {k: np.asarray(h[k], float) for k in LINES},
             "grids": grids, "ages": starts}

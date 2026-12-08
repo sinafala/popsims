@@ -753,12 +753,15 @@ the HDSS recorded, with a download (the CSV in a zip with a README).
   deaths by verbal autopsy and the serosurvey's tests.
 """),
     Topic("ps-scenarios", "Scenarios", """
-Two settings of the SPEHS model, A and B, run side by side. Each has five levers, all
-values in the model's parameter tables: affair activity (× the model's levels), the casual
-share of affairs, transmission per sex act (× the model's), infection from outside the
-population (a month, ages 15–48) and marriage (× the model's odds at every age). B starts with
-affair activity at 0.5, half of A's 1; every other lever starts at the model's value in both. The results by year can be downloaded, with both sets of levers and
-the seeds.
+Two settings of the SPEHS model, A and B, run side by side. Each has six levers in two
+groups. **Partnerships:** affair activity (× the model's levels), the casual share of affairs
+and marriage (× the model's odds at every age). **HIV:** HIV at the start (the percentage of
+ages 15–49 infected), transmission per sex act (× the model's) and infection from outside the
+population (a month, ages 15–48). Everything that sets a scenario's HIV is in its card, so A
+and B can differ in any of it; the sidebar holds only what the two share. All but HIV at the
+start are values in the model's parameter tables. B starts with affair activity at 0.5, half
+of A's 1; every other lever starts at the model's value in both. The results by year can be
+downloaded, with both sets of levers and the seeds.
 
 Each scenario runs several times with the seeds 1, 2, 3, ... (the first seed can be changed),
 and A and B use the same seeds, so their differences come from the levers rather than chance.
@@ -772,7 +775,8 @@ mortality is always SPEHS's Gwembe table, and the calendar starts on 1 January 2
 
 {controls:sc}
 
-**The levers,** one card for each scenario.
+**The levers,** one card for each scenario. A scenario with no HIV at the start and no
+infection from outside has no HIV: its prevalence and incidence are 0.
 
 {controls:sc_levers}
 

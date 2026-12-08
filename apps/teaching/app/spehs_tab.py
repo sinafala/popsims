@@ -88,6 +88,15 @@ def event_counts(pop):
     return ev
 
 
+def fertility_title(label, projection, truth, observed):
+    """The title of the Rates view's fertility panel. `projection`: the projection's TFR, or
+    None when it is a hidden mystery population's, which no part of the app gives away (until
+    2026-12-08 this title did)."""
+    own = "" if projection is None else f"the projection's {projection:.2f}, "
+    return (f"Fertility rates, {label}. TFR: {own}complete history {truth:.2f}, "
+            f"observed {observed:.2f}")
+
+
 def page(head=None):
     # the settings in a sidebar: open beside the results on a desktop, folded away on a phone
     # (where they would otherwise come before every result)
@@ -678,7 +687,9 @@ def server(input, params, hidden, hidden_fig):
             cand = np.intersect1d(cand, np.unique(ep["pid"][ep["end_kind"] == S.EV_OUT]))
         fig, ax = plt.subplots(figsize=(10, 6.6), layout=constrained())
         if not len(cand):
-            ax.text(0.5, 0.5, "Nobody to show", transform=ax.transAxes, ha="center", color=GREY)
+            why = ("Nobody left the area in these years: untick “Only people who left” "
+                   "to see everyone" if input.ps_movers() else "Nobody to show")
+            ax.text(0.5, 0.5, why, transform=ax.transAxes, ha="center", color=GREY)
             return fig
         k = max(1, min(num(input, "ps_npeople"), 200, len(cand)))
         rng = np.random.default_rng([num(input, "ps_draw"), 7])
@@ -803,8 +814,8 @@ def server(input, params, hidden, hidden_fig):
         y = np.nan_to_num(by_age(ro, "Male", "Fx_per_1000"))
         ax.stairs(y, edges, color=COL_M, lw=1.2, label="Men, observed (fathers' births)")
         ax.set_xlim(10, 75)
-        ax.set_title(f"Fertility rates, {label}. TFR: the projection's {p['n'] * p['fx'].sum():.2f}"
-                     f", complete history {tfr['truth']:.2f}, observed {tfr['observed']:.2f}")
+        ax.set_title(fertility_title(label, None if hidden() else p["n"] * p["fx"].sum(),
+                                     tfr["truth"], tfr["observed"]))
         ax.set_xlabel("Age")
         ax.set_ylabel("Births per woman-year")
         ax.legend(**LEGEND)
@@ -1096,7 +1107,8 @@ def server(input, params, hidden, hidden_fig):
         if not input.ps_run():
             return None
         lost = fertility_view.lost(structure_a()["truth"])
-        start = ("" if not float(input.ps_seedprev() or 0) else
+        # the run's own setting, not the slider's now (it may have moved since the run)
+        start = ("" if not sim().p.seed_prevalence else
                  " HIV is put in when the record starts, so fertility is highest in the first "
                  "year and falls as infected couples separate and infected women conceive "
                  "less.")

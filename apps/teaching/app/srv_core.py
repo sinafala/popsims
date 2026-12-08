@@ -105,12 +105,19 @@ def register(input, output, session, ctx):
         # every run and download keeps the record of its own inputs (provenance.py)
         out["made_from"] = provenance.schedule_inputs(
             input, mystery_spec(), {"mx": k_mx, "fx": k_fx, "nu": nudges["nu"](),
-                                    "nu_in": nudges["nu_in"]()}, out["srb"])
+                                    "nu_in": nudges["nu_in"]()}, out["srb"], out["n"])
         return out
 
     @reactive.calc
     def hidden():
         return input.mystery() and not input.reveal()
+
+    @reactive.effect
+    @reactive.event(input.mystery, input.code, ignore_init=True)
+    def _hide_the_next_one():
+        """A new mystery population starts hidden: "Reveal" kept its tick from the last one,
+        so the next code typed (or Mystery turned off and on) showed its answer at once."""
+        ui.update_checkbox("reveal", value=False)
 
     # ---------------------------------------------------------------- nudges
 

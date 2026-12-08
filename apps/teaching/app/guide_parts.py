@@ -106,7 +106,8 @@ CONTROLS = {
                     "a class can work on one population. Shown when Mystery population is on."),
     "reveal": Control("A tick box, shown when Mystery population is on: ticked, it shows the "
                       "mystery population's schedules and measures, and names its country and "
-                      "year in the sidebar's readout."),
+                      "year in the sidebar's readout. Typing another code, or turning Mystery "
+                      "population off and on, unticks it: each population starts hidden."),
     # ------------------------------------------------- Fertility
     "fx_src": Control("Where the fertility schedule comes from: the model's sliders, or a CSV "
                       "file of your own."),
@@ -332,13 +333,12 @@ CONTROLS = {
     "sc_years": Control("The years simulated, the same for A and B."),
     "sc_scale": Control("The size of the population at the start, in copies of the base "
                         "population."),
-    "sc_prev": Control("The share of residents aged 15–49 infected when the record starts, in "
-                       "both scenarios (as on One run)."),
     "sc_reps": Control("How many times each scenario is run. More runs narrow the bands of "
                        "chance and take longer."),
     "sc_seed": Control("Run 1 of A and of B uses this seed, run 2 the next, and so on. So run "
-                       "k of A and run k of B start with the same people, households and "
-                       "infections, and differ only by the levers."),
+                       "k of A and run k of B start with the same people and households "
+                       "(and, where HIV at the start is the same, the same infections), "
+                       "and differ only by the levers."),
     "sc_mig": Control(f"On: both scenarios use the out- and in-rates of {_MIG}. Off: closed "
                       "populations."),
     "sc_a_affairs": Control("Multiplies how often people are open to an affair (the model's "
@@ -347,6 +347,10 @@ CONTROLS = {
                             pair="sc_b_affairs"),
     "sc_a_casual": Control("The share of affairs that are casual and last one month; the rest "
                            "last 18 months on average.", pair="sc_b_casual"),
+    "sc_a_start": Control("The percentage of residents aged 15–49 infected when the record "
+                          "starts (as on One run); each is infected by chance, so the share "
+                          "is about this. With 0 here and no infection from outside, the "
+                          "scenario has no HIV at all.", pair="sc_b_start"),
     "sc_a_transmission": Control("Multiplies the probability of transmission in one sex act, "
                                  "in both directions (the model's is 0.09 from a man and 0.06 "
                                  "from a woman, times the viral load).",
@@ -378,9 +382,9 @@ GROUPS = {
     "ps_hdss": ("ps_rpy", "ps_months", "ps_found", "ps_start", "ps_sero", "ps_consent", "ps_va",
                 "ps_va_sens", "ps_va_spec"),
     "ps_analysis": ("ps_period", "ps_ages", "ps_tsel"),
-    "sc": ("sc_run", "sc_years", "sc_scale", "sc_prev", "sc_reps", "sc_seed", "sc_mig"),
-    "sc_levers": ("sc_a_affairs", "sc_a_casual", "sc_a_transmission", "sc_a_outside",
-                  "sc_a_marriage"),
+    "sc": ("sc_run", "sc_years", "sc_scale", "sc_reps", "sc_seed", "sc_mig"),
+    "sc_levers": ("sc_a_affairs", "sc_a_casual", "sc_a_marriage", "sc_a_start",
+                  "sc_a_transmission", "sc_a_outside"),
 }
 
 _SURFACES = ("Three surfaces that you can turn by dragging (they turn together) and zoom by "

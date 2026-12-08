@@ -151,11 +151,12 @@ HELP = {
                 "are fixed over time (no treatment or prevention yet).")),
     "sc": TabHelp(
         what=("Compare two SPEHS scenarios, A and B, each run several times with the same "
-              "seeds. Set what differs (affairs, transmission, infection from outside, "
-              "marriage) and see the difference by year and as surfaces by age and year."),
+              "seeds. Set what differs (affairs and marriage; HIV at the start, "
+              "transmission and infection from outside) and see the difference by year and "
+              "as surfaces by age and year."),
         how=("Set A and B with their sliders (B starts with half A's affairs).",
-             "Set the years (default {sc_years}), the starting population, HIV at the start "
-             "and the runs of each scenario in the sidebar.",
+             "Set what A and B share in the sidebar: the years (default {sc_years}), the "
+             "starting population, the runs of each scenario and migration.",
              "Press **Run scenarios**.",
              "Read **By year**, then **Surfaces** (drag to rotate; the panels turn together). "
              "The by-year results can be downloaded."),

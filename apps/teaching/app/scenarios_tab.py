@@ -27,11 +27,17 @@ PANELS = (("people", "People in the area, 1 January", True),
 
 
 def _sliders(side):
-    out = []
-    for k, label, *_r, lo, hi, default, step, _unit in SC.LEVERS:
-        v = B_START.get(k, default) if side == "b" else default
-        out.append(ui.input_slider(f"sc_{side}_{k}", label, lo, hi, v, step=step))
-    return out
+    """A scenario's levers, in their groups (SC.GROUPS), side by side."""
+    lever = {k: r for k, *r in SC.LEVERS}
+    cols = []
+    for title, keys in SC.GROUPS:
+        sliders = []
+        for k in keys:
+            label, *_r, lo, hi, default, step, _unit = lever[k]
+            v = B_START.get(k, default) if side == "b" else default
+            sliders.append(ui.input_slider(f"sc_{side}_{k}", label, lo, hi, v, step=step))
+        cols.append(ui.div(ui.h6(title, class_="text-muted"), *sliders))
+    return ui.layout_columns(*cols, col_widths=(6, 6))
 
 
 def page(head=None):
@@ -41,9 +47,6 @@ def page(head=None):
         number("sc_years", "Years"),
         ui.input_slider("sc_scale", "Starting population (copies of the 2,524 people)", 1, 4,
                         1, step=1),
-        ui.input_slider("sc_prev",
-                        "HIV at the start, ages 15–49 (each person by chance, so about)", 0, 30,
-                        10, step=1, post="%"),
         ui.input_slider("sc_reps", "Runs of each scenario", 1, 8, 3, step=1),
         number("sc_seed", "First seed"),
         ui.input_checkbox("sc_mig", f"Migration from {where(PF, 'Migration')}", True),
@@ -54,8 +57,8 @@ def page(head=None):
                      "chance. More runs narrow the bands of chance within each scenario."),
         title="Scenarios", id="sc_sidebar", width=320, open="desktop")
     levers = ui.layout_columns(
-        ui.card(ui.card_header("Scenario A"), *_sliders("a")),
-        ui.card(ui.card_header("Scenario B"), *_sliders("b")),
+        ui.card(ui.card_header("Scenario A"), _sliders("a")),
+        ui.card(ui.card_header("Scenario B"), _sliders("b")),
         col_widths=(6, 6))
     tabs = ui.navset_card_tab(
         ui.nav_panel("By year", ui.div(ui.output_plot("sc_bands", height="640px"),
@@ -102,7 +105,7 @@ def server(input, session, params):
                 np.asarray(p["inr"], float).tobytes()) if input.sc_mig() else None)
         return (tuple(sorted(levers("a").items())), tuple(sorted(levers("b").items())),
                 num(input, "sc_years"), int(input.sc_reps() or 3), num(input, "sc_seed"),
-                int(input.sc_scale() or 1), float(input.sc_prev() or 0), mig)
+                int(input.sc_scale() or 1), mig)
 
     @reactive.calc
     @reactive.event(input.sc_run)
@@ -116,7 +119,6 @@ def server(input, session, params):
         reps = max(1, min(int(input.sc_reps() or 3), 8))
         seed = num(input, "sc_seed")
         scale = int(input.sc_scale() or 1)
-        prev = float(input.sc_prev() or 0) / 100.0
         t = time.time()
         out = {}
         with ui.Progress(min=0, max=2 * reps) as bar:
@@ -125,13 +127,13 @@ def server(input, session, params):
                 for r in range(reps):
                     bar.set(i * reps + r, message="Running the scenarios",
                             detail=f"{side.upper()}, run {r + 1} of {reps}")
-                    runs.append(SC.run_one(levers(side), years, seed + r, scale, prev, mig))
+                    runs.append(SC.run_one(levers(side), years, seed + r, scale, mig))
                 out[side] = SC.combine(runs)
         out["wall"], out["reps"], out["years"] = time.time() - t, reps, years
         out["settings"] = ran_with
         # what made these results, for the download's record (provenance.py)
         out["made"] = dict(levers={"a": levers("a"), "b": levers("b")}, years=years, reps=reps,
-                           seed=seed, scale=scale, prevalence=prev, migration=mig is not None,
+                           seed=seed, scale=scale, migration=mig is not None,
                            made_from=p.get("made_from"))
         return out
 
@@ -234,7 +236,6 @@ def server(input, session, params):
         rows = [("Scenarios", s, v) for s, v in (
             ("Years", m["years"]),
             ("Starting population (copies of the 2,524 people)", m["scale"]),
-            ("HIV at the start, ages 15-49 (%; each person by chance)", 100.0 * m["prevalence"]),
             ("Runs of each scenario", m["reps"]),
             ("Seeds (the same for A and B)",
              ", ".join(str(m["seed"] + r) for r in range(m["reps"]))),

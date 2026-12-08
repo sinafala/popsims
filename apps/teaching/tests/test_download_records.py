@@ -158,7 +158,7 @@ def test_schedules_record_files_and_nudges():
         Inputs(fx_src="upload", fx_file=[{"name": "my fertility.csv"}], mx_src="model",
                s_zm1=-1.5, s_zm2=0.0, s_zm3=0.5, nu_src="upload", nu_file=None,
                g_out=15.0, g_in=15.0, g_peak=23.0, g_child=0.3, g_ratio=1.0),
-        None, {"mx": mx, "fx": fx, "nu": k, "nu_in": k}, 1.06)
+        None, {"mx": mx, "fx": fx, "nu": k, "nu_in": k}, 1.06, 5)
     rows = {(g, s): v for g, s, v in provenance.schedule_rows(made, hidden=False)}
     assert rows[("Fertility", "Schedule from")] == "my own file"
     assert rows[("Fertility", "File")] == "my fertility.csv"
@@ -169,6 +169,8 @@ def test_schedules_record_files_and_nudges():
     # "My own file" with no file chosen yet: the sliders' schedule is used, and recorded
     assert rows[("Migration", "Schedule from")] == "model (sliders)"
     assert rows[("Migration", "Age at the labour-migration peak")] == "23"
+    assert rows[("Migration", "Age groups of the rates (years; the projection's age groups "
+                              "and time step)")] == "5"
     assert rows[("Migration", "Nudges, in-migration (clicks; each 1 per 1,000 per year)")] \
         == "none"
     # a mystery population: the sliders are not read, and nothing is given while it is hidden
@@ -176,7 +178,7 @@ def test_schedules_record_files_and_nudges():
     made = provenance.schedule_inputs(Inputs(code="abc", nu_src="upload", nu_file=None,
                                              g_out=15.0, g_in=15.0, g_peak=23.0, g_child=0.3, g_ratio=1.0),
                                       (spec, name), {"mx": k, "fx": fx, "nu": k, "nu_in": k},
-                                      spec["srb"])
+                                      spec["srb"], 1)
     hidden = provenance.schedule_rows(made, hidden=True)
     assert ("Mystery population", "Mystery code", "abc") in hidden
     assert not any(name in v or provenance.value(spec["tfr"]) == v for _g, _s, v in hidden)
@@ -673,7 +675,8 @@ def scenarios(when):
             test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
         mp.setattr(provenance, "now", lambda: when)
         ts.set_inputs(**_browser_start())
-        ts.set_inputs(sc_years=5, sc_reps=2, sc_seed=11, sc_prev=20, sc_b_transmission=0.5)
+        ts.set_inputs(sc_years=5, sc_reps=2, sc_seed=11, sc_a_start=20, sc_b_start=5,
+                      sc_b_transmission=0.5)
         ts.set_inputs(**{"sc_run": 1})
         assert ts.is_ok, ts.error
         ts.set_inputs(sc_b_transmission=1.5)         # after the run: not what made it
@@ -711,12 +714,19 @@ def test_scenarios_download():
     assert setting(readme, "Seeds (the same for A and B)") == "11, 12"
     assert setting(readme, "Runs of each scenario") == "2"
     assert setting(readme, "Years") == "5"
-    assert setting(readme, "HIV at the start, ages 15-49 (%; each person by chance)") == "20"
     a, b = readme.index("Scenario A: levers"), readme.index("Scenario B: levers")
+    # HIV at the start is each scenario's own, with its other levers
+    start = "HIV at the start (% of ages 15-49, each person by chance)"
+    assert setting(readme[a:b], start) == "20" and setting(readme[b:], start) == "5"
+    assert {x["lever_start"] for x in body[:6]} == {"20.0"}
+    assert {x["lever_start"] for x in body[6:]} == {"5.0"}
     assert setting(readme[a:b], "Transmission per sex act (x the model's)") == "1"
     assert setting(readme[b:], "Transmission per sex act (x the model's)") == "0.5"
     assert setting(readme[b:], "Affair activity (x the model's)") == "0.5"
     assert setting(readme, "Peak out-migration rate (per 1,000 per year)") == "15"
+    # the runs took the rates in the projection's age groups: the record says which
+    assert setting(readme, "Age groups of the rates (years; the projection's age groups and "
+                           "time step)") == "5"
     assert scenarios(T1) == (fname, blob)
     later = unzip(scenarios(T2)[1])
     assert later["spehs_scenarios_by_year.csv"] == files["spehs_scenarios_by_year.csv"]

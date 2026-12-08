@@ -36,29 +36,39 @@ _JS = r"""
     }
     return true;
   }
+  const CONFIG = {responsive: true, displaylogo: false};
+  // Rotating a panel turns the others of its group.
+  function link(el, m) {
+    if (!m.group || el.dataset.linked || !el.on) return;
+    el.dataset.linked = "1";
+    const ids = groups[m.group] = groups[m.group] || [];
+    if (!ids.includes(m.id)) ids.push(m.id);
+    el.on("plotly_relayout", function (ev) {
+      const cam = ev["scene.camera"];
+      if (!cam || el.dataset.applying) return;      // set by code, not by the user
+      for (const other of groups[m.group]) {
+        const o = document.getElementById(other);
+        // a panel with nothing drawn (no scene) has no camera to set
+        if (other === m.id || !o || !o.data || !o.data.length) continue;
+        const now = o.layout && o.layout.scene && o.layout.scene.camera;
+        if (same(now, cam)) continue;
+        o.dataset.applying = "1";
+        const done = function () { delete o.dataset.applying; };
+        Plotly.relayout(o, {"scene.camera": cam}).then(done, done);
+      }
+    });
+  }
   function setup() {
     Shiny.addCustomMessageHandler("surface", function (m) {
       const el = document.getElementById(m.id);
       if (!el) return;
       m.layout.uirevision = m.group || m.id;        // keep the user's camera across updates
-      Plotly.react(el, m.data, m.layout, {responsive: true, displaylogo: false});
-      if (m.group && !el.dataset.linked) {
-        el.dataset.linked = "1";
-        (groups[m.group] = groups[m.group] || []).push(m.id);
-        el.on("plotly_relayout", function (ev) {
-          const cam = ev["scene.camera"];
-          if (!cam || el.dataset.applying) return;      // set by code, not by the user
-          for (const other of groups[m.group]) {
-            const o = document.getElementById(other);
-            if (other === m.id || !o || !o.data) continue;
-            const now = o.layout && o.layout.scene && o.layout.scene.camera;
-            if (same(now, cam)) continue;
-            o.dataset.applying = "1";
-            const done = function () { delete o.dataset.applying; };
-            Plotly.relayout(o, {"scene.camera": cam}).then(done, done);
-          }
-        });
-      }
+      // The data always has a value to draw: a surface with none makes Plotly's 3D drawing
+      // throw, and after that no 3D panel on the page draws again, whatever it is given and
+      // even if it is cleared first (tried, 2026-12-08). The server leaves such a surface out
+      // (`drawable`), and the panel then shows a note in place of a scene.
+      Plotly.react(el, m.data, m.layout, CONFIG);
+      link(el, m);
     });
     // a panel drawn while its tab was hidden has no size: resize when a tab is shown
     document.addEventListener("shown.bs.tab", function () {
@@ -83,9 +93,32 @@ def panel(id, height=520):
     return ui.div(id=id, class_="surface-panel", style=f"width:100%;height:{height}px;")
 
 
+NOTHING = "Nothing to show here: no value for this choice"
+
+
+def drawable(data, layout):
+    """`data` without the surfaces that have no value at all, and `layout`, with a note in the
+    middle of the panel if that leaves nothing to draw. Plotly's 3D drawing fails on a surface
+    with no value, and the panel's scene then draws nothing more (2026-12-08: HIV incidence in
+    a scenario with no HIV, which broke all three of the Scenarios page's panels)."""
+    keep = [t for t in data if t.get("type") != "surface" or _has_value(t.get("z"))]
+    if any(t.get("type") == "surface" for t in keep):
+        return keep, layout
+    note = {"text": NOTHING, "xref": "paper", "yref": "paper", "x": 0.5, "y": 0.5,
+            "showarrow": False, "font": {"size": 13, "color": "#6b7280"}}
+    return [], dict(layout, annotations=[note])       # lines over a surface go with it
+
+
+def _has_value(z):
+    return z is not None and any(v is not None and np.isfinite(v)
+                                 for row in z for v in np.ravel(row))
+
+
 async def send(session, id, data, layout, group=None):
     """Draw (or redraw in place) panel `id`. `data` and `layout` are Plotly's; numpy arrays and
-    NaN are converted (NaN becomes a gap)."""
+    NaN are converted (NaN becomes a gap). A surface with no value at all is not drawn: the
+    panel says there is nothing to show (`drawable`)."""
+    data, layout = drawable(data, layout)
     msg = {"id": id, "data": data, "layout": layout, "group": group}
     await session.send_custom_message("surface", json.loads(json.dumps(msg, default=_plain)))
 

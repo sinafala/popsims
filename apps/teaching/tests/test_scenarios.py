@@ -11,6 +11,7 @@ import pytest
 
 import scenarios as SC
 import spehs_rust
+import surfaces
 
 
 def _table(d, name):
@@ -25,6 +26,15 @@ def test_defaults_are_v03_byte_for_byte():
     assert sorted(os.listdir(d)) == sorted(os.listdir(base))
     assert all(filecmp.cmp(base / f, os.path.join(d, f), shallow=False) for f in os.listdir(base))
     assert SC.params_dir(dict(SC.DEFAULTS)) == d          # made once
+    # HIV at the start is the run's, not a parameter table's: the same folder
+    assert SC.params_dir(dict(SC.DEFAULTS, start=0.0)) == d
+
+
+def test_every_lever_is_in_one_group():
+    """A card shows each lever once, and everything that sets HIV is in the one group."""
+    grouped = [k for _title, keys in SC.GROUPS for k in keys]
+    assert sorted(grouped) == sorted(k for k, *_ in SC.LEVERS)
+    assert dict(SC.GROUPS)["HIV"] == ("start", "transmission", "outside")
 
 
 def test_levers_change_only_their_columns():
@@ -56,8 +66,9 @@ def test_levers_change_only_their_columns():
 
 @pytest.fixture(scope="module")
 def runs():
-    a = [SC.run_one(SC.DEFAULTS, 6, s, seed_prevalence=0.2) for s in (1, 2)]
-    return a, SC.run_one(SC.DEFAULTS, 6, 1, seed_prevalence=0.2)
+    v = dict(SC.DEFAULTS, start=20)
+    a = [SC.run_one(v, 6, s) for s in (1, 2)]
+    return a, SC.run_one(v, 6, 1)
 
 
 def test_same_seed_same_run(runs):
@@ -72,6 +83,46 @@ def test_no_affairs_lever():
     r = SC.run_one(dict(SC.DEFAULTS, affairs=0.0), 4, 1)
     assert np.nansum(r["lines"]["affairs"]) == 0
     assert np.nansum(SC.run_one(SC.DEFAULTS, 4, 1)["lines"]["affairs"]) > 0
+
+
+def test_hiv_at_the_start_is_a_lever():
+    """Each scenario has its own share infected at the start."""
+    none = SC.run_one(dict(SC.DEFAULTS, start=0.0), 3, 1)
+    some = SC.run_one(dict(SC.DEFAULTS, start=20.0), 3, 1)
+    assert none["lines"]["hiv"][0] == 0 and some["lines"]["hiv"][0] > 10
+
+
+def test_a_scenario_with_no_hiv_has_incidence_zero_not_missing():
+    """No HIV at the start and none from outside: the analysis reports no time at risk when a
+    database records no infection (spec 4.8), which made the incidence surface empty, and an
+    empty surface stopped every 3D panel of the page from drawing (2026-12-08)."""
+    v = dict(SC.DEFAULTS, start=0.0, outside=0.0)
+    S = SC.combine([SC.run_one(v, 5, s) for s in (1, 2)])
+    assert np.nansum(S["lines"]["infections"]) == 0
+    np.testing.assert_array_equal(S["grids"]["risk"], S["grids"]["py"])
+    for m in ("incidence", "prevalence"):
+        Z, _ = SC.surface(S, m)
+        assert np.isfinite(Z).any() and np.nanmax(Z) == 0
+    Z, ages = SC.surface(S, "incidence")
+    data, _ = surfaces.drawable([surfaces.surface(Z, 2025 + np.arange(len(Z)), ages, "z")], {})
+    assert len(data) == 1
+
+
+def test_a_surface_with_no_value_is_not_sent():
+    """Plotly's 3D drawing throws on a surface with no value, and after that no 3D panel on
+    the page draws again (tried in a browser, 2026-12-08): the panel gets a note instead."""
+    years, ages = np.arange(3.0), np.arange(4.0)
+    empty = surfaces.surface(np.full((3, 4), np.nan), years, ages, "z")
+    line = {"type": "scatter3d", "x": [0, 1], "y": [0, 1], "z": [0, 1]}
+    layout = surfaces.layout("t", "z")
+    data, out = surfaces.drawable([empty, line], layout)
+    assert data == [] and out["annotations"][0]["text"] == surfaces.NOTHING
+    assert "annotations" not in layout                       # the caller's is not changed
+    one = np.full((3, 4), np.nan)
+    one[1, 2] = 5.0                                          # one value is enough to draw
+    good = surfaces.surface(one, years, ages, "z")
+    data, out = surfaces.drawable([good, line], layout)
+    assert data == [good, line] and out is layout
 
 
 def test_combine_and_surfaces(runs):
