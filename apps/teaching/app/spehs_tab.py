@@ -1,4 +1,4 @@
-"""The SPEHS tab: the full SPEHS model (households, marriage and affairs, coital acts and
+"""SPEHS › One run: the full SPEHS model (households, marriage and affairs, coital acts and
 fecundability, HIV) observed by a simulated HDSS with a serosurvey and verbal autopsy, with
 SPEHR output.
 
@@ -6,7 +6,7 @@ The computation is Rust (docs/design/spehs-tab-rust.md): the engine with its hou
 migration add-on (spehs_rust, through spehs_rs.spehs), the household HDSS (spehs_hdss) and the
 SPEHR tables and their analyses (spehs_spehr). The SQL equivalents of the analyses
 (spehs.spehr_sql, kept equal by test) write the DuckDB download. The Python spehs package
-(vendored in app/spehs/) gives this tab its constants, settings classes, writers and the SQL."""
+(vendored in app/spehs/) gives this page its constants, settings classes, writers and the SQL."""
 
 import time
 
@@ -29,8 +29,8 @@ import provenance
 import spehs_spehr
 import structure_view
 import yearly
-from common import (PS_SCALE_MAX, constrained, database_refused, grid, guarded, legend_cols,
-                    narrow, num, number)
+from common import (PF, PS_SCALE_MAX, constrained, database_refused, goto, grid, guarded,
+                    legend_cols, narrow, num, number, schedules_used, where)
 
 # the model the tab runs: the latest (Sam, 2026-12-04: no choice of version in the app)
 MODEL = "v0.3"
@@ -103,9 +103,15 @@ def page(head=None):
                         step=1, post="%"),
         ui.input_checkbox("ps_incidence", "Infection from outside (0.00015 a month, 15–48)",
                           True),
+        # the two settings that read another section's pages: named by where those are, with
+        # a link there and a line on what they now hold
         ui.input_radio_buttons("ps_mort", "Background mortality",
-                               {"gwembe": "Gwembe (SPEHS)", "tab": "Mortality tab"}),
-        ui.input_checkbox("ps_mig", "Migration from the Migration tab", True),
+                               {"gwembe": "Gwembe (SPEHS's own)",
+                                "tab": where(PF, "Mortality")}),
+        ui.input_checkbox("ps_mig", f"Migration from {where(PF, 'Migration')}", True),
+        ui.output_ui("ps_uses"),
+        ui.div(ui.input_action_link("ps_open_mx", "Open Mortality"), " · ",
+               ui.input_action_link("ps_open_nu", "Open Migration"), class_="cross-link"),
         ui.hr(),
         ui.h6("Fieldwork"),
         number("ps_rpy", "Rounds per year"),
@@ -128,11 +134,12 @@ def page(head=None):
                                 "single": "Single years"}),
         ui.output_ui("ps_period_ui"),
         ui.help_text("Fertility comes from coital acts and fecundability (Gwembe parameters); "
-                     "it is compared with the Fertility tab, not set by it. The base population "
+                     "it is compared with Projection & forecast › Fertility, not set by it. The "
+                     "base population "
                      "was grown by this model with no HIV, so partnerships are settled from "
                      "the start. With HIV the first years change because HIV arrives all at "
                      "once: marriages break up, and fertility and household size fall."),
-        title="SPEHS", id="ps_sidebar", width=340, open="desktop")
+        title="One run", id="ps_sidebar", width=340, open="desktop")
     tabs = ui.navset_card_tab(
         ui.nav_panel(
             "Overview",
@@ -231,8 +238,24 @@ def page(head=None):
 
 
 def server(input, params, hidden, hidden_fig):
-    """Register the tab's outputs, and return the reactives the guide reads. params: the app's
+    """Register the page's outputs, and return the reactives the guide reads. params: the app's
     reactive parameter set; hidden: whether rates are hidden (mystery population)."""
+
+    # ---------------------------------------------------------------- links to the schedules
+    @reactive.effect
+    @reactive.event(input.ps_open_mx)
+    def _():
+        goto(PF, "Mortality")
+
+    @reactive.effect
+    @reactive.event(input.ps_open_nu)
+    def _():
+        goto(PF, "Migration")
+
+    @render.ui
+    def ps_uses():
+        return schedules_used(params(), hidden(), input.ps_mort() == "tab",
+                              bool(input.ps_mig()))
 
     def start_date():
         d = input.ps_start()
@@ -379,14 +402,14 @@ def server(input, params, hidden, hidden_fig):
                  "left and press ", ui.strong("Run SPEHS"), ". The run simulates the population "
                  "month by month (marriage, affairs, births, deaths, migration and HIV); a "
                  "simulated HDSS then visits its households, with a serosurvey and verbal "
-                 "autopsies, and the tabs below compare what the HDSS observed with what "
+                 "autopsies, and the views below compare what the HDSS observed with what "
                  "happened."),
             class_="alert alert-info", style="font-size:0.9rem")
 
     @render.ui
     def ps_status():
         if not input.ps_run():
-            return ui.p("Press Run. A run of the default size takes a few seconds (longer in "
+            return ui.p("Press Run SPEHS. A run of the default size takes a few seconds (longer in "
                         "the browser version).", class_="text-muted mt-2",
                         style="font-size:0.85rem")
         pop = sim()
@@ -401,7 +424,7 @@ def server(input, params, hidden, hidden_fig):
                     class_="text-muted mt-2", style="font-size:0.85rem")
         if pop.ran_with != run_settings():
             return ui.TagList(done, ui.div("Settings changed since this run: the results below are for the earlier "
-                              "settings. Press Run to update them.",
+                              "settings. Press Run SPEHS to update them.",
                               class_="alert alert-warning mt-2", style="font-size:0.8rem"))
         return done
 
@@ -748,7 +771,7 @@ def server(input, params, hidden, hidden_fig):
                 w = pop.p.background_width
                 e_bg = np.r_[np.arange(len(bg[s_])) * w, 120.0]
                 ax.stairs(np.where(bg[s_] > 0, bg[s_], np.nan), e_bg, baseline=None,
-                          color=COL_DET, lw=2.6, label="Mortality tab (background)")
+                          color=COL_DET, lw=2.6, label="The projection's mortality (background)")
             else:
                 g = np.r_[0, 1, np.arange(5, 120, 5)]
                 q = -np.log1p(-pop.p.mx[s_]) * 12
@@ -768,7 +791,7 @@ def server(input, params, hidden, hidden_fig):
         ax = axes[2]
         if not hidden():        # a hidden mystery population's fertility is not drawn
             ax.stairs(p["fx"], e_in, color=COL_DET, lw=2.6,
-                      label="Fertility tab (for comparison)")
+                      label="The projection's fertility (for comparison)")
         tfr = {}
         for name, r, kw in (("truth", rt, dict(color=COL_TRUE, lw=1.3, ls="--",
                                                 label="Complete history (truth)")),
@@ -780,7 +803,7 @@ def server(input, params, hidden, hidden_fig):
         y = np.nan_to_num(by_age(ro, "Male", "Fx_per_1000"))
         ax.stairs(y, edges, color=COL_M, lw=1.2, label="Men, observed (fathers' births)")
         ax.set_xlim(10, 75)
-        ax.set_title(f"Fertility rates, {label}. TFR: Fertility tab {p['n'] * p['fx'].sum():.2f}"
+        ax.set_title(f"Fertility rates, {label}. TFR: the projection's {p['n'] * p['fx'].sum():.2f}"
                      f", complete history {tfr['truth']:.2f}, observed {tfr['observed']:.2f}")
         ax.set_xlabel("Age")
         ax.set_ylabel("Births per woman-year")
@@ -859,7 +882,7 @@ def server(input, params, hidden, hidden_fig):
     @guarded
     def _default_person():
         # after each run (only then: not when the periods change), show someone with a full
-        # life: the most event kinds in the complete history (marriages, births, affairs,
+        # life: the most events in the complete history (marriages, births, affairs,
         # moves...), the lowest key among ties
         h = truth_a()["A_Observed_Event_Histories"]
         keys = [k for k, kind in zip(h["Person_Key"].tolist(), h["Kind"])
@@ -1311,7 +1334,7 @@ def server(input, params, hidden, hidden_fig):
                     "baby's birth); partners from A_Partners (memberships of unions); the "
                     "chain from A_Relations (the source of each infection). Women orange, men "
                     "blue; numbers are simulation keys, the chosen person ringed. The "
-                    "Export tab downloads the whole network as GraphML, for Gephi or "
+                    "Export view downloads the whole network as GraphML, for Gephi or "
                     "Cytoscape.", class_="text-muted mt-2", style="font-size:0.85rem")
 
     # ---------------------------------------------------------------- rounds and export
@@ -1360,7 +1383,7 @@ def server(input, params, hidden, hidden_fig):
                  class_="text-muted"),
             ui.p(ui.strong("Every download says what made it and what its columns mean: "),
                  "the app's version, the date, the seed and every setting on the left, and "
-                 "the data dictionary of About. A DuckDB or a JSON file holds them as the "
+                 "the data dictionary (Guide › Data dictionaries). A DuckDB or a JSON file holds them as the "
                  f"tables {provenance.SETTINGS_TABLE} and {provenance.DICTIONARY_TABLE}; every "
                  f"other download is a zip with a {provenance.README} beside the data (a "
                  "table on its own, the year-by-year table and the network too).",

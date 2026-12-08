@@ -5,7 +5,7 @@ Copyright (c) 2001–2026 Samuel J. Clark.
 popsims is free to use, change and share for **any noncommercial purpose**: research, teaching,
 study, personal projects, and use by educational, charitable, public research, public health and
 government organizations, whatever their funding. **Commercial use needs a separate licence**
-from the author (<https://samclark.net>).
+from the author (work@samclark.net; <https://samclark.net>).
 
 Two licences apply, by what you use:
 

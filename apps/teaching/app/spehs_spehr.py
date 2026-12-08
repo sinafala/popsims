@@ -37,7 +37,7 @@ its tables (names, columns and dtypes):
 The SPEHR analyses run in Rust (`spehr::analysis`, the reference; docs/spec/spehr-analysis.md);
 the SQL (`spehr.analyse`, run by DuckDB) keeps an equivalent, equal by test
 (tests/test_spehr_analysis.py). `analyse` takes the arguments of `study.analyse` and returns its
-eighteen tables, among them the graph extracts (A_Relations, A_Kin, A_Partners,
+tables (19 `A_` tables and the two `AD_` ones), among them the graph extracts (A_Relations, A_Kin, A_Partners,
 A_Partner_Networks; docs/design/spehr-graph.md) and the structure (A_Time_Sex_Age_Population,
 A_Time_Household_Sizes, A_Time_Age_Mothers; docs/design/structure.md):
 
@@ -181,7 +181,7 @@ def _ad_columns(ad):
 
 
 def analyse(tables, periods=0, ages="standard", ad=None):
-    """The SPEHR analyses in Rust, in place of `study.analyse(tables, periods, ages)`: the eighteen
+    """The SPEHR analyses in Rust, in place of `study.analyse(tables, periods, ages)`: its
     tables, with the SQL's columns and dtypes. `ages`: "standard", "five" or "single" (the SQL's
     driver reads any other name as "standard"; this raises). `ad`, if given, replaces the
     default parameters: the (time rows, age rows) of `study.ad`, or a dict holding

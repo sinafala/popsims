@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 description = "The SPEHR databases of a SPEHS run: the complete history (truth) and what the household HDSS recorded"
+authors = ["Samuel J. Clark <work@samclark.net>"]
 publish = false
 
 # Standard library only (and the workspace's crates), so it builds for every target.

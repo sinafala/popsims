@@ -85,10 +85,10 @@ def register(input, output, session, ctx):
                  "workbook with a sheet per table (Excel), one JSON object, or a zip of files "
                  "(CSV, text). One-run tables "
                  f"are available for the first {plural(len(kept), 'run')}. The HDSS tables use the "
-                 "settings on the Observation tab.", class_="text-muted mt-3"),
+                 "settings on the Observation page.", class_="text-muted mt-3"),
             ui.p(ui.strong("Every download says what made it and what its columns mean: "),
                  "the app's version, the date, the seed and the settings, and the data "
-                 "dictionary of About. CSV and text come as a zip, the data file beside a "
+                 "dictionary (Guide › Data dictionaries). CSV and text come as a zip, the data file beside a "
                  f"{provenance.README}; an Excel workbook, a JSON file and a DuckDB database "
                  f"hold them as the tables {provenance.SETTINGS_TABLE} and "
                  f"{provenance.DICTIONARY_TABLE}. The forecast's tables record the settings "
@@ -96,7 +96,7 @@ def register(input, output, session, ctx):
                  class_="text-muted"),
             ui.hr(),
             ui.h6("The forecast run as a SPEHR database"),
-            ui.p("The same database and analyses as the SPEHS tab's: the complete history "
+            ui.p("The same database and analyses as SPEHS › One run's: the complete history "
                  "(truth) and what the HDSS recorded (observed), for the run chosen above. The "
                  "observed event history, A_Observed_Episodes, has one row per episode: each "
                  "observed interval cut at every birth, death or move in it, with the event that "
@@ -225,7 +225,7 @@ def register(input, output, session, ctx):
 
     def spehr_run(r, start):
         """Run r's SPEHR databases and their analyses: {"truth": (tables, analysis), "observed":
-        (tables, analysis)}, with the Observation tab's fieldwork and start date."""
+        (tables, analysis)}, with the Observation page's fieldwork and start date."""
         d = observed(r)
         key = (stoch()["token"], r, ob_settings(), start)
         if key not in spehr_cache:
@@ -256,7 +256,7 @@ def register(input, output, session, ctx):
 
     def export_settings(names, run=None, fieldwork=None):
         """The settings rows of a download of the tables `names`. `run`: the run of a one-run
-        table; `fieldwork`: whether it uses the Observation tab's fieldwork (True) or its
+        table; `fieldwork`: whether it uses the Observation page's fieldwork (True) or its
         date only (False). If the inputs have changed since the last Run, the stochastic
         tables and the CCPM's have different settings, and both are given."""
         own = [k for k in names if k in FROM_INPUTS]

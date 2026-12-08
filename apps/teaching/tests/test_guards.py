@@ -129,3 +129,25 @@ def test_the_observation_note_stands_in_for_the_outputs(monkeypatch):
         ts.set_inputs(ex_data="micro")
         assert 'id="ex_dl"' in _html(ts.get_output("ex_dl_ui"))
         assert ts.is_ok, ts.error
+
+
+def test_a_mystery_population_is_named_only_when_revealed():
+    """The sidebar's readout: nothing of a hidden mystery population; revealed, its country and
+    year (the Guide's "Reveal" row says so) with its measures."""
+    from shiny.testserver import test_server
+    import app as App
+    import mystery
+    from test_guides import _browser_start, _html
+
+    name = mystery.mystery_pick("student42")[1]
+    with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
+        ts.set_inputs(**_browser_start())
+        ts.set_inputs(**{".clientdata_output_readout_hidden": False})
+        assert "Mystery" not in _html(ts.get_output("readout"))
+        ts.set_inputs(mystery=True, code="student42")
+        hidden = _html(ts.get_output("readout"))
+        assert "hidden" in hidden and name not in hidden and "TFR" not in hidden
+        ts.set_inputs(reveal=True)
+        shown = _html(ts.get_output("readout"))
+        assert f"Mystery population: {name}" in shown and "TFR" in shown
+        assert ts.is_ok, ts.error

@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 description = "Demographic computation for the teaching app: life tables, projections, schedules"
+authors = ["Samuel J. Clark <work@samclark.net>"]
 publish = false
 
 # Standard library only (and the workspace's generator), so it builds for every target

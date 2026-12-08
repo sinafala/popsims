@@ -18,6 +18,7 @@ import app as App
 import guides
 import help
 import page_inputs
+from common import PAGES
 
 PAGE = App.PAGE
 # inputs the server draws (ui.output_ui), which a browser sends once they are drawn
@@ -41,7 +42,18 @@ def test_page_reader():
     assert not page_inputs.same("slider", None, 1.0)
 
 
-def test_every_tab_has_help_and_every_text_fills():
+def test_the_layout():
+    """Three levels (common.PAGES): the sections in the top bar, each section's pages, and the
+    guided pages where the guides say they are."""
+    assert PAGE.navsets["main"] == [*PAGES, "About"]
+    for section, (navset, pages) in PAGES.items():
+        assert PAGE.navsets[navset] == list(pages), section
+    for tab, ((section, page), navset, _run) in guides.TABS.items():
+        assert page in PAGES[section][1], tab
+        assert navset is None or navset in PAGE.navsets, tab
+
+
+def test_every_page_has_help_and_every_text_fills():
     assert set(help.HELP) == set(guides.GUIDES) == set(guides.TABS)
     for tab, h in help.HELP.items():
         for text in (h.what, h.read, h.limits, *h.how):

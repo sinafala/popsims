@@ -3,8 +3,10 @@
 # The same packages as CI (requirements.txt here and the app's), at the same versions.
 [project]
 name = "popsims-desktop"
-version = "1.0.5"
+version = "1.1.0"
 requires-python = ">=3.12"
+authors = [{ name = "Samuel J. Clark", email = "work@samclark.net" }]
+maintainers = [{ name = "Samuel J. Clark", email = "work@samclark.net" }]
 dependencies = [
     "shiny==1.9.0",
     "numpy==2.5.5",

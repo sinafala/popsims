@@ -154,15 +154,6 @@ def register(input, output, session, ctx):
     for prefix in ("fx", "mx", "nu"):
         register_reset(prefix)
 
-    # ---------------------------------------------------------------- the sidebar
-    # The projection's controls serve the lab's tabs; on SPEHS, Scenarios and About they do
-    # nothing, so the sidebar folds away there (the user can still open it).
-    @reactive.effect
-    @reactive.event(input.main)
-    def _():
-        ui.update_sidebar("lab_sidebar",
-                          show=input.main() not in ("SPEHS", "Scenarios", "About"))
-
     # ---------------------------------------------------------------- projection
 
     @reactive.calc
@@ -259,7 +250,10 @@ def register(input, output, session, ctx):
         if hidden():
             return ui.p("Mystery population: fertility and mortality are hidden.",
                         class_="text-muted readout")
+        ms = mystery_spec()
         return ui.div(
+            # a mystery population, revealed: which country and year it is
+            ui.p(f"Mystery population: {ms[1]}") if ms else None,
             ui.p(ui.strong("Implied by the inputs")),
             ui.p(f"TFR {s['tfr']:.2f}, NRR {s['nrr']:.2f}, mean age of childbearing "
                  f"{s['mac']:.1f}"),

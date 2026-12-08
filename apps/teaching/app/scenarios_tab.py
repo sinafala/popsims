@@ -1,4 +1,4 @@
-"""The Scenarios tab: two SPEHS scenarios, A and B, each run several times with the same seeds,
+"""SPEHS › Scenarios: two SPEHS scenarios, A and B, each run several times with the same seeds,
 compared by year (the mean and range over the runs) and as age × year surfaces (A, B and
 B − A). docs/design/scenarios.md; the computation is in scenarios.py (Rust runs and analyses)."""
 
@@ -11,7 +11,8 @@ import exporters
 import provenance
 import scenarios as SC
 import surfaces
-from common import grid, guarded, html_table, num, number
+from common import (PF, goto, grid, guarded, html_table, num, number, schedules_used,
+                    where)
 
 COL_A, COL_B = "#2563eb", "#c2410c"
 # B's starting values: half the affair activity, the rest as A (v0.3)
@@ -45,7 +46,9 @@ def page(head=None):
                         10, step=1, post="%"),
         ui.input_slider("sc_reps", "Runs of each scenario", 1, 8, 3, step=1),
         number("sc_seed", "First seed"),
-        ui.input_checkbox("sc_mig", "Migration from the Migration tab", True),
+        ui.input_checkbox("sc_mig", f"Migration from {where(PF, 'Migration')}", True),
+        ui.output_ui("sc_uses"),
+        ui.div(ui.input_action_link("sc_open_nu", "Open Migration"), class_="cross-link"),
         ui.help_text("A and B use the same seeds, "
                      "so the differences between them come from the settings, not from "
                      "chance. More runs narrow the bands of chance within each scenario."),
@@ -76,8 +79,17 @@ def page(head=None):
 
 
 def server(input, session, params):
-    """Register the tab's outputs, and return the reactives the guide reads. params: the app's
-    reactive parameters (the Migration tab's rates)."""
+    """Register the page's outputs, and return the reactives the guide reads. params: the app's
+    reactive parameters (Projection & forecast › Migration's rates)."""
+
+    @reactive.effect
+    @reactive.event(input.sc_open_nu)
+    def _():
+        goto(PF, "Migration")
+
+    @render.ui
+    def sc_uses():
+        return schedules_used(params(), False, False, bool(input.sc_mig()))
 
     def levers(side):
         return {k: float(input[f"sc_{side}_{k}"]()) for k, *_ in SC.LEVERS}
@@ -138,7 +150,7 @@ def server(input, session, params):
     @render.ui
     def sc_status():
         if not input.sc_run():
-            return ui.p("Press Run. Two scenarios of three 20-year runs take a few seconds "
+            return ui.p("Press Run scenarios. Two scenarios of three 20-year runs take a few seconds "
                         "(longer in the browser version).", class_="text-muted mt-2",
                         style="font-size:0.85rem")
         R = results()
@@ -146,7 +158,7 @@ def server(input, session, params):
                     f"{R['years']} years.", class_="text-muted mt-2", style="font-size:0.85rem")
         if R["settings"] != settings():
             return ui.TagList(done, ui.div("Settings changed since this run: the results below are for the earlier "
-                              "settings. Press Run to update them.",
+                              "settings. Press Run scenarios to update them.",
                               class_="alert alert-warning mt-2", style="font-size:0.8rem"))
         return done
 
@@ -227,7 +239,7 @@ def server(input, session, params):
             ("Seeds (the same for A and B)",
              ", ".join(str(m["seed"] + r) for r in range(m["reps"]))),
             ("Background mortality", "Gwembe (SPEHS)"),
-            ("Migration", "the Migration tab's rates (below)" if m["migration"] else "off"))]
+            ("Migration", "from Projection & forecast (below)" if m["migration"] else "off"))]
         for side in ("a", "b"):
             rows += [(f"Scenario {side.upper()}: levers", label, m["levers"][side][k])
                      for k, label, *_ in SC.LEVERS]

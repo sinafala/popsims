@@ -4,6 +4,7 @@ version = "0.3.0"
 edition = "2024"
 rust-version = "1.85"
 description = "SPEHS: the Access SPEHS population simulator (v0.0) and its versions (engines/VERSIONS.md)"
+authors = ["Samuel J. Clark <work@samclark.net>"]
 publish = false
 
 [lib]

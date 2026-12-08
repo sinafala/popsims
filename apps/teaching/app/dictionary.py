@@ -1,6 +1,6 @@
 """The data dictionaries: what a row and each column of every downloaded table mean.
 
-This is the one copy of that text. The About tab's "Data dictionaries" (about.py) and what
+This is the one copy of that text. The Guide's "Data dictionaries" page (guide.py) and what
 travels with every download (provenance.py: README.txt in a zip, the table Data_Dictionary in
 a workbook, a JSON file or a database) are both made from it. tests/test_download_records.py
 checks each entry against the columns the app writes, so an entry cannot fall behind the code.
@@ -164,7 +164,7 @@ TABLES = {
              "step and years bounding the death or emigration (-1 and empty for someone "
              "alive at the end)"),
             ("birth_date, entry_date, exit_date",
-             "exact dates (year 0 = the date set on the Observation tab)"),
+             "exact dates (year 0 = the date set on the Observation page)"),
         )),
     "events": Table(
         "Event history, complete (truth)", "one row per event, sorted by person and date", (
@@ -255,7 +255,8 @@ TABLES.update({
          "in-migration there is labelled 'first observation after in-migration'), and the episodes "
          "add up to the observed person-time. Exposure by age and time is the episodes' time "
          "split by age and period; events by age and time are the episodes counted by "
-         "Stop_Event, at Stop and Age_Stop.",
+         "Stop_Event, at Stop and Age_Stop, plus the in-migrations that begin an interval "
+         "(the first episode's Start_Event), at Start and Age_Start.",
          "From the complete history (truth) it is each person's whole life in the area.",
          PERSON_ID)),
     "A_Observed_Intervals": Table(
@@ -330,8 +331,8 @@ TABLES.update({
             ("Event_Kind", "Birth, Death, In-migration, Out-migration, Marriage, Separation, "
                            "Affair, Conception, Pregnancy loss, HIV infection (not "
                            "mother-to-child); and deaths by cause: 'Death: AIDS', 'Death: "
-                           "other', or by verbal autopsy, 'Death (VA): AIDS', 'Death (VA): "
-                           "other', 'Death (VA): no VA'"),
+                           "Other', or by verbal autopsy, 'Death (VA): AIDS', 'Death (VA): "
+                           "Other', 'Death (VA): no VA'"),
             ("Events", "events of that kind to people observed at the time"),
             ("Person_Years", "observed person-years of the cell (the same for every kind)"),
             ("Rate_per_1000", "Events / Person_Years x 1,000 (empty where there is no "
@@ -368,7 +369,8 @@ TABLES.update({
             ("New_Infections", "infections of that source in the cell"),
             ("Person_Years_At_Risk", "person-years at risk: observed and not yet infected "
                                      "(serosurvey: between a negative test and the next "
-                                     "test, while observed)"),
+                                     "test, or halfway to it when it is positive, while "
+                                     "observed)"),
             ("Incidence_per_1000", "New_Infections / Person_Years_At_Risk x 1,000 (empty "
                                    "where there is no time at risk)"),
         ), (UNITS,)),
@@ -759,7 +761,7 @@ def describe(key, cols=None, group=False):
     """(title, what a row is, [(column, meaning)], notes) for a table as it is written:
     `cols` are its columns (all the entry's if None). A column with no entry gets an empty
     meaning; tests/test_download_records.py finds any. `group`: columns that share a meaning
-    in the entry stay on one line ("DOB, DOD"), as About shows them."""
+    in the entry stay on one line ("DOB, DOD"), as the Guide shows them."""
     e = entry(key)
     known = meanings(key)
     cols = columns(key) if cols is None else list(cols)
@@ -777,8 +779,8 @@ def describe(key, cols=None, group=False):
 
 
 def markdown(keys, skip=()):
-    """The entries as Markdown, for the About tab: a line and a table of columns each, then
-    the table's notes (but those in `skip`, which About says once for all)."""
+    """The entries as Markdown, for the Guide: a line and a table of columns each, then
+    the table's notes (but those in `skip`, which the Guide says once for all)."""
     out = []
     for key in keys:
         e = entry(key)
@@ -791,7 +793,7 @@ def markdown(keys, skip=()):
     return "\n\n".join(out)
 
 
-# the tables in the order About lists them
+# the tables in the order the Guide lists them
 PROJECTION = ("summary_projection", "summary_runs", "counts_projection", "counts_runs", "inputs",
               "lifetables", "micro", "events", "obs_people", "obs_visits", "obs_rounds")
 SPEHR = ("A_Observed_Episodes", "A_Observed_Intervals", "A_Observed_Event_Histories",

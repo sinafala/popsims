@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 description = "Observation by a simulated HDSS or census: exact event dates, fieldwork rounds, observed rates"
+authors = ["Samuel J. Clark <work@samclark.net>"]
 publish = false
 
 # Standard library only (and the workspace's crates), so it builds for every target.

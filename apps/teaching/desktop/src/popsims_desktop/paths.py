@@ -3,7 +3,8 @@
 From the source, the app is the repository's `apps/teaching/app`; in the frozen program
 (PyInstaller) its modules are inside the program and its data beside them, in `sys._MEIPASS`
 (packaging/popsims.spec). The user's folders: the log (`<data folder>/logs`) and matplotlib's
-font cache (`<cache folder>/matplotlib`), made at the first start."""
+cache (`<cache folder>/matplotlib`), made at the first start; in the frozen program the cache
+holds the program's own list of fonts (fonts.py)."""
 
 import os
 import sys
@@ -42,7 +43,15 @@ def prepare(data=None):
     os.environ.setdefault("MPLBACKEND", "Agg")
     cache = Path(platformdirs.user_cache_dir(NAME, appauthor=False)) / "matplotlib"
     cache.mkdir(parents=True, exist_ok=True)
-    os.environ.setdefault("MPLCONFIGDIR", str(cache))
+    if FROZEN:
+        # PyInstaller's start-up hook has already pointed MPLCONFIGDIR at a temporary folder,
+        # deleted at exit, so that every start made matplotlib's font list again (15 to 20 s).
+        # The program keeps its own folder, with its own ready-made list (fonts.py).
+        from . import fonts
+        os.environ["MPLCONFIGDIR"] = str(cache)
+        fonts.install(resources(), cache)
+    else:
+        os.environ.setdefault("MPLCONFIGDIR", str(cache))
     folder = str(app_dir())
     if folder not in sys.path:
         sys.path.insert(0, folder)

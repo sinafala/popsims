@@ -32,7 +32,7 @@ from common import LABELS5
 APP = "popsims"
 # the release this code belongs to: the same as the desktop program's
 # (desktop/src/popsims_desktop/__init__.py; tests/test_download_records.py keeps them equal)
-VERSION = "1.0.5"
+VERSION = "1.1.0"
 
 SETTINGS_TABLE, DICTIONARY_TABLE, README = "Run_Settings", "Data_Dictionary", "README.txt"
 WIDTH = 100
@@ -199,7 +199,7 @@ def runs_rows(reps, seed, run=None):
 
 
 def observation_rows(settings, start, fieldwork=True):
-    """The Observation tab's settings: (rounds per year, months, found low, found high) and
+    """The Observation page's settings: (rounds per year, months, found low, found high) and
     the calendar date of year 0 (alone if the table uses the dates only)."""
     rows = [("Calendar date of year 0", start)]
     if fieldwork:
@@ -225,15 +225,16 @@ def spehs_rows(pop, hidden, group="SPEHS run"):
         ("Infection from outside the population (a month, ages 15-48)",
          float(p.random_incidence) if p.random_incidence else "off"),
         ("Background mortality", "Gwembe (SPEHS)" if p.background_mx is None
-         else "the Mortality tab's rates (below)"),
-        ("Migration", "off" if p.out_rate is None else "the Migration tab's rates (below)")])
+         else "from Projection & forecast (below)"),
+        ("Migration", "off" if p.out_rate is None
+         else "from Projection & forecast (below)")])
     kinds = (("mortality",) if p.background_mx is not None else ()) + \
         (("migration",) if p.out_rate is not None else ())
     return rows + schedule_rows(made, hidden, kinds)
 
 
 def fieldwork_rows(fw, observed=True, group="Fieldwork (HDSS)"):
-    """The SPEHS tab's fieldwork: a `spehs.study.Fieldwork`. `observed` False: the file holds
+    """SPEHS › One run's fieldwork: a `spehs.study.Fieldwork`. `observed` False: the file holds
     the complete history only, which takes just its calendar from the fieldwork."""
     if not observed:
         return _rows(group, [("Calendar date of year 0", fw.start_date)])

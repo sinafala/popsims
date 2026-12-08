@@ -2,13 +2,14 @@
 # Python, the packages the program imports, the app's modules and its data.
 #
 # Run it through tools/build_installer.py (apps/teaching/desktop), which first writes the
-# third-party notices and the icon and passes their paths in POPSIMS_NOTICES and POPSIMS_ICON,
-# and on macOS the signing identity in POPSIMS_SIGN_IDENTITY (empty: unsigned).
+# third-party notices, the icon and matplotlib's font list and passes their paths in
+# POPSIMS_NOTICES, POPSIMS_ICON and POPSIMS_FONTS, and on macOS the signing identity in POPSIMS_SIGN_IDENTITY (empty: unsigned).
 #
 # - The app's modules (apps/teaching/app/*.py) are top-level modules of the program, found on
 #   `pathex` and named in `hiddenimports` (the launcher imports `app` by name at run time).
 # - Their data go beside them, where they look for it: engine_data/ (spehs_rust.py),
-#   spehs/data/spehr/ (the SPEHR metadata, spehs/spehr.py) and www/ (Plotly, common.py).
+#   spehs/data/spehr/ (the SPEHR metadata, spehs/spehr.py) and www/ (Plotly, common.py; the
+#   paper, guide.py).
 # - Shiny and htmltools are data folders read at run time (the page's JavaScript and CSS);
 #   uvicorn picks its protocol modules by name, and matplotlib its backends.
 # - Tk, the test tools and the build tools are left out.
@@ -43,11 +44,15 @@ datas += [(str(APP / "engine_data"), "engine_data")]
 datas += [(str(APP / "spehs" / "data" / "spehr"), "spehs/data/spehr")]
 # Plotly, for the 3D views without the internet (vendor/README.md): app/common.py looks in www/
 datas += [(str(DESKTOP / "vendor" / "plotly-2.35.2.min.js"), "www")]
+# the paper the Guide links to (docs/simulators; `make paper` puts it in the app's www/)
+datas += [(str(APP / "www" / "popsims-simulators.pdf"), "www")]
 datas += [(str(TOP / name), "popsims_resources") for name in ("LICENSE.md", "NOTICE")
           if (TOP / name).is_file()]
 if (TOP / "LICENSES").is_dir():
     datas += [(str(TOP / "LICENSES"), "popsims_resources/LICENSES")]
 datas += [(str(NOTICES), "popsims_resources")]
+# matplotlib's list of its own fonts (popsims_desktop/fonts.py): no start looks at the computer's
+datas += [(os.environ["POPSIMS_FONTS"], "popsims_resources")]
 datas += collect_data_files("shiny")
 datas += collect_data_files("htmltools")
 datas += collect_data_files("shinychat")       # imported by shiny.ui

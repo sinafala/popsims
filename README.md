@@ -4,12 +4,14 @@ An app for learning how populations change and how we observe them. Set fertilit
 migration, and the app moves the population forward two ways: a projection (the cohort-component
 method, with no chance) and a forecast (the same model run person by person, with chance). A
 simulated health and demographic surveillance system (HDSS) then watches the population, so you
-can compare what it recorded with what happened. The SPEHS tab runs a full individual-level
-simulation of the Gwembe Tonga of Zambia: households, marriage and affairs, births, deaths,
-migration and HIV, month by month.
+can compare what it recorded with what happened. SPEHS, the second simulator, is a full
+individual-level simulation of the Gwembe Tonga of Zambia: households, marriage and affairs,
+births, deaths, migration and HIV, month by month, observed the same way.
 
-Every tab has a **guided example** and its own **help**. Start with the guide on the Fertility
-tab.
+The app has a section for each simulator (**Projection & forecast**, **SPEHS**), a **Guide**
+(how to use every page and how the simulators work, with a link to the paper that gives the
+equations) and **About** (authors, licences, versions). Most pages have a **guided example** and
+their own **help**. Start with the guided example on Projection & forecast › Fertility.
 
 ## Use it
 
@@ -25,7 +27,7 @@ The one-page [student guide](STUDENT-GUIDE.md) says how to install and start it 
 
 | Folder | What |
 |---|---|
-| `apps/teaching/app/` | The app (Shiny for Python). `app.py` builds the page; one module per tab; `guides.py` and `help.py` hold the guided examples and the help |
+| `apps/teaching/app/` | The app (Shiny for Python). `app.py` builds the page (sections, their pages and the pages' views); a module per page or group of views; `guides.py` and `help.py` hold the guided examples and the help, `guide.py` the Guide, `about.py` the authors and licences; `www/popsims-simulators.pdf` is the paper the Guide links to |
 | `engines/rust/` | The computation, in Rust: the projection and the forecast (`crates/demog`), the HDSS (`crates/hdss`), the SPEHS engine (the root crate) with its households and migration, the SPEHR databases and their analyses (`crates/spehr`), and the Python extension `spehs_rs` (`crates/py`) |
 | `apps/teaching/app/engine_data/` | The SPEHS parameters (Gwembe Tonga, Clark 2001) and its base populations (the one the app starts from, grown by the current model, and the original one) |
 | `python/spehs/spehs/data/spehr/` | The SPEHR metadata tables, which define the databases' semantics; the Rust compiles them in |
@@ -49,6 +51,16 @@ python3 -m venv ~/.venvs/popsims
 
 The browser version is the same app exported with Shinylive; its Rust extension is built for
 Pyodide (`apps/teaching/app/wheels/`).
+
+## Authors and contributors
+
+| Person | Roles | |
+|---|---|---|
+| Samuel J. Clark | author, maintainer, copyright holder | Department of Sociology, The Ohio State University; [ORCID 0000-0002-4929-6231](https://orcid.org/0000-0002-4929-6231); work@samclark.net |
+
+The roles are R's (`aut`, `cre`, `cph`). Sources of data are cited, not listed as people.
+
+Developed with the assistance of Claude (Anthropic) as a research assistant; every scientific and software development decision is the author's, and the author reviewed everything it produced.
 
 ## Cite
 

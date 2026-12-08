@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 description = "The workspace's pseudo-random numbers: xoshiro256** (the SPEHS contract's generator), Poisson draws, replicate seeds"
+authors = ["Samuel J. Clark <work@samclark.net>"]
 publish = false
 
 # Standard library only, so it builds for every target (native, WebAssembly).

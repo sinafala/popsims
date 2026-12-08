@@ -2,19 +2,42 @@
 
 1. Exact dates (event_times)
    The stochastic CCPM decides who is born, dies, arrives and leaves in each n-year step,
-   but not when within the step. event_times() draws those moments, consistently with the run:
-   - someone present at the start in age group g has an exact age spread within the group as
-     in a life table (open group: the lower bound plus an exponential with its death rate);
-   - a death falls before or after the person's next age-group birthday in the step, then at
-     a time drawn from that group's death rate;
-   - an emigration, or an adult's arrival, falls uniformly within the step;
-   - a birth falls within the part of the step the mother was present, before or after her
-     next age-group birthday;
-   - the side of the birthday is chosen with weights calibrated (_calibrate) so that rates by
-     exact age reproduce the input rates on average;
-   - a baby who dies in its birth step dies at birth plus a truncated exponential with the
-     youngest group's hazard; a baby who emigrates leaves between birth and the step's end;
-   - a newborn immigrant is born in the step and arrives between birth and the step's end.
+   but not when within the step. event_times() draws those moments, consistently with the run.
+   The dates are those of a process in continuous time with the same rates (death rates and
+   fertility constant within an age group; births, arrivals and emigrations at any time in a
+   step), given everything the run recorded about the person (Sam, 2026-12-08):
+   - dates are first proposed without regard to what happened to the person: a birth before the
+     start, or elsewhere, at any time in its step (someone who starts in the open group: its
+     lower bound plus an exponential with its death rate, capped); an adult's arrival and an
+     emigration at any time in the step; a newborn immigrant's arrival between birth and the
+     step's end; a birth here within the part of the step the mother was present, in proportion
+     to her fertility at her exact age;
+   - write u for the time from a person's birth to the end of their birth step (their age above
+     the lower bound of their age group at the start of every later step). A proposed birth is
+     kept with probability proportional to the chance of the person's fate given u:
+       still there at the end, in group g then            exp(-m_g u)
+       emigrates in a later step, starting it in group g  exp(-m_g u)
+       dies in a later step, starting it in group g       exp(-m_g u) (1 - exp(-m_g (n - u) - m_g+1 u))
+       dies in the step of birth                          1 - exp(-m_0 u)
+       emigrates in the step of birth                     u
+     and a newborn immigrant's also in proportion to u (born before arriving);
+   - a death in a later step falls before or after the person's age-group birthday with the
+     chances the two death rates give, then at a time drawn from that group's death rate; a baby
+     who dies in its birth step dies at birth plus a truncated exponential;
+   - a woman's dates (birth, arrival and exit together) are kept with probability proportional
+     to the chance of her births: in each step after that of her birth in which she is present,
+     b births have chance proportional to L^b exp(-L), L being the births expected in the time
+     she is present in the step, at her exact ages.
+   Each proposal is kept or refused at most TRIES times; the last is then kept as it is (at the
+   app's rates this does not happen).
+   Three things the dates do not take into account, each small at the app's rates:
+   - a mother's dates are settled before her children's, from the number of her births in each
+     step alone: what became of each child (one who died or left in its birth step was more
+     likely born early in it) does not move her dates;
+   - an emigrant leaves at any time in the step, and need not have survived to that time: the
+     weight of the fate ends at the start of the step of leaving;
+   - survival is counted from birth for everyone, also for the people present at the start and
+     for immigrants, so within an age group their ages follow the life table.
    Counting people by exact age at every step boundary gives back the run's counts exactly.
    The draws use their own random stream, so they never change the run.
 
@@ -55,7 +78,7 @@ VISIT_LABELS = np.array(["enrolled", "birth registered", "seen", "death recorded
                          "departure recorded"])
 
 seeds = hdss.seeds                                # (dates seed, fieldwork seed) for a run
-event_times = hdss.event_times                    # (micro, params, seed)
+event_times = hdss.event_times                    # (micro, params, horizon, seed)
 observe = hdss.observe                            # (times, micro, horizon, seed, ...)
 rates = hdss.rates                                # (times, obs, micro, params, horizon)
 population_over_time = hdss.population_over_time  # (times, obs, horizon, step=0.25)

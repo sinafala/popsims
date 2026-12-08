@@ -40,10 +40,10 @@ def register(input, output, session, ctx):
                 times_cache.clear()
             p = res["params"]
             r_t, _ = observation.seeds(res["seed"], run)
+            horizon = observation.horizon_years(res["counts"][run], p["n"])
             times_cache[key] = dict(
-                times=observation.event_times(res["micro"][run], p, r_t),
-                micro=res["micro"][run], params=p,
-                horizon=observation.horizon_years(res["counts"][run], p["n"]))
+                times=observation.event_times(res["micro"][run], p, horizon, r_t),
+                micro=res["micro"][run], params=p, horizon=horizon)
         return times_cache[key]
 
     def too_large(run):
@@ -229,8 +229,9 @@ def register(input, output, session, ctx):
                  "visit, people's status is unknown). In between, the two lines stay close: the "
                  "record misses a person's time before they are first found, and after they "
                  "are last found unless their death or departure is recorded later. Fewer "
-                 "rounds, a lower share found or a shorter record (Years to project) widen "
-                 "the gap.", class_="text-muted",
+                 "rounds or a lower share found widen the gap. It is an amount of time for "
+                 "each person, so it is a larger share of a shorter record (Years to "
+                 "project).", class_="text-muted",
                  style="font-size:0.85rem"),
             html_table(["", "This run"], rows), class_="mt-2")
 
@@ -344,7 +345,7 @@ def register(input, output, session, ctx):
         vr = [[int(np.floor(dd / ob["cycle"])), dates(np.array([dd]), start)[0],
                observation.VISIT_LABELS[r]] for dd, r in zip(v["day"][sel], v["result"][sel])]
         a = ob["attempts"]
-        miss = (a["pid"] == i) & ~a["hit"] & ~a["dead"]
+        miss = (a["pid"] == i) & ~a["hit"] & ~a["dead"] & ~a["gone"]
         out.append(ui.p(f"{plural(len(vr), 'observation date')}; not found on "
                         f"{plural(int(miss.sum()), 'visit')} while living here.",
                         class_="text-muted"))
@@ -355,14 +356,15 @@ def register(input, output, session, ctx):
     @render.ui
     def ob_rounds():
         cols, rows = observation.rounds_table(ob_cur()["obs"], ob_start())
-        show = [[r[0], r[1], r[2], f"{100 * r[3]:.1f}%", f"{r[4]:,}", f"{r[5]:,}", f"{r[6]:,}"]
-                for r in rows]
+        show = [[r[0], r[1], r[2], f"{100 * r[3]:.1f}%", f"{r[4]:,}", f"{r[5]:,}", f"{r[6]:,}",
+                 f"{r[7]:,}"] for r in rows]
         return ui.div(
             ui.p("A round's people to visit are those living in the area on their visit day. "
-                 "Deaths recorded are counted in the round in which they were recorded.",
+                 "Deaths and departures recorded are counted in the round in which they were "
+                 "recorded.",
                  class_="text-muted"),
             ui.div(html_table(["Round", "Starts", "Fieldwork ends", "Found rate", "To visit",
-                               "Found", "Deaths recorded"], show),
+                               "Found", "Deaths recorded", "Departures recorded"], show),
                    class_="scroll-box", style="max-height:560px"))
 
     ctx.ob_coverage = ob_coverage

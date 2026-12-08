@@ -11,14 +11,22 @@ files. Students: see `STUDENT-GUIDE.md` at the top of the repository.
 popsims                  the app in its window; the program ends when it is closed
 popsims --browser        in the default browser; ends 30 s (--grace) after the page is closed
 popsims --no-window      serve only and print the address (Ctrl-C to stop)
-popsims --self-test      check the program in-process: the page, a SPEHS run, the analyses
-popsims --smoke-test     open the window, show every tab, report and close
+popsims --self-test      check the program in-process: the page, a SPEHS run, the analyses,
+                         a forecast with its exact dates and its observation
+popsims --smoke-test     open the window, show every page, report and close
 popsims --licenses       the licences of the program and of every package in it
 ```
 
 The log of the last start is `logs/popsims.log` in the user's data folder
 (`~/Library/Application Support/popsims` on macOS, `%LOCALAPPDATA%\popsims` on Windows).
-matplotlib's font cache is made at the first start (up to a minute) in the user's cache folder.
+
+**Starting.** The window opens at once on a splash page (`window.py`), and the app replaces it
+when it has been imported and is being served: 1.3 s after the start on an M1 Max (2026-12-08;
+the window itself after 0.3 s). If the app cannot be started, the window says why and names the
+log. matplotlib's cache is in the user's cache folder and holds the program's own list of fonts
+(`fonts.py`, written when the program is built): the program draws with matplotlib's own font
+and never looks at the computer's fonts. Until 1.1.0 it listed them at every start, which took
+about 20 s on that Mac (PyInstaller's start-up hook pointed the cache at a temporary folder).
 
 ## Build
 
@@ -30,7 +38,9 @@ python -m pip install -r requirements.txt -r apps/teaching/desktop/requirements.
 python apps/teaching/desktop/tools/build_installer.py      # dist/ beside this README
 ```
 
-`build_installer.py` writes the third-party notices, draws the icon, runs PyInstaller
+`build_installer.py` first refuses to build if the Rust engine installed in this Python is older than
+its source (the program ships the installed one; after a change to `engines/rust`, repeat the
+second line above). It then writes the third-party notices and the font list, draws the icon, runs PyInstaller
 (`packaging/popsims.spec`), checks what is shipped (the app's data file for file, no private
 module, every macOS binary built for macOS 11 or earlier) and runs the frozen program's
 self-test, then makes `popsims-<version>-macos-<arch>.dmg` on macOS, or the Windows setup

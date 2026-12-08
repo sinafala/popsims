@@ -17,6 +17,8 @@ import warnings
 from shiny import ui
 from shiny.session import get_current_session
 
+from rust import demog
+
 # render.download still works in every Shiny version we target; silence its deprecation note
 warnings.filterwarnings("ignore", message=".*render.download is deprecated.*")
 
@@ -52,10 +54,29 @@ CSS = """
 .nudge-lab {font-size:10px; color:#4b5563; white-space:nowrap; overflow:hidden;}
 .readout {font-size:0.85rem;}
 .card .nav-tabs .nav-link {padding:.45rem .6rem;}   /* sub-tabs fit one row at 1,440 px */
+/* a section's pages (the second level, under the top bar): a row of pills above the page */
+.section-pages > .nav-pills {margin-bottom:.75rem; gap:.25rem; flex-wrap:wrap;
+                             border-bottom:1px solid #dee2e6; padding-bottom:.5rem;}
+.section-pages > .nav-pills .nav-link {padding:.3rem .85rem;}
+.cross-link {font-size:0.8rem; color:#4b5563; margin:-.4rem 0 .6rem;}
 /* long tables scroll in a box, their header kept in view */
 .scroll-box {overflow:auto; border-bottom:1px solid #dee2e6; margin-bottom:.75rem;}
 .scroll-box table {margin-bottom:0;}
-.about-text {max-width:52rem;}   /* a readable line length for the About text */
+/* the Guide and About: a readable line length, tables with rules, a list of the page's topics */
+.about-text, .guide-text {max-width:56rem;}
+.about-text table, .guide-text table {font-size:0.9rem; margin:0 0 1rem; border-collapse:collapse;}
+.about-text th, .about-text td, .guide-text th, .guide-text td {
+  padding:.3rem .7rem .3rem 0; border-bottom:1px solid #dee2e6; vertical-align:top;}
+.guide-text section {scroll-margin-top:1rem; margin-bottom:1.6rem;}
+.guide-text h3 {font-size:1.25rem; margin-top:0; padding-top:.6rem; border-top:1px solid #dee2e6;}
+.about-text h3 {font-size:1.25rem; margin-top:1.4rem;}
+.guide-text h4 {font-size:1.02rem; margin-top:1.1rem;}
+.guide-toc {font-size:0.9rem; margin-bottom:1rem; columns:16rem 3; column-gap:2rem;}
+.guide-toc a {display:block; padding:.1rem 0; text-decoration:none;}
+.guide-toc a:hover {text-decoration:underline;}
+.guide-open {font-size:0.9rem; margin:-.2rem 0 .6rem;}
+.paper-link {border:1px solid #dee2e6; border-radius:6px; padding:.7rem .9rem; margin:.4rem 0 1rem;
+             background:#f8fafc;}
 .nudge-choice .shiny-input-container {margin-bottom:0 !important; width:auto;}
 .scroll-box thead th {position:sticky; top:0; background:#fff; z-index:1;}
 /* the year-by-year table: wide, so smaller, with the year kept in view when it scrolls across */
@@ -92,7 +113,84 @@ document.addEventListener('click', function (e) {
     window.bootstrap.Collapse.getOrCreateInstance(c).hide();
   }
 });
+/* a link to a topic of the Guide (href "#gd-..."): show the Guide page that holds it, then
+   scroll to it (a plain anchor cannot reach a topic on a page that is not shown) */
+document.addEventListener('click', function (e) {
+  var a = e.target.closest('a[href^="#gd-"]');
+  if (!a) return;
+  var t = document.getElementById(a.getAttribute('href').slice(1));
+  if (!t) return;
+  e.preventDefault();
+  var pane = t.closest('.tab-pane');
+  var show = function () { t.scrollIntoView({behavior: 'smooth', block: 'start'}); };
+  if (pane && !pane.classList.contains('active')) {
+    var links = document.querySelectorAll('#pg_pages .nav-link');
+    for (var i = 0; i < links.length; i++) {
+      if (links[i].getAttribute('data-value') === pane.getAttribute('data-value')) {
+        links[i].click();
+        setTimeout(show, 200);
+        return;
+      }
+    }
+  }
+  show();
+});
 """
+
+
+# ----------------------------------------------------------------------------- the layout
+# Three levels (Sam, 2026-12-08): the top bar has a section for each simulator, a section has
+# a row of pages, and a page has its views (card tabs). A sidebar belongs to the Run button at
+# its top and is shown only on the pages that button serves. The navsets' ids:
+#   main      the sections: Projection & forecast | SPEHS | Guide | About
+#   pf_pages  Projection & forecast's pages: Fertility | Mortality | Migration | Results |
+#             Observation | Export (one sidebar for all of them)
+#   ps_pages  SPEHS's pages: One run | Scenarios (each with its own sidebar)
+#   pg_pages  the Guide's pages (guide.py): how to use the app and how its simulators work
+# and, within pages, the views: res_tabs, ob_tabs, ps_tabs, sc_tabs. About (about.py) is a
+# section without pages: who made the app, its licences and what this copy runs on.
+PF, PS, PG = "Projection & forecast", "SPEHS", "Guide"
+PAGES = {PF: ("pf_pages", ("Fertility", "Mortality", "Migration", "Results", "Observation",
+                           "Export")),
+         PS: ("ps_pages", ("One run", "Scenarios")),
+         PG: ("pg_pages", ("Start here", "Projection & forecast", "Observation & HDSS", "SPEHS",
+                           "SPEHR & downloads", "Data dictionaries"))}
+# the paper on the simulators (docs/simulators, built by `make paper`), if this copy carries it
+PAPER_FILE = "popsims-simulators.pdf"
+
+
+def where(section, page):
+    """How the texts name a page of another section: "Projection & forecast › Mortality"."""
+    return f"{section} › {page}"
+
+
+def goto(section, page):
+    """Show `page` of `section` (a link from one section to another)."""
+    ui.update_navset("main", selected=section)
+    ui.update_navset(PAGES[section][0], selected=page)
+
+
+def section_pages(section, *panels):
+    """A section's row of pages."""
+    return ui.div(ui.navset_pill(*panels, id=PAGES[section][0]), class_="section-pages")
+
+
+def schedules_used(p, hidden, mortality, migration):
+    """What a SPEHS run takes from Projection & forecast's pages, in a line: life expectancy
+    from its Mortality; from its Migration, men's rates in their peak age group (the rates SPEHS
+    gets are by the section's age groups, so a 5-year group's mean, below the slider's peak)."""
+    out = []
+    if mortality:
+        if hidden:
+            out.append("Mortality: a mystery population's (hidden).")
+        else:
+            s = demog.summary(p)
+            out.append(f"Mortality: e₀ {s['e0_f']:.1f} women, {s['e0_m']:.1f} men.")
+    if migration:
+        out.append(f"Migration: {1000 * float(np.max(p['out'][1])):.1f} out and "
+                   f"{1000 * float(np.max(p['inr'][1])):.1f} in per 1,000 a year in men's peak "
+                   "age group.")
+    return ui.div(" ".join(out), class_="cross-link") if out else None
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -192,7 +290,7 @@ def database_refused(person_years, smaller, table=False):
 
 def observation_refused(person_years):
     """None if a forecast run of `person_years` can be observed here (OB_LIMIT_PY); else the
-    note shown on the Observation tab and in place of the Export's HDSS tables."""
+    note shown on the Observation page and in place of the Export's HDSS tables."""
     if OB_LIMIT_PY is None or person_years is None or person_years <= OB_LIMIT_PY:
         return None
     return ui.div(

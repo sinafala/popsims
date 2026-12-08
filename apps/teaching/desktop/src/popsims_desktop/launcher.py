@@ -1,6 +1,7 @@
 """The `popsims` command: start the app's server and show it.
 
-By default the app opens in a native window (window.py); the program ends when the window is
+By default the app opens in a native window (window.py): at once, on a splash page, which the
+app replaces when it has been imported and is being served; the program ends when the window is
 closed. When no window can be made, or with `--browser`, the page opens in the default browser
 and the program ends when the page has been closed for `--grace` seconds (or on Ctrl-C).
 `--no-window` serves without opening anything, until stopped. `--self-test` and `--smoke-test`
@@ -12,11 +13,13 @@ Every run writes its log to `<data folder>/logs/popsims.log` (replaced at each s
 program started from the Finder or the Start menu leaves a record of any error."""
 
 import argparse
+import html
 import json
 import logging
 import os
 import re
 import sys
+import threading
 import time
 import webbrowser
 from pathlib import Path
@@ -38,7 +41,7 @@ def _parser():
     mode.add_argument("--self-test", action="store_true",
                       help="check the program in-process (the page, the engine) and report")
     mode.add_argument("--smoke-test", action="store_true",
-                      help="open the window, show every tab, report what it shows and close")
+                      help="open the window, show every page, report what it shows and close")
     mode.add_argument("--licenses", action="store_true",
                       help="print the licences of the program and of its packages")
     p.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: a free one)")
@@ -93,36 +96,89 @@ def _app():
     return popsims_app.app
 
 
-def _serve(args):
-    from . import window
+def _start(args):
+    """Import the app and serve it; returns the server once its page answers."""
     from .server import AppServer
 
     server = AppServer(_app(), port=args.port).start()
     waited = server.wait_ready()
     log.info("serving %s (%.2f s after the start; the page answered after %.2f s)", server.url,
              time.perf_counter() - START, waited)
+    return server
+
+
+def _stop(server):
+    server.stop()
+    log.info("the server has stopped")
+
+
+def _serve(args):
+    if not (args.no_window or args.browser):
+        return _window(args)
+    server = _start(args)
     try:
         if args.no_window:
             print(f"popsims at {server.url} (Ctrl-C to stop)", flush=True)
             server.thread.join()
             return 0
+        return _browser(server, args.grace)
+    finally:
+        _stop(server)
+
+
+def _window(args):
+    """The app in a native window. The window opens at once, on a splash page; the app is
+    imported and served behind it (in pywebview's start thread), and its page then replaces
+    the splash. With `--smoke-test` the window's pages are then shown and reported."""
+    from . import window
+
+    closed = threading.Event()
+    state = {"server": None, "thread": None, "error": None}
+    report = {"version": __version__}
+
+    def load(w):
+        state["thread"] = threading.current_thread()
+        try:
+            w.events.shown.wait(30)
+            log.info("the window opened %.2f s after the start", time.perf_counter() - START)
+            server = state["server"] = _start(args)
+            if closed.is_set():
+                return
+            report["url"], report["served_s"] = server.url, round(time.perf_counter() - START, 2)
+            w.load_url(server.url)
+            if args.smoke_test:
+                window.smoke(w, timeout=args.timeout, report=report)
+        except Exception as exc:
+            if closed.is_set():         # closed while it was starting: nothing to show
+                return
+            log.exception("the app could not be started (log: %s)", args.log_path)
+            state["error"] = report["error"] = repr(exc)
+            if args.smoke_test:
+                w.destroy()
+            else:
+                window.failed(w, exc, args.log_path, __version__)
+
+    try:
+        try:
+            window.run(window.splash(__version__), load, on_closed=closed.set)
+        except Exception:
+            if args.smoke_test or state["thread"] is not None:
+                raise
+            # no GUI here: logged, and the browser is used instead
+            log.exception("no window could be made; opening the default browser instead")
+            state["server"] = _start(args)
+            return _browser(state["server"], args.grace)
+        closed.set()
+        if state["thread"] is not None:
+            state["thread"].join()
         if args.smoke_test:
-            report = {"url": server.url, "version": __version__}
-            window.run(server.url, on_start=lambda w: window.smoke(w, timeout=args.timeout,
-                                                                   report=report))
             report["passed"] = window.smoke_passed(report)
             _write(report, args.report)
             return 0 if report["passed"] else 1
-        if not args.browser:
-            try:
-                window.run(server.url)
-                return 0
-            except Exception:           # no GUI here: logged, and the browser is used instead
-                log.exception("no window could be made; opening the default browser instead")
-        return _browser(server, args.grace)
+        return 1 if state["error"] else 0
     finally:
-        server.stop()
-        log.info("the server has stopped")
+        if state["server"] is not None:
+            _stop(state["server"])
 
 
 def _browser(server, grace):
@@ -141,22 +197,31 @@ def _browser(server, grace):
 
 def _self_test():
     """The program's parts, in-process: the app imports and its page is served; the Rust
-    engine runs a short SPEHS simulation; the SPEHR databases build and their analyses run."""
+    engine runs a short SPEHS simulation; the SPEHR databases build and their analyses run; a
+    short forecast is run, its events are given exact dates and an HDSS observes it (so that an
+    engine that does not match the app's Python fails here, not on a student's screen)."""
     import urllib.request
 
+    from . import fonts
     from .server import AppServer
 
     report, t = {"version": __version__, "frozen": paths.FROZEN,
                  "python": sys.version.split()[0], "platform": sys.platform}, time.perf_counter()
     try:
-        server = AppServer(_app(), port=0).start()
+        app = _app()
+        report["app_import_s"] = round(time.perf_counter() - t, 2)
+        # the frozen program draws with matplotlib's own fonts, from its ready-made list
+        report["fonts_own"] = fonts.all_own()
+        server = AppServer(app, port=0).start()
         try:
             report["page_s"] = round(server.wait_ready(), 2)
             with urllib.request.urlopen(server.url, timeout=10) as r:
                 page = r.read().decode("utf-8")
-            report["page_has_tabs"] = all(f'data-value="{x}"' in page for x in (
-                "Fertility", "Mortality", "Migration", "Results", "Observation", "SPEHS",
-                "Scenarios", "About"))
+            # every section of the top bar and every page (the app's common.PAGES)
+            report["page_has_tabs"] = all(f'data-value="{html.escape(x)}"' in page for x in (
+                "Projection & forecast", "Fertility", "Mortality", "Migration", "Results",
+                "Observation", "Export", "SPEHS", "One run", "Scenarios", "Guide", "Start here",
+                "Observation & HDSS", "SPEHR & downloads", "Data dictionaries", "About"))
             report["page_has_guides"] = len(set(re.findall(r'id="g_(\w+)_start"', page))) == 7
             # the 3D views: the frozen program serves its own Plotly (no internet needed)
             report["plotly_local"] = False
@@ -164,6 +229,12 @@ def _self_test():
                 name = re.search(r'src="(www/plotly-[\w.]+\.js)"', page).group(1)
                 with urllib.request.urlopen(server.url.rstrip("/") + "/" + name, timeout=10) as r:
                     report["plotly_local"] = r.status == 200 and len(r.read()) > 1_000_000
+            # the paper the Guide links to, served by the program itself
+            report["paper"] = False
+            if 'href="www/popsims-simulators.pdf"' in page:
+                with urllib.request.urlopen(server.url + "www/popsims-simulators.pdf",
+                                            timeout=10) as r:
+                    report["paper"] = r.status == 200 and r.read(5) == b"%PDF-"
         finally:
             server.stop()
         import spehs_rust
@@ -174,8 +245,26 @@ def _self_test():
         A = spehs_spehr.analyse(T, 1, "five")
         report["spehs_people"] = int(pop.series[-1]["residents"])
         report["analyses"] = len(A)
+        import observation
+        from rust import demog
+        mx = demog.svd_mx([0.0, 0.0, 0.0], 5)
+        p = dict(n=5, ages=demog.age_groups(5), mx=mx, fx=demog.svd_fx(3.5, 0.0, 0.0, 5),
+                 srb=1.05, nu=demog.migration_schedule(5.0, 23.0, 0.3, 0.8, 5), label="svd")
+        res = demog.run_replicates(p, demog.initial_population(p, 500, "stable"), 4, 1, 1,
+                                   keep=(0,))
+        years = observation.horizon_years(res["counts"][0], 5)
+        r_dates, r_fieldwork = observation.seeds(1, 0)
+        times = observation.event_times(res["micro"][0], p, years, r_dates)
+        obs = observation.observe(times, res["micro"][0], years, r_fieldwork)
+        report["forecast_people"] = len(times["birth"])
+        rows = observation.observed_people_table(times, obs, res["micro"][0])[1]
+        report["forecast_registered"] = len(rows)
         report["passed"] = (report["page_has_tabs"] and report["page_has_guides"]
+                            and report["forecast_people"] >= 500
+                            and report["forecast_registered"] > 0
                             and (report["plotly_local"] or not paths.FROZEN)
+                            and (report["fonts_own"] or not paths.FROZEN)
+                            and (report["paper"] or not paths.FROZEN)
                             and report["spehs_people"] > 0 and report["analyses"] > 10)
     except Exception as e:      # recorded in the report, which then fails
         log.exception("the self-test failed")
@@ -187,7 +276,7 @@ def _self_test():
 def main(argv=None):
     args = _parser().parse_args(argv)
     data_dir = paths.prepare(args.data_dir)
-    log_path = _logging(data_dir)
+    log_path = args.log_path = _logging(data_dir)
     log.info("popsims %s, Python %s on %s; app %s; log %s", __version__,
              sys.version.split()[0], sys.platform, paths.app_dir(), log_path)
     try:

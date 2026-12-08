@@ -20,7 +20,7 @@ def one_run(p, size=3000, years=60, seed=5, run=0):
     micro = res["micro"][run]
     H = O.horizon_years(res["counts"][run], p["n"])
     r_t, r_o = O.seeds(seed, run)
-    return res, micro, H, O.event_times(micro, p, r_t), r_o
+    return res, micro, H, O.event_times(micro, p, H, r_t), r_o
 
 
 @pytest.mark.parametrize("n", [1, 5])
@@ -172,6 +172,38 @@ def test_observed_rates_match_complete_history():
     assert cdr_o == pytest.approx(cdr_t, rel=0.02)
     assert B["obs"] / W["obs"] == pytest.approx(B["true"] / W["true"], rel=0.01)
     assert 0.9 < E["obs"] / E["true"] < 1.0
+
+
+def test_events_do_not_crowd_toward_the_ends_of_a_step():
+    """Deaths under age 5 and births are spread over a 5-year step, not piled at its two ends,
+    and the record's death rate at ages 0-4 is the history's. Until 2026-12-08 dates were drawn
+    without regard to a person's fate: the first and last tenths of the step then had twice the
+    deaths under 5 of the others (z below was 17.6 for deaths and 12.4 for births, on these
+    runs), and with monthly rounds that find everyone the record's rate at ages 0-4 read 0.7%
+    low (se 0.16; 30 runs of 5,000 people)."""
+    n = 5
+    p = params(n, 0.0)
+    young, births = np.zeros(10), np.zeros(10)
+    D = {"true": 0.0, "obs": 0.0}
+    E = {"true": 0.0, "obs": 0.0}
+    for seed in range(1, 31):
+        res, micro, H, t, r_o = one_run(p, size=5000, years=20, seed=seed)
+        born, died = micro["entry"] == BORN, micro["exit"] == DIED
+        u5 = died & (t["exit"] - t["birth"] < 5.0)
+        young += np.histogram((t["exit"][u5] % n) / n, bins=10, range=(0, 1))[0]
+        births += np.histogram((t["birth"][born] % n) / n, bins=10, range=(0, 1))[0]
+        ob = O.observe(t, micro, H, r_o, rounds_per_year=12, round_months=1.0, found=(1.0, 1.0))
+        rt = O.rates(t, ob, micro, p, H)
+        for k in ("true", "obs"):
+            D[k] += rt[k]["D"][:, 0].sum()
+            E[k] += rt[k]["E"][:, 0].sum()
+    for name, c in (("deaths under 5", young), ("births", births)):
+        # the two end tenths against the eight between: 0 on average for counts that are even,
+        # or change in a straight line over the step
+        ends, middle = c[0] + c[9], c[1:9].sum()
+        z = (ends / 2 - middle / 8) / np.sqrt(ends / 4 + middle / 64)
+        assert c.sum() > 2000 and abs(z) < 4, (name, c, z)
+    assert (D["obs"] / E["obs"]) / (D["true"] / E["true"]) == pytest.approx(1.0, abs=0.003)
 
 
 def test_same_seed_same_fieldwork_and_tables():

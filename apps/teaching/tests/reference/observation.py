@@ -4,19 +4,42 @@ Exact event dates, and a simulated HDSS or census that observes one stochastic r
 
 1. Exact dates (event_times)
    The stochastic CCPM decides who is born, dies, arrives and leaves in each n-year step,
-   but not when within the step. event_times() draws those moments, consistently with the run:
-   - someone present at the start in age group g has an exact age spread within the group as
-     in a life table (open group: the lower bound plus an exponential with its death rate);
-   - a death falls before or after the person's next age-group birthday in the step, then at
-     a time drawn from that group's death rate;
-   - an emigration, or an adult's arrival, falls uniformly within the step;
-   - a birth falls within the part of the step the mother was present, before or after her
-     next age-group birthday;
-   - the side of the birthday is chosen with weights calibrated (_calibrate) so that rates by
-     exact age reproduce the input rates on average;
-   - a baby who dies in its birth step dies at birth plus a truncated exponential with the
-     youngest group's hazard; a baby who emigrates leaves between birth and the step's end;
-   - a newborn immigrant is born in the step and arrives between birth and the step's end.
+   but not when within the step. event_times() draws those moments, consistently with the run.
+   The dates are those of a process in continuous time with the same rates (death rates and
+   fertility constant within an age group; births, arrivals and emigrations at any time in a
+   step), given everything the run recorded about the person (Sam, 2026-12-08):
+   - dates are first proposed without regard to what happened to the person: a birth before the
+     start, or elsewhere, at any time in its step (someone who starts in the open group: its
+     lower bound plus an exponential with its death rate, capped); an adult's arrival and an
+     emigration at any time in the step; a newborn immigrant's arrival between birth and the
+     step's end; a birth here within the part of the step the mother was present, in proportion
+     to her fertility at her exact age;
+   - write u for the time from a person's birth to the end of their birth step (their age above
+     the lower bound of their age group at the start of every later step). A proposed birth is
+     kept with probability proportional to the chance of the person's fate given u:
+       still there at the end, in group g then            exp(-m_g u)
+       emigrates in a later step, starting it in group g  exp(-m_g u)
+       dies in a later step, starting it in group g       exp(-m_g u) (1 - exp(-m_g (n - u) - m_g+1 u))
+       dies in the step of birth                          1 - exp(-m_0 u)
+       emigrates in the step of birth                     u
+     and a newborn immigrant's also in proportion to u (born before arriving);
+   - a death in a later step falls before or after the person's age-group birthday with the
+     chances the two death rates give, then at a time drawn from that group's death rate; a baby
+     who dies in its birth step dies at birth plus a truncated exponential;
+   - a woman's dates (birth, arrival and exit together) are kept with probability proportional
+     to the chance of her births: in each step after that of her birth in which she is present,
+     b births have chance proportional to L^b exp(-L), L being the births expected in the time
+     she is present in the step, at her exact ages.
+   Each proposal is kept or refused at most TRIES times; the last is then kept as it is (at the
+   app's rates this does not happen).
+   Three things the dates do not take into account, each small at the app's rates:
+   - a mother's dates are settled before her children's, from the number of her births in each
+     step alone: what became of each child (one who died or left in its birth step was more
+     likely born early in it) does not move her dates;
+   - an emigrant leaves at any time in the step, and need not have survived to that time: the
+     weight of the fate ends at the start of the step of leaving;
+   - survival is counted from birth for everyone, also for the people present at the start and
+     for immigrants, so within an age group their ages follow the life table.
    Counting people by exact age at every step boundary gives back the run's counts exactly.
    The draws use their own random stream, so they never change the run.
 
@@ -50,10 +73,6 @@ DEATH_ROUNDS = 24              # rounds after a death in which it can still be r
 ENTRY_LABEL = {INITIAL: "census", BORN: "born", IMMIGRATED: "in-migrant"}
 
 
-def _uniform(rng, lo, hi):
-    return lo + rng.random(len(lo)) * (hi - lo)
-
-
 def _trunc_exp(rng, rate, length):
     """Exponential waiting times with rate `rate`, given that they are shorter than `length`."""
     u = rng.random(len(rate))
@@ -62,46 +81,42 @@ def _trunc_exp(rng, rate, length):
     return np.where(rate > 0, np.minimum(t, length), u * length)
 
 
-_XGRID = (np.arange(64) + 0.5) / 64
+TRIES = 1000                   # proposals at most, in each acceptance loop
 
 
-def _calibrate(h1, h2):
-    """Weights kappa (one per row) such that, over the grid of exact ages within the group,
-    mean(h1 / (h1 + kappa h2)) = mean(h1) / mean(h1 + h2).
-
-    The step model gives every member of an age group the same chance of an event, so the
-    events of people near the top of the group would otherwise land too often in the next
-    group up. Shifting each event's side of the birthday by kappa keeps the number of events
-    in each age group right on average, while each person's timing stays smooth."""
-    m1, m2 = h1.mean(1), h2.mean(1)
-    target = m1 / np.where(m1 + m2 > 0, m1 + m2, 1.0)
-    lo = np.full(len(h1), -40.0)
-    hi = np.full(len(h1), 40.0)
-    for _ in range(60):
-        mid = 0.5 * (lo + hi)
-        k = np.exp(mid)[:, None]
-        den = h1 + k * h2
-        f = np.where(den > 0, h1 / np.where(den > 0, den, 1.0), 0.0).mean(1)
-        up = f > target
-        lo, hi = np.where(up, mid, lo), np.where(up, hi, mid)
-    kappa = np.exp(0.5 * (lo + hi))
-    return np.where(m1 <= 0, np.inf, np.where(m2 <= 0, 0.0, kappa))
+def _peak(f, a, c):
+    """The largest value on [a, c] of a function with one peak there (a golden-section search)."""
+    r = 0.6180339887498949
+    lo, hi = a, c
+    x1, x2 = hi - r * (hi - lo), lo + r * (hi - lo)
+    f1, f2 = f(x1), f(x2)
+    best = max(f(a), f(c), f1, f2)
+    for _ in range(40):
+        if f1 < f2:
+            lo, x1, f1 = x1, x2, f2
+            x2 = lo + r * (hi - lo)
+            f2 = f(x2)
+            best = max(best, f2)
+        else:
+            hi, x2, f2 = x2, x1, f1
+            x1 = hi - r * (hi - lo)
+            f1 = f(x1)
+            best = max(best, f1)
+    return best
 
 
-def _first_side(rng, h1, h2, kappa):
-    """True where an event falls before the birthday (probability h1 / (h1 + kappa h2))."""
-    with np.errstate(invalid="ignore", divide="ignore"):
-        k2 = np.where(np.isinf(kappa), 1.0, kappa) * h2
-        p = np.where(np.isinf(kappa), np.where(h2 > 0, 0.0, 1.0),
-                     np.where(h1 + k2 > 0, h1 / (h1 + k2), 0.5))
-    return rng.random(len(h1)) < p
+def _poisson_top(b, top):
+    """The largest value of L^b exp(-L) for L in [0, top]."""
+    at = min(float(b), top)
+    return at ** b * np.exp(-at)
 
 
-def event_times(micro, params, rng):
+def event_times(micro, params, horizon, rng):
     """Exact times (years since start) of birth, entry and exit (NaN = still there at the end)."""
     n = float(params["n"])
     mx = np.asarray(params["mx"], float)
     G = mx.shape[1]
+    steps = int(round(horizon / n))
     sex = micro["sex"].astype(np.intp)
     b = micro["birth"].astype(np.int64)
     entry = micro["entry"]
@@ -114,85 +129,204 @@ def event_times(micro, params, rng):
     birth_t = np.full(N, np.nan)
     entry_t = np.full(N, np.nan)
     exit_t = np.full(N, np.nan)
-
     born = entry == BORN
-    newimm = (entry == IMMIGRATED) & (b == ei)
-    adult = ~born & ~newimm
 
-    # births before the start, and of adult immigrants: within the birth interval, with
-    # ages at the start spread as in a life table (density proportional to survival)
-    i = np.flatnonzero(adult)
-    g0 = np.clip(-1 - b[i], 0, G - 1).astype(np.intp)
-    birth_t[i] = (b[i] + 1) * n - _trunc_exp(rng, mx[sex[i], g0], np.full(len(i), n))
-    oldest = i[b[i] <= -G]          # cohorts that started in the open group
-    extra = np.minimum(rng.exponential(1.0, len(oldest)) / mx[sex[oldest], G - 1],
-                       OPEN_EXTRA_CAP)
-    birth_t[oldest] = -((G - 1) * n + extra)
-    entry_t[i] = np.where(entry[i] == INITIAL, 0.0,
-                          _uniform(rng, ei[i] * n, (ei[i] + 1) * n))
+    # fertility by age group, the open group's repeated, and its running sum
+    Fx = np.concatenate([F, np.full(steps + 2, F[-1])])
+    cumF = np.concatenate([[0.0], np.cumsum(Fx)])
+    # each woman's births by step
+    kids = {}
+    for j in np.flatnonzero(born & (mother >= 0)):
+        of = kids.setdefault(mother[j], {})
+        of[b[j]] = of.get(b[j], 0) + 1
 
-    i = np.flatnonzero(newimm)
-    birth_t[i] = _uniform(rng, ei[i] * n, (ei[i] + 1) * n)
-    entry_t[i] = _uniform(rng, birth_t[i], (ei[i] + 1) * n)
+    def group(i, k):
+        """Person i's age group at the start of step k."""
+        return int(min(max(k - 1 - b[i], 0), G - 1))
 
-    # calibration of the side of the birthday, per sex and age group (see _calibrate)
-    tau_g = _XGRID[None, :] * n
-    mx_next = np.concatenate([mx[:, 1:], mx[:, -1:]], axis=1)
-    kd = np.vstack([_calibrate(1 - np.exp(-mx[s][:, None] * tau_g),
-                               np.exp(-mx[s][:, None] * tau_g)
-                               * (1 - np.exp(-mx_next[s][:, None] * (n - tau_g))))
-                    for s in (0, 1)])
-    F_next = np.append(F[1:], 0.0)
-    kf = _calibrate(F[:, None] * _XGRID[None, :], F_next[:, None] * (1 - _XGRID[None, :]))
+    def crossing(i, k):
+        """When in step k person i moves up an age group (never, in the open group)."""
+        g = group(i, k)
+        return birth_t[i] + (g + 1) * n if g < G - 1 else np.inf
 
-    def exits(idx):
-        k = xi[idx]
-        end = (k + 1) * n
-        same = b[idx] == k                       # leaves in the step of birth
-        start = np.where(same, birth_t[idx], k * n)
-        span = end - start
-        age0 = start - birth_t[idx]
-        g = np.where(same, 0, np.minimum(k - 1 - b[idx], G - 1)).astype(np.intp)
-        s = sex[idx]
-        tau = np.where(g < G - 1, np.minimum((g + 1) * n - age0, span), span)
-        r1, r2 = mx[s, g], mx[s, np.minimum(g + 1, G - 1)]
-        h1 = 1 - np.exp(-r1 * tau)
-        h2 = np.exp(-r1 * tau) * (1 - np.exp(-r2 * (span - tau)))
-        before = _first_side(rng, h1, h2, kd[s, g])
-        off_d = np.where(before, _trunc_exp(rng, r1, tau),
-                         tau + _trunc_exp(rng, r2, span - tau))
-        off_e = rng.random(len(idx)) * span
-        return start + np.where(ex[idx] == DIED, off_d, off_e)
+    def expected_births(i, k, lo, hi):
+        """The births expected of woman i between lo and hi, in step k, at her exact ages; with
+        the part before and the part after her birthday."""
+        g = group(i, k)
+        cross = min(max(crossing(i, k), lo), hi)
+        w1, w2 = Fx[g] * (cross - lo), Fx[g + 1] * (hi - cross)
+        return w1 + w2, w1, w2, cross
 
-    i = np.flatnonzero(~born & (ex != ALIVE))
-    exit_t[i] = exits(i)
+    def fate(i):
+        """The chance of person i's fate given u, as (weight(u), top(a, c)): top bounds the
+        weight for u in [a, c]. None for someone who started in the open group."""
+        if b[i] <= -G:
+            return None
+        s = sex[i]
+        newborn_immigrant = entry[i] == IMMIGRATED and b[i] == ei[i]
+        k = steps if ex[i] == ALIVE else xi[i]
+        if k == b[i]:                       # leaves in the step of birth
+            if ex[i] == DIED:
+                r0 = mx[s, 0]
+                return (lambda u: -np.expm1(-r0 * u)), (lambda a, c: -np.expm1(-r0 * c))
+            return (lambda u: u), (lambda a, c: c)
+        g = group(i, k)
+        r = mx[s, g]
+        dies = ex[i] == DIED and g < G - 1
+        r2 = mx[s, min(g + 1, G - 1)]
+
+        def death(u):                       # dies in the step, given there at its start
+            return -np.expm1(-r * (n - u) - r2 * u) if dies else 1.0
+
+        def weight(u):
+            return np.exp(-r * u) * death(u) * (u if newborn_immigrant else 1.0)
+
+        def top(a, c):
+            return np.exp(-r * a) * max(death(a), death(c)) * (c if newborn_immigrant else 1.0)
+        return weight, top
+
+    def exit_draw(i):
+        """When person i leaves, given their birth time."""
+        k = xi[i]
+        start, end = k * n, (k + 1) * n
+        s = sex[i]
+        if k == b[i]:                       # in the step of birth
+            if ex[i] == DIED:
+                return birth_t[i] + _trunc_exp(rng, mx[s, :1], np.array([end - birth_t[i]]))[0]
+            return birth_t[i] + rng.random() * (end - birth_t[i])
+        if ex[i] != DIED:
+            return start + rng.random() * n
+        g = group(i, k)
+        r1 = mx[s, g]
+        if g == G - 1:
+            return start + _trunc_exp(rng, np.array([r1]), np.array([n]))[0]
+        r2 = mx[s, g + 1]
+        tau = crossing(i, k) - start        # the birthday, from the step's start
+        h1 = -np.expm1(-r1 * tau)
+        h2 = np.exp(-r1 * tau) * -np.expm1(-r2 * (n - tau))
+        if rng.random() * (h1 + h2) < h1:
+            return start + _trunc_exp(rng, np.array([r1]), np.array([tau]))[0]
+        return start + tau + _trunc_exp(rng, np.array([r2]), np.array([n - tau]))[0]
+
+    def whole_steps(i):
+        """Woman i's first and last whole steps in the area, and the difference of the two sums
+        of fertility that give the births expected of her over them: (n - u) S1 + u S2."""
+        k1 = 0 if entry[i] == INITIAL else ei[i] + 1
+        k2 = steps - 1 if ex[i] == ALIVE else xi[i] - 1
+        if k2 < k1:
+            return k1, k2, 0.0
+        g1, g2 = max(k1 - 1 - b[i], 0), max(k2 - 1 - b[i], 0)
+        return k1, k2, (cumF[g2 + 2] - cumF[g1 + 1]) - (cumF[g2 + 1] - cumF[g1])
+
+    def whole_births(i, whole, u):
+        """The log of the chance of woman i's births in her whole steps, as it depends on u (but
+        for a constant): -u (S2 - S1) + the sum over those steps of b ln((n - u) F_g + u F_g+1).
+        It has one peak in u."""
+        k1, k2, ds = whole
+        v = -u * ds
+        for k, count in kids.get(i, {}).items():
+            if k1 <= k <= k2:
+                g = group(i, k)
+                if max(Fx[g], Fx[g + 1]) > 0:
+                    lam = (n - u) * Fx[g] + u * Fx[g + 1]
+                    v += count * np.log(lam) if lam > 0 else -np.inf
+        return v
+
+    def births_ok(i, a, c, whole_top):
+        """Keep woman i's proposed dates with probability proportional to the chance of her
+        births. Her whole steps together: their chance at her u over its largest value for a u
+        between a and c (`whole_top`, its log). The steps she is present for a part of, her
+        arrival's and her exit's: L^b exp(-L) over its largest possible value."""
+        mine = kids.get(i, {})
+        keep = 1.0
+        whole = whole_steps(i)
+        if whole[1] >= whole[0] and np.isfinite(whole_top):
+            u = (b[i] + 1) * n - birth_t[i]
+            keep *= np.exp(whole_births(i, whole, u) - whole_top)
+        parts = []                          # the steps she is present for a part of
+        if entry[i] == IMMIGRATED and b[i] != ei[i]:
+            parts.append((ei[i], entry_t[i], (ei[i] + 1) * n))
+        if ex[i] != ALIVE and xi[i] > b[i]:
+            parts.append((xi[i], xi[i] * n, exit_t[i]))
+        for k, lo, hi in parts:
+            # the most births she can be expected to have in step k: (n - u) F_g + u F_g+1 at
+            # the end of [a, c] where it is larger
+            g = group(i, k)
+            top = max((n - a) * Fx[g] + a * Fx[g + 1], (n - c) * Fx[g] + c * Fx[g + 1])
+            count = mine.get(k, 0)
+            if top > 0:
+                lam = expected_births(i, k, lo, hi)[0]
+                keep *= lam ** count * np.exp(-lam) / _poisson_top(count, top)
+        return rng.random() < keep
+
+    def settle(i, propose, a, c):
+        """Person i's birth, entry and exit. `propose()` draws a birth time without regard to
+        the person's fate, with u in [a, c]."""
+        w = fate(i)
+        end_b = (b[i] + 1) * n
+        top = w[1](a, c) if w else 0.0
+        woman = sex[i] == FEMALE
+        # the largest chance of her births in her whole steps, for a u she can have
+        whole = whole_steps(i) if woman else None
+        whole_top = _peak(lambda u: whole_births(i, whole, u), a, c) if woman else 0.0
+        for _ in range(TRIES):
+            for _ in range(TRIES):
+                tb = propose()
+                if top <= 0 or rng.random() * top < w[0](end_b - tb):
+                    break
+            birth_t[i] = tb
+            if entry[i] == INITIAL:
+                entry_t[i] = 0.0
+            elif entry[i] == BORN:
+                entry_t[i] = tb
+            elif b[i] == ei[i]:             # a newborn immigrant: arrives after birth
+                entry_t[i] = tb + rng.random() * ((ei[i] + 1) * n - tb)
+            else:
+                entry_t[i] = (ei[i] + rng.random()) * n
+            if ex[i] != ALIVE:
+                exit_t[i] = exit_draw(i)
+            if not woman or births_ok(i, a, c, whole_top):
+                break
+
+    # everyone not born here: the initial population and immigrants
+    for i in np.flatnonzero(~born):
+        s = sex[i]
+        if b[i] <= -G:                      # a cohort that started in the open group
+            def propose(s=s):
+                return -((G - 1) * n + min(rng.exponential(1.0) / mx[s, G - 1], OPEN_EXTRA_CAP))
+        else:
+            def propose(end_b=(b[i] + 1) * n):
+                return end_b - rng.random() * n
+        settle(i, propose, 0.0, n)
 
     # babies born here, step by step (a mother's own times are always set first)
     bi = np.flatnonzero(born)
     bi = bi[np.argsort(b[bi], kind="stable")]
-    for grp in np.split(bi, np.flatnonzero(np.diff(b[bi])) + 1):
-        if not len(grp):
-            continue
-        k = b[grp[0]]
+    for i in bi:
+        k = b[i]
         end = (k + 1) * n
-        mom = mother[grp]
-        lo = np.maximum(k * n, entry_t[mom])
-        mex = exit_t[mom]
-        hi = np.where(np.isfinite(mex) & (mex < end), mex, end)
-        # the mother moves from her step-start age group gm into gm+1 at `cross`; a birth
-        # falls before or after that birthday in proportion to fertility times time there
-        gm = np.minimum(k - 1 - b[mom], G - 1).astype(np.intp)
-        cross = np.where(gm < G - 1, birth_t[mom] + (gm + 1) * n, np.inf)
-        cross = np.clip(cross, lo, hi)
-        w1 = F[gm] * (cross - lo)
-        w2 = F_next[gm] * (hi - cross)
-        ok = w1 + w2 > 0
-        first = _first_side(rng, w1, w2, kf[gm])
-        lo, hi = (np.where(ok & ~first, cross, lo), np.where(ok & first, cross, hi))
-        birth_t[grp] = _uniform(rng, lo, hi)
-        entry_t[grp] = birth_t[grp]
-        gone = grp[ex[grp] != ALIVE]
-        exit_t[gone] = exits(gone)
+        lo, hi, mom = k * n, end, mother[i]
+        w1 = w2 = 0.0
+        cross = lo
+        if mom >= 0:
+            lo = max(lo, entry_t[mom])
+            if np.isfinite(exit_t[mom]) and exit_t[mom] < end:
+                hi = exit_t[mom]
+            # before or after the mother's age-group birthday, in proportion to her fertility
+            # times her time on each side
+            _, w1, w2, cross = expected_births(mom, k, lo, hi)
+            if w1 + w2 > 0 and w1 == 0:     # only where her fertility is not zero
+                lo = cross
+            elif w1 + w2 > 0 and w2 == 0:
+                hi = cross
+
+        def propose(lo=lo, hi=hi, cross=cross, w1=w1, w2=w2):
+            if w1 + w2 <= 0:
+                return lo + rng.random() * (hi - lo)
+            if rng.random() * (w1 + w2) < w1:
+                return lo + rng.random() * (cross - lo)
+            return cross + rng.random() * (hi - cross)
+        settle(i, propose, end - hi, end - lo)
 
     return dict(birth=birth_t, entry=entry_t, exit=exit_t)
 

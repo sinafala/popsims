@@ -5,7 +5,7 @@ app/provenance.py, app/dictionary.py), through the app as a browser uses it:
   dictionary of its tables: as `Run_Settings` and `Data_Dictionary` in a workbook, a JSON file
   or a DuckDB database, and as `README.txt` in a zip for everything else;
 - the dictionary has a meaning for every column the app writes (so it cannot fall behind the
-  code), and About shows the same text;
+  code), and the Guide shows the same text;
 - a download made twice with the same settings is the same but for the date;
 - a mystery population's hidden values are not written; the stochastic tables record the
   last Run, not the screen;
@@ -28,10 +28,10 @@ import openpyxl
 import pytest
 from shiny.testserver import test_server
 
-import about
 import app as App
 import dictionary
 import exporters
+import guide
 import mystery
 import provenance
 import scenarios as SC
@@ -113,14 +113,15 @@ def test_dictionary_is_plain_and_complete():
         assert all(c.isascii() for c in dictionary.columns(key)), key
 
 
-def test_about_shows_the_dictionary():
+def test_the_guide_shows_the_dictionary():
+    text = guide.markdown("Data dictionaries", App.PAGE)
     for key in dictionary.PROJECTION + dictionary.SPEHR + dictionary.OTHER:
         e = dictionary.entry(key)
-        assert f"**{e.title}**" in about.ABOUT, key
+        assert f"**{e.title}**" in text, key
         for c, m in e.columns:
-            assert f"| {', '.join(dictionary._names(c))} | {m} |" in about.ABOUT, (key, c)
+            assert f"| {', '.join(dictionary._names(c))} | {m} |" in text, (key, c)
     for note in (dictionary.PERSON_ID, dictionary.BIRTHS_TWICE, dictionary.FIRST_INSTANT):
-        assert note in about.ABOUT
+        assert note in text
 
 
 def test_no_negative_zero():
@@ -485,7 +486,7 @@ def spehs_settings(text):
     assert setting(text, "Infection from outside the population (a month, ages 15-48)") \
         == "0.00015"
     assert setting(text, "Background mortality") == "Gwembe (SPEHS)"
-    assert setting(text, "Migration") == "the Migration tab's rates (below)"
+    assert setting(text, "Migration") == "from Projection & forecast (below)"
     assert setting(text, "Peak out-migration rate (per 1,000 per year)") == "15"
     assert setting(text, "Calendar date of year 0") == "2020-01-01"
 
@@ -636,7 +637,7 @@ def test_spehs_mystery_mortality_is_not_given_away():
     out = spehs(T1, tables=("rates",), databases=False, mystery=True, code="student42",
                 ps_mort="tab")
     readme = unzip(out[("rates", "truth")][1])["README.txt"].decode()
-    assert setting(readme, "Background mortality") == "the Mortality tab's rates (below)"
+    assert setting(readme, "Background mortality") == "from Projection & forecast (below)"
     assert setting(readme, "Mystery code") == "student42" and "hidden" in readme
     assert name not in readme and f"{spec['zm1']:.10g}" not in readme
 

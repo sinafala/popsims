@@ -19,7 +19,6 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("DEATH_ROUNDS", fieldwork::DEATH_ROUNDS)?;
     m.add("OPEN_EXTRA_CAP", dates::OPEN_EXTRA_CAP)?;
     m.add_function(wrap_pyfunction!(seeds, m)?)?;
-    m.add_function(wrap_pyfunction!(calibrate, m)?)?;
     m.add_function(wrap_pyfunction!(event_times, m)?)?;
     m.add_function(wrap_pyfunction!(observe, m)?)?;
     m.add_function(wrap_pyfunction!(rates, m)?)?;
@@ -128,23 +127,15 @@ fn seeds(seed: u64, run: usize) -> (u64, u64) {
     hdss::seeds(seed, run)
 }
 
-/// `calibrate(h1, h2)`: the birthday-side weight κ (was `observation._calibrate`, one row).
-#[pyfunction]
-fn calibrate(h1: In1<'_>, h2: In1<'_>) -> PyResult<f64> {
-    let (h1, h2) = (vec1(&h1), vec1(&h2));
-    if h1.len() != h2.len() || h1.is_empty() {
-        return Err(value_error("h1 and h2 must have the same, positive length"));
-    }
-    Ok(dates::calibrate(&h1, &h2))
-}
-
-/// `event_times(micro, params, seed)`: exact times, a dict of `birth`, `entry`, `exit` (years
-/// since the start; exit NaN while still there) (was `observation.event_times`).
+/// `event_times(micro, params, horizon, seed)`: exact times, a dict of `birth`, `entry`, `exit`
+/// (years since the start; exit NaN while still there), for a run of `horizon` years (was
+/// `observation.event_times`).
 #[pyfunction]
 fn event_times<'py>(
     py: Python<'py>,
     micro_d: &Bound<'py, PyDict>,
     params: &Bound<'py, PyDict>,
+    horizon: f64,
     seed: u64,
 ) -> PyResult<Bound<'py, PyDict>> {
     let m = micro(micro_d)?;
@@ -152,9 +143,37 @@ fn event_times<'py>(
     if m.sex.iter().any(|&s| s > 1) {
         return Err(value_error("sex must be 0 (female) or 1 (male)"));
     }
+    let groups = sch.fx.len();
+    if groups == 0 || sch.mx.iter().any(|r| r.len() != groups) {
+        return Err(value_error(
+            "mx and fx must have the same, positive number of age groups",
+        ));
+    }
+    if m.birth.iter().any(|&b| i64::from(b) < -(groups as i64)) {
+        return Err(value_error(
+            "a birth interval is before the oldest age group's",
+        ));
+    }
+    let late = |v: &[i32], birth: &[i32]| v.iter().zip(birth).any(|(&x, &b)| x >= 0 && x < b);
+    if late(&m.entry_int, &m.birth) || late(&m.exit_int, &m.birth) {
+        return Err(value_error(
+            "someone enters or leaves before their birth interval",
+        ));
+    }
+    let steps = horizon / sch.n as f64;
+    if !(0.0..=1e6).contains(&steps) {
+        return Err(value_error("horizon must be the run's length in years"));
+    }
     let t = py.allow_threads(|| {
         let mut rng = Rng::new(seed);
-        dates::event_times(&m, sch.n as f64, &sch.mx, &sch.fx, &mut rng)
+        dates::event_times(
+            &m,
+            sch.n as f64,
+            &sch.mx,
+            &sch.fx,
+            steps.round() as usize,
+            &mut rng,
+        )
     });
     times_dict(py, t)
 }

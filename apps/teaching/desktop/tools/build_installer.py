@@ -2,8 +2,11 @@
 
     python tools/build_installer.py [--out dist]        (from apps/teaching/desktop)
 
-1. Writes the third-party notices (popsims_desktop.notices) and draws the icon (PNG, and the
-   .icns or .ico the system needs).
+0. Refuses to build if the Rust engine installed here (spehs_rs) is older than its source: the
+   program ships the installed one, whatever the source says.
+1. Writes the third-party notices (popsims_desktop.notices) and matplotlib's list of its own
+   fonts (popsims_desktop.fonts), and draws the icon (PNG, and the .icns or .ico the system
+   needs).
 2. Runs PyInstaller (packaging/popsims.spec): dist/popsims.app on macOS, dist/popsims/ elsewhere.
 3. Checks what is shipped: the engine data and the SPEHR metadata are the app's, file for file;
    no file of the private development repository is in it (the same deny-list as the public
@@ -37,9 +40,10 @@ HERE = Path(__file__).resolve().parents[1]               # apps/teaching/desktop
 APP = HERE.parent / "app"
 sys.path.insert(0, str(HERE / "src"))
 import popsims_desktop  # noqa: E402
-from popsims_desktop import notices  # noqa: E402
+from popsims_desktop import fonts, notices  # noqa: E402
 
 VERSION = popsims_desktop.__version__
+PAPER = "popsims-simulators.pdf"
 FORBIDDEN_NAMES = {"monthly.py", "continuous.py", "params.py", "run.py", "init.py",
                    "compare.py", "cli.py"}
 
@@ -94,7 +98,9 @@ def check(folder, resources):
     for p in folder.rglob("*"):
         if p.name in FORBIDDEN_NAMES and "spehs" in p.parts:
             problems.append(f"a private module is shipped: {p}")
-        if p.suffix in (".pdf", ".accdb", ".mdb") and "mpl-data" not in p.parts:
+        # the one document the program carries is the paper the Guide links to
+        if p.suffix in (".pdf", ".accdb", ".mdb") and "mpl-data" not in p.parts \
+                and (p.parent.name, p.name) != ("www", PAPER):
             problems.append(f"a document or database is shipped: {p}")
     for src_dir, name in ((APP / "engine_data", "engine_data"),
                           (APP / "spehs" / "data" / "spehr", "spehs/data/spehr")):
@@ -108,6 +114,26 @@ def check(folder, resources):
                 if not g.is_file() or g.read_bytes() != f.read_bytes():
                     problems.append(f"{name}: {f.relative_to(src_dir)} differs or is missing")
     return problems
+
+
+def engine_is_current():
+    """Stop if the installed Rust engine is older than its source (found 2026-12-08: a program
+    built with the engine of the day before, because only the app's environment had been
+    rebuilt). The program ships the engine this Python imports, not the one in engines/rust."""
+    import spehs_rs
+    rust = HERE.parents[2] / "engines" / "rust"
+    built = max(p.stat().st_mtime for p in Path(spehs_rs.__file__).parent.iterdir()
+                if p.suffix in (".so", ".pyd", ".dylib"))
+    newer = sorted(str(p.relative_to(rust)) for p in rust.rglob("*")
+                   if p.is_file() and "target" not in p.relative_to(rust).parts
+                   and (p.suffix == ".rs" or p.name == "Cargo.toml")
+                   and p.stat().st_mtime > built)
+    if newer:
+        raise SystemExit(
+            "the Rust engine installed in this Python is older than its source ("
+            + ", ".join(newer[:5]) + (", ..." if len(newer) > 5 else "")
+            + "): build and install it first (README, Build: maturin build --release in "
+            "engines/rust/crates/py, then install the wheel)")
 
 
 def sha(path):
@@ -201,6 +227,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     a.add_argument("--out", type=Path, default=HERE / "dist")
     args = a.parse_args()
+    engine_is_current()
     out, build = args.out.resolve(), (HERE / "build").resolve()
     shutil.rmtree(build, ignore_errors=True)
     build.mkdir(parents=True, exist_ok=True)       # Finder may write a .DS_Store meanwhile
@@ -209,7 +236,7 @@ def main():
     notice_file.write_text(notices.third_party_text(), encoding="utf-8")
     # PyInstaller signs ad hoc only; sign_app signs the bundle with the Developer ID afterwards
     env = dict(os.environ, POPSIMS_NOTICES=str(notice_file), POPSIMS_ICON=str(icon(build)),
-               POPSIMS_SIGN_IDENTITY="")
+               POPSIMS_FONTS=str(fonts.write(build)), POPSIMS_SIGN_IDENTITY="")
     run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", out,
         "--workpath", build / "pyinstaller", HERE / "packaging" / "popsims.spec", env=env)
     a_ = arch()
@@ -244,6 +271,8 @@ def main():
         "error": (r.stdout + r.stderr)[-2000:]}
     if not report["self_test"].get("passed"):
         problems.append("the frozen program's self-test failed")
+    if report["self_test"].get("app_import_s", 0) > 10:
+        problems.append("the frozen program took more than 10 s to import the app")
     report["size_mb"] = round(sum(p.stat().st_size for p in shipped.rglob("*") if p.is_file())
                               / 2**20, 1)
     installers = []

@@ -1,10 +1,14 @@
 cff-version: 1.2.0
-message: "If you use popsims, please cite the dissertation and this repository."
+message: "If you use popsims, please cite the dissertation and this repository.  Developed with the assistance of Claude (Anthropic) as a research assistant; every scientific and software development decision is the author's, and the author reviewed everything it produced."
 title: "popsims: population simulations for teaching"
 type: software
 authors:
   - family-names: Clark
     given-names: Samuel J.
+    email: work@samclark.net
+    affiliation: "Department of Sociology, The Ohio State University"
+    orcid: "https://orcid.org/0000-0002-4929-6231"
+version: "1.1.0"
 license-url: "https://polyformproject.org/licenses/noncommercial/1.0.0"
 repository-code: "https://github.com/sinafala/popsims"
 url: "https://sinafala.github.io/popsims/"
@@ -15,6 +19,7 @@ preferred-citation:
   authors:
     - family-names: Clark
       given-names: Samuel J.
+      orcid: "https://orcid.org/0000-0002-4929-6231"
   institution:
     name: "University of Pennsylvania"
   year: 2001

@@ -30,7 +30,7 @@ import scenarios as SC
 import spehs_tab
 import structure_view
 import yearly
-from common import num
+from common import PF, PS, num
 from rust import demog
 
 
@@ -57,11 +57,13 @@ class Guide:
     steps: tuple
 
 
-# The tabs: key -> (title in the menu, the id of its navset of sub-tabs, its Run button)
-TABS = {"fx": ("Fertility", None, None), "mx": ("Mortality", None, None),
-        "nu": ("Migration", None, None), "res": ("Results", "res_tabs", None),
-        "ob": ("Observation", "ob_tabs", None), "ps": ("SPEHS", "ps_tabs", "ps_run"),
-        "sc": ("Scenarios", "sc_tabs", "sc_run")}
+# The pages with a guide: key -> (its section and page (common.PAGES), the id of its navset of
+# views, its Run button)
+TABS = {"fx": ((PF, "Fertility"), None, None), "mx": ((PF, "Mortality"), None, None),
+        "nu": ((PF, "Migration"), None, None), "res": ((PF, "Results"), "res_tabs", None),
+        "ob": ((PF, "Observation"), "ob_tabs", None),
+        "ps": ((PS, "One run"), "ps_tabs", "ps_run"),
+        "sc": ((PS, "Scenarios"), "sc_tabs", "sc_run")}
 
 # The inputs the guides put back to their defaults, by the part of the app they belong to
 SCHEDULES = ("fx_src", "s_tfr", "s_zf2", "s_zf3", "srb", "mx_src", "s_zm1", "s_zm2", "s_zm3",
@@ -84,7 +86,7 @@ GUIDES = {
             "The schedule's **total fertility rate** is {tfr}: a woman who lived through her "
             "childbearing years at these rates would have {tfr} children. The rates peak at "
             "ages {peak}, at {peak_rate} births per 1,000 women a year, and the mean age at "
-            "childbearing is {mac} years. With the Mortality tab's death rates, the **net "
+            "childbearing is {mac} years. With the Mortality page's death rates, the **net "
             "reproduction rate** is {nrr} (daughters per woman), and the population would grow "
             "by {r}% a year in the long run.")),
         Step("A higher level", (
@@ -137,7 +139,8 @@ GUIDES = {
     "nu": Guide("out, in and net migration", SCHEDULES, (
         Step("Equal rates", (
             "Out- and in-migration both peak at ages {peak}, at {out_m} per 1,000 a year (the "
-            "slider's peak, averaged over the five-year age group). The projection and the forecast on the Results tab use the **net** rate, in minus out, "
+            "slider's peak, averaged over the five-year age group). The projection and the "
+            "forecast use the **net** rate, in minus out, "
             "which is zero at every age here: for them the population is closed, and it grows "
             "by {r_mig}% a year, as without migration ({r}%). SPEHS uses both rates: people "
             "leave at the out-rate and others arrive at the in-rate.")),
@@ -190,7 +193,8 @@ GUIDES = {
     )),
     "ob": Guide("what an HDSS records", SCHEDULES + PROJECTION + OBSERVATION, (
         Step("One round a year", (
-            "The Results tab now covers {years} years, and a simulated HDSS watches its first "
+            "The projection and the forecast now cover {years} years, and a simulated HDSS "
+            "watches the first "
             "forecast run: one round a year, three months of fieldwork, finding {found} of "
             "the people living in the area at each visit. Of the {N} people who ever lived "
             "there, {reg}% were registered. {py}% of the time they lived there was observed, "
@@ -405,7 +409,7 @@ def _ob(input, ctx, page):
     Et, Eo = rt["true"]["E"].sum(), rt["obs"]["E"].sum()
     lo, hi = input.ob_found()
     a = ob["attempts"]
-    living = ~a["dead"]
+    living = ~a["dead"] & ~a["gone"]
     return {"N": _n(len(micro["sex"])), "reg": _n(100 * ob["registered"].mean()),
             "py": _n(100 * Eo / max(Et, 1e-9)),
             "deaths": _n(100 * ob["death_known"].sum() / max(died.sum(), 1)),

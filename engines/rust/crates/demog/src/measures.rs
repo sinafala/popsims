@@ -1,7 +1,6 @@
 //! Time series of rates and ratios from one run's counts and flows (`ccpm.measures`): the
 //! deterministic projection or one stochastic replicate. A replicate stopped early has NaN counts
-//! and flows after the stop; the measures there are NaN too, except the TFR, which is 0 (as in
-//! the Python).
+//! and flows after the stop; the measures there are NaN too.
 
 use crate::{BySex, FEMALE, MALE};
 

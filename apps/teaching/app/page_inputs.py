@@ -2,8 +2,8 @@
 step (sliders and number boxes) or its choices (selects and radio buttons), and each navset's
 tabs. The guides use it to set an input with the right `ui.update_*` and to put a guide's inputs
 back to their defaults; the tests, to check every guide's steps and to give Shiny's test server
-the values a browser would send at the start. Inputs drawn later by the server (a
-`ui.output_ui`) are not on the page and not here."""
+the values a browser would send at the start; the Guide, to name every control as the app does.
+Inputs drawn later by the server (a `ui.output_ui`) are not on the page and not here."""
 
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
@@ -13,7 +13,9 @@ from html.parser import HTMLParser
 class Input:
     """One input: its `kind` (slider, range, numeric, select, radio, checkbox, checkbox_group,
     date, text, file or action) and its `value` at the start; `lo`, `hi` and `step` for sliders
-    and number boxes; `choices` for selects, radio buttons and checkbox groups."""
+    and number boxes; `choices` for selects, radio buttons and checkbox groups. `label` is the
+    text the page shows for it, `labels` the text of each choice, in the order of `choices`,
+    and `post` what a slider writes after its value ("%")."""
 
     kind: str
     value: object = None
@@ -21,6 +23,9 @@ class Input:
     hi: float | None = None
     step: float | None = None
     choices: list = field(default_factory=list)
+    label: str = ""
+    labels: list = field(default_factory=list)
+    post: str = ""
 
 
 def _num(x):
@@ -31,13 +36,38 @@ def _num(x):
 class _Reader(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.inputs, self.navsets = {}, {}
+        self.inputs, self.navsets, self.labels = {}, {}, {}
         self.select = self.nav = self.date = None
+        # the text being read: (the tag that ends it, what it names, its pieces); and what the
+        # next <span> names (a checkbox's or a button's label, a radio button's choice)
+        self.text = self.span = None
+
+    def _texts(self, tag, a, cls, i):
+        """Start reading a label: a <label for>, the <span> after a checkbox, a radio button or
+        a button, or an <option>."""
+        if tag == "label" and a.get("for"):
+            self.text = ("label", ("label", a["for"]), [])
+        elif tag == "span" and self.span is not None:
+            self.text, self.span = ("span", self.span, []), None
+        elif tag == "option" and self.select is not None:
+            self.text = ("option", ("choice", self.select), [])
+        elif tag == "input" and "shiny-input-checkbox" in cls:
+            self.span = ("label", i)
+        elif tag == "input" and a.get("type") in ("radio", "checkbox") and a.get("name") in \
+                self.inputs:
+            self.span = ("choice", a["name"])
+        elif tag == "button" and i and "action-button" in cls:
+            self.span = ("label", i)
+
+    def handle_data(self, data):
+        if self.text is not None:
+            self.text[2].append(data)
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         cls = (a.get("class") or "").split()
         i = a.get("id")
+        self._texts(tag, a, cls, i)
         if tag == "input" and "js-range-slider" in cls:
             lo, hi, step = (_num(a[k]) for k in ("data-min", "data-max", "data-step"))
             v = _num(a["data-from"])
@@ -45,6 +75,7 @@ class _Reader(HTMLParser):
                 self.inputs[i] = Input("range", (v, _num(a["data-to"])), lo, hi, step)
             else:
                 self.inputs[i] = Input("slider", v, lo, hi, step)
+            self.inputs[i].post = a.get("data-postfix", "")
         elif tag == "input" and a.get("type") == "number" and i:
             self.inputs[i] = Input("numeric", _num(a["value"]), _num(a["min"]), _num(a["max"]),
                                    _num(a["step"]))
@@ -93,6 +124,13 @@ class _Reader(HTMLParser):
         self.handle_starttag(tag, attrs)
 
     def handle_endtag(self, tag):
+        if self.text is not None and tag == self.text[0]:
+            (what, i), words = self.text[1], " ".join("".join(self.text[2]).split())
+            if what == "label":
+                self.labels[i] = words
+            else:
+                self.inputs[i].labels.append(words)
+            self.text = None
         if tag == "select":
             self.select = None
         elif tag == "ul":
@@ -115,6 +153,9 @@ def read(page):
     """The inputs and navsets of `page` (a Shiny UI object, or its HTML)."""
     r = _Reader()
     r.feed(str(page))
+    for i, label in r.labels.items():
+        if i in r.inputs:
+            r.inputs[i].label = label
     return Page(r.inputs, r.navsets)
 
 

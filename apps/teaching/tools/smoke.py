@@ -1,7 +1,8 @@
-"""Smoke test of the running app: visit every tab and sub-tab in headless Chrome, run SPEHS once,
-record each output's fingerprint (a hash of its image or its text) and any Shiny output
-errors, and download the SPEHS record's database (it must be a DuckDB file). Two apps that should behave the same (say, before and after a refactor) give the same
-fingerprints, because the app is seeded.
+"""Smoke test of the running app: visit every section, page and view in headless Chrome, run
+SPEHS once, record each output's fingerprint (a hash of its image or its text) and any Shiny
+output errors, and download the SPEHS record's database (it must be a DuckDB file). Two apps
+that should behave the same (say, before and after a refactor) give the same fingerprints,
+because the app is seeded.
 
     ~/.venvs/ccpm-teach/bin/python apps/teaching/tools/smoke.py APP_DIR OUT.json [--port 8855]
     ~/.venvs/ccpm-teach/bin/python apps/teaching/tools/smoke.py --site SITE_DIR OUT.json
@@ -43,6 +44,18 @@ SITE_DOC = ("(document.querySelector('iframe') ? "
 SHOWN = ("(e => { while (e && e.ownerDocument.defaultView.getComputedStyle(e).display"
          " === 'contents') e = e.parentElement; return !!e && e.offsetParent !== null; })")
 
+# Scroll to the first output that is waiting to be redrawn, if the server is idle. Shiny redraws
+# a text output that changed while its page was hidden once its container comes into the window,
+# not when the page is shown again; at phone width the cards stack, so such an output can be far
+# below the fold, and it waited there for good (the exploration of 2026-12-08: five "stalls" at
+# phone width, none of which a user sees, since scrolling to the output redraws it).
+SEE = """(() => {
+  const D = DOC, shown = SHOWN;
+  if (D.documentElement.classList.contains('shiny-busy')) return;
+  const e = [...D.querySelectorAll('.recalculating')].find(shown);
+  if (e) (e.offsetParent ? e : e.parentElement).scrollIntoView({block: 'center'});
+})()"""
+
 # Every output's fingerprint: images by their bytes, everything else by its text.
 COLLECT = """(() => {
   const D = DOC, shown = SHOWN;
@@ -65,22 +78,34 @@ COLLECT = """(() => {
   return {out, errors};
 })()"""
 
+# The app's pages, each as the labels clicked to reach it (a section of the top bar, then one
+# of its pages: app/common.py, PAGES), with the views (card tabs) within it. A label is clicked
+# where it shows, so a label that recurs ("Export", "Rates") is the current page's.
+PF = "Projection & forecast"
 TABS = (
-    "Fertility", "Mortality", "Migration",
-    ["Results", ["Population size", "Growth rate", "Sex ratio", "Dependency",
-                 "Rates", "Age pyramid", "Population (3D)", "Age shares (3D)",
-                 "Sex ratio by age", "Export"]],
-    ["Observation", ["Lexis diagram", "Coverage", "Death rates", "Fertility rates",
-                     "One person", "Rounds"]],
-    ["SPEHS", ["Overview", "Structure", "Partnerships", "HIV", "Lexis diagram", "Rates",
-               "One person", "Networks", "Rounds", "Export"]],
-    ["Scenarios", ["By year", "Surfaces"]],
-    "About",
+    ((PF, "Fertility"), []), ((PF, "Mortality"), []), ((PF, "Migration"), []),
+    ((PF, "Results"), ["Population size", "Growth rate", "Sex ratio", "Dependency", "Rates",
+                       "Age pyramid", "Population (3D)", "Age shares (3D)", "Sex ratio by age"]),
+    ((PF, "Observation"), ["Lexis diagram", "Coverage", "Death rates", "Fertility rates",
+                           "One person", "Rounds"]),
+    ((PF, "Export"), []),
+    (("SPEHS", "One run"), ["Overview", "Structure", "Partnerships", "HIV", "Lexis diagram",
+                            "Rates", "One person", "Networks", "Rounds", "Export"]),
+    (("SPEHS", "Scenarios"), ["By year", "Surfaces"]),
+    (("Guide", "Start here"), []), (("Guide", "Projection & forecast"), []),
+    (("Guide", "Observation & HDSS"), []), (("Guide", "SPEHS"), []),
+    (("Guide", "SPEHR & downloads"), []), (("Guide", "Data dictionaries"), []),
+    (("About",), []),
 )
 
 
-# tabs whose results need a Run first: (the button, the status line that starts "Done")
-RUN_BUTTONS = {"SPEHS": ("ps_run", "ps_status"), "Scenarios": ("sc_run", "sc_status")}
+# pages whose results need a Run first: (the button, the status line that starts "Done")
+RUN_BUTTONS = {"One run": ("ps_run", "ps_status"), "Scenarios": ("sc_run", "sc_status")}
+
+
+def name(path):
+    """A page's name in a report: "SPEHS › One run"."""
+    return " › ".join(path)
 
 
 def free_port(port):
@@ -135,17 +160,23 @@ async def idle(c, extra=1.0, timeout=120):
         if not busy:
             await asyncio.sleep(extra)
             return None
+        if time.time() - t0 > 3:
+            await c.js(SEE.replace("DOC", DOC, 1).replace("SHOWN", SHOWN, 1))
         await asyncio.sleep(0.3)
     return await c.js(f"'busy=' + {DOC}.documentElement.classList.contains('shiny-busy') + "
                       f"'; recalculating: ' + [...{DOC}.querySelectorAll('.recalculating')]"
                       f".filter({SHOWN}).map(e => e.id).join(', ')")
 
 
-def click(text):
-    """JavaScript that clicks the visible tab link labelled `text` (labels such as "Export"
-    recur in several tabsets)."""
+def click(text, top=None):
+    """JavaScript that clicks the visible tab link labelled `text`. Labels recur ("Export" is a
+    page and a view; the Guide has a page named after each section), so `top` says where to
+    look: True for a section (the top bar), False for a page or a view (anywhere else), None
+    for the first visible link of that name."""
+    where = {None: "", True: " && a.closest('.navbar')", False: " && !a.closest('.navbar')"}[top]
     return (f"(() => {{ const a = [...{DOC}.querySelectorAll('a.nav-link')]"
-            f".find(a => a.textContent.trim() === {json.dumps(text)} && a.offsetParent !== null);"
+            f".find(a => a.textContent.trim() === {json.dumps(text)} && a.offsetParent !== null"
+            f"{where});"
             " if (!a) return false; a.click(); return true; })()")
 
 
@@ -195,9 +226,9 @@ async def visit_all(url, port, downloads):
         await idle(c, extra=2)
         result["title"] = await c.js("document.title")     # the browser tab's
 
-        async def visit(label):
+        async def visit(label, top=False):
             t = time.time()
-            if not await c.js(click(label)):
+            if not await c.js(click(label, top)):
                 result["missing_tabs"].append(label)
                 print(f"  {label}: not found", flush=True)
                 return False
@@ -210,15 +241,17 @@ async def visit_all(url, port, downloads):
             result["errors"] += [f"[{label}] {e}" for e in got["errors"]]
             return True
 
-        for tab in TABS:
-            if isinstance(tab, str):
-                await visit(tab)
+        for path, subs in TABS:
+            reached = True
+            for level, label in enumerate(path):
+                if not await visit(label, top=level == 0):
+                    reached = False
+                    break
+            if not reached:
                 continue
-            top, subs = tab
-            if not await visit(top):
-                continue
-            if top in RUN_BUTTONS:
-                button, status = RUN_BUTTONS[top]
+            page = path[-1]
+            if page in RUN_BUTTONS:
+                button, status = RUN_BUTTONS[page]
                 await c.js(f"{DOC}.getElementById('{button}').click()")
                 for _ in range(1200):
                     txt = await c.js(f"({DOC}.getElementById('{status}')||{{}}).innerText||''")
@@ -228,7 +261,7 @@ async def visit_all(url, port, downloads):
                 await idle(c, extra=2)
             for sub in subs:
                 await visit(sub)
-            if top == "SPEHS":      # on its Export: the record's database, as offered (DuckDB)
+            if page == "One run":   # on its Export: the record's database, as offered (DuckDB)
                 t = time.time()
                 f = await download(c, "ps_dl", downloads)
                 ok = isinstance(f, Path) and f.stat().st_size > 100_000 \
@@ -238,7 +271,7 @@ async def visit_all(url, port, downloads):
                 print(f"  download: {result['download']}: {time.time() - t:.1f} s", flush=True)
                 if not ok:
                     said = f.read_bytes()[:80] if isinstance(f, Path) else b""
-                    result["errors"].append(f"[SPEHS > Export] the database download is not "
+                    result["errors"].append(f"[SPEHS › One run › Export] the database download is not "
                                             f"a DuckDB file: {result['download']} {said!r}")
     return result
 

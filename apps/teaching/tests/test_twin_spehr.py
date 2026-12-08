@@ -55,7 +55,7 @@ def twin(name):
         micro = res["micro"][0]
         H = O.horizon_years(res["counts"][0], n)
         r_t, r_o = O.seeds(seed, 0)
-        t = O.event_times(micro, p, r_t)
+        t = O.event_times(micro, p, H, r_t)
         ob = O.observe(t, micro, H, r_o, **fw)
         T = O.spehr_truth(t, micro, H, start)
         Ob = O.spehr_observed(t, micro, ob, H, start)

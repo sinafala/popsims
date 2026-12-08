@@ -1,4 +1,7 @@
-"""Population Simulators: the projection, the forecast, SPEHS and Scenarios, with observation.
+"""Population Simulators: the projection and the forecast, and SPEHS (one run, or two scenarios),
+each observed by a simulated HDSS. Three levels: a section for each simulator (the top bar), its
+pages (a row of pills) and their views (card tabs); common.PAGES lists them. Then the Guide (how
+to use the app and how the simulators work, guide.py) and About (authors, licences, this copy).
 
 Run locally:   shiny run app/app.py
 Static site:   shinylive export app site --template-params '{"title": "Pop Sims"}'
@@ -11,6 +14,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 
+import guide  # noqa: E402
 import guides  # noqa: E402
 import help  # noqa: E402
 import inputs  # noqa: E402
@@ -19,8 +23,8 @@ import scenarios_tab  # noqa: E402
 import spehs_tab  # noqa: E402
 from rust import demog  # noqa: E402
 from shiny import App, ui  # noqa: E402
-from common import (AX_LEFT, AX_RIGHT, CSS, LABELS5, NAV_JS, OB_FOUND, PLOTLY_LOCAL,  # noqa: E402
-                    WWW, keep_numbers, number)
+from common import (AX_LEFT, AX_RIGHT, CSS, LABELS5, NAV_JS, OB_FOUND, PF, PG,  # noqa: E402
+                    PS, WWW, keep_numbers, number, section_pages)
 import srv_core  # noqa: E402
 import srv_export  # noqa: E402
 import srv_inputs  # noqa: E402
@@ -65,7 +69,7 @@ def source_controls(prefix, kind, help_text):
         ui.panel_conditional(
             "false" if prefix == "nu" else "input.mystery",
             ui.help_text("A mystery population is on (sidebar): its fertility and mortality "
-                         "replace this tab's, and cannot be changed here.")),
+                         "replace this page's, and cannot be changed here.")),
         # a hidden schedule (a mystery population's fertility or mortality, until revealed)
         # has nothing to download
         ui.panel_conditional(
@@ -89,7 +93,8 @@ def input_page(prefix, title, controls, nudge_groups, nudge_note, below=None, se
         f"{prefix}_sex", None, {"both": "Both sexes", "female": "Female", "male": "Male"},
         inline=True))] if sex_nudge else []
     right = ui.card(
-        ui.card_header("Schedule: solid = from the model or file, grey = after your nudges"),
+        ui.card_header("Schedule: thick line = from the model or file, thin line = after your "
+                       "nudges"),
         ui.output_plot(f"{prefix}_plot", height="380px"),
         # the nudges do nothing to a mystery population's fertility and mortality: not shown
         ui.panel_conditional(
@@ -164,8 +169,8 @@ mig_controls = source_controls(
                      "residents.")),
 ]
 
+# the section's settings: every page of Projection & forecast uses them, and nothing else does
 sidebar = ui.sidebar(
-    ui.h6("Projection and forecast"),
     ui.input_radio_buttons("width", "Age groups and time step", {"5": "5 years", "1": "1 year"},
                            selected="5", inline=True),
     number("years", "Years to project"),
@@ -189,8 +194,7 @@ sidebar = ui.sidebar(
         ui.input_checkbox("reveal", "Reveal fertility and mortality", False)),
     ui.hr(),
     ui.output_ui("readout"),
-    width=300,
-    id="lab_sidebar",
+    title=PF, width=300, id="pf_sidebar", open="desktop",
 )
 
 SURFACE_SOURCES = {"ccpm": "Projection", "mean": "Forecast mean",
@@ -198,7 +202,7 @@ SURFACE_SOURCES = {"ccpm": "Projection", "mean": "Forecast mean",
 
 
 def surface_page(prefix, title):
-    """A Results sub-tab of rotatable surfaces (surfaces.py): A and B side by side on one scale,
+    """A Results view of rotatable surfaces (surfaces.py): A and B side by side on one scale,
     their cameras linked, and B − A below."""
     return ui.nav_panel(
         title,
@@ -252,7 +256,6 @@ results = ui.navset_card_tab(
                                  number("sr_run", "Run")),
             col_widths=(4, 4)),
         ui.output_ui("heat_sexratio")),
-    ui.nav_panel("Export", ui.output_ui("export_panel")),
     id="res_tabs",
 )
 
@@ -274,8 +277,8 @@ observation_page = ui.layout_columns(
             "the first time they are found. Babies born to women under observation are "
             "registered from birth. Deaths and departures are recorded, with their date, at "
             "the next visit that finds the household (up to 24 rounds later). Observed time "
-            "runs from enrollment (or birth) to the last date found alive, or to the death or "
-            "move if it was recorded.")),
+            "runs from enrollment (or birth) to the last date found alive (or, for a baby, "
+            "reported alive by its mother), or to the death or move if it was recorded.")),
     ui.navset_card_tab(
         ui.nav_panel(
             "Lexis diagram",
@@ -301,11 +304,15 @@ observation_page = ui.layout_columns(
 
 
 def head(tab):
-    """The top of a tab: its summary, its guided example's button, its help and the guide's
+    """The top of a page: its summary, its guided example's button, its help and the guide's
     step."""
-    return guides.head(tab, help.panel(tab), help.summary(tab))
+    page, topic = guide.WHERE[tab]
+    return guides.head(tab, help.panel(tab, page, topic.title), help.summary(tab))
 
-app_ui = ui.page_navbar(
+# Projection & forecast: the schedules, the results, an HDSS watching one forecast run, and the
+# downloads, all under the section's one sidebar
+projection = ui.layout_sidebar(sidebar, section_pages(
+    PF,
     ui.nav_panel("Fertility", head("fx"), input_page(
         "fx", "Fertility", fert_controls, inputs.FERT_NUDGE,
         "Each click: ±0.01 births per woman-year.", sex_nudge=False)),
@@ -323,11 +330,26 @@ app_ui = ui.page_navbar(
                                                           inline=True))])),
     ui.nav_panel("Results", head("res"), results),
     ui.nav_panel("Observation", head("ob"), observation_page),
-    ui.nav_panel("SPEHS", spehs_tab.page(head("ps"))),
-    ui.nav_panel("Scenarios", scenarios_tab.page(head("sc"))),
+    ui.nav_panel("Export",
+                 ui.p("Download the projection's and the forecast's results, the forecast "
+                      "runs' microdata, and what the Observation page's HDSS recorded.",
+                      class_="tab-summary mb-2"),
+                 ui.output_ui("export_panel"))))
+
+# SPEHS: one run and its HDSS, or two scenarios compared; each page has its own sidebar
+spehs = section_pages(
+    PS,
+    ui.nav_panel("One run", spehs_tab.page(head("ps"))),
+    ui.nav_panel("Scenarios", scenarios_tab.page(head("sc"))))
+
+app_ui = ui.page_navbar(
+    ui.nav_panel(PF, projection),
+    ui.nav_panel(PS, spehs),
+    # the Guide gives each control's range and starting value as the two sections above have them
+    ui.nav_panel(PG, section_pages(
+        PG, *guide.panels(page_inputs.read(ui.TagList(projection, spehs))))),
     ui.nav_panel("About", ui.div(ui.markdown(ABOUT), class_="about-text")),
     title="Population Simulators",
-    sidebar=sidebar,
     fillable=False,
     header=ui.TagList(ui.tags.style(CSS + guides.GUIDE_CSS), ui.tags.script(NAV_JS),
                       ui.tags.script(guides.GUIDE_JS), surfaces.head()),
@@ -353,6 +375,8 @@ def server(input, output, session):
     ctx.scenarios = scenarios_tab.server(input, session, ctx.params)
     srv_export.register(input, output, session, ctx)
     guides.server(input, session, PAGE, ctx)
+    guide.server(input)
 
 
-app = App(app_ui, server, static_assets={"/www": str(WWW)} if PLOTLY_LOCAL else None)
+# www/: the paper (the Guide links to it) and, in the desktop program, Plotly
+app = App(app_ui, server, static_assets={"/www": str(WWW)} if WWW.is_dir() else None)
