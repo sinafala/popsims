@@ -40,11 +40,12 @@ def register(input, output, session, ctx):
             if len(times_cache) > 8:
                 times_cache.clear()
             p = res["params"]
-            r_t, _ = observation.seeds(res["seed"], run)
             horizon = observation.horizon_years(res["counts"][run], p["n"])
+            # the run's own exact times
             times_cache[key] = dict(
-                times=observation.event_times(res["micro"][run], p, horizon, r_t),
-                micro=res["micro"][run], params=p, horizon=horizon)
+                times=observation.event_times(res["micro"][run]),
+                micro=res["micro"][run], params=p, last=(res.get("path") or [None])[-1],
+                horizon=horizon)
         return times_cache[key]
 
     def too_large(run):
@@ -59,7 +60,7 @@ def register(input, output, session, ctx):
         if key not in obs_cache:
             if len(obs_cache) > 8:
                 obs_cache.clear()
-            _, r_o = observation.seeds(res["seed"], run)
+            r_o = observation.fieldwork_seed(res["seed"], run)
             ob = observation.observe(d["times"], d["micro"], d["horizon"], r_o,
                                      rounds_per_year=st[0], round_months=st[1],
                                      found=(st[2], st[3]))
@@ -90,7 +91,7 @@ def register(input, output, session, ctx):
 
     @render.ui
     def ob_run_ui():
-        return run_select("ob_run", "Forecast run to observe")
+        return run_select("ob_run", "Forecast run")
 
     @render.ui
     def ob_refused():
@@ -141,7 +142,8 @@ def register(input, output, session, ctx):
         ys = xs - b[a["pid"][sel]]
         hit = a["hit"][sel]
         ax.scatter(xs[hit], ys[hit], s=9, color=COL_STO, zorder=3, lw=0)
-        ax.scatter(xs[~hit], ys[~hit], s=14, facecolors="white", edgecolors="#dc2626", lw=0.9,
+        # a missed visit in grey, as everything the HDSS missed (red is HIV's on SPEHS's diagram)
+        ax.scatter(xs[~hit], ys[~hit], s=14, facecolors="white", edgecolors="#9ca3af", lw=0.9,
                    zorder=3)
         died = pick[micro["exit"][pick] == demog.DIED]
         rec = ob["death_known"][died]
@@ -165,10 +167,10 @@ def register(input, output, session, ctx):
             ax.axvspan(r0, r0 + ob["fieldwork"] / D, color="#f1f5f9", zorder=0, lw=0)
         from matplotlib.lines import Line2D
         handles = [
-            Line2D([], [], color="#cbd5e1", lw=1.2, label="Life in the area (truth)"),
-            Line2D([], [], color=COL_STO, lw=2.6, label="Observed time"),
+            Line2D([], [], color="#cbd5e1", lw=1.2, label="Living in the area (complete history)"),
+            Line2D([], [], color=COL_STO, lw=2.6, label="Observed interval"),
             Line2D([], [], marker="o", ls="", color=COL_STO, ms=4, label="Visit: found"),
-            Line2D([], [], marker="o", ls="", mfc="white", mec="#dc2626", ms=5,
+            Line2D([], [], marker="o", ls="", mfc="white", mec="#9ca3af", ms=5,
                    label="Visit: not found"),
             Line2D([], [], marker="x", ls="", color="#111827", label="Death, recorded"),
             Line2D([], [], marker="x", ls="", color="#9ca3af", label="Death, not recorded"),
@@ -176,7 +178,8 @@ def register(input, output, session, ctx):
             Line2D([], [], marker=">", ls="", color="#111827", label="Moved out, recorded"),
             Line2D([], [], marker=">", ls="", color="#9ca3af", label="Moved out, not recorded"),
         ]
-        ax.legend(handles=handles, frameon=False, loc="upper center", ncol=legend_cols(4),
+        # three columns: four ran past the plot's right edge (2026-12-09)
+        ax.legend(handles=handles, frameon=False, loc="upper center", ncol=legend_cols(3),
                   bbox_to_anchor=(0.5, -0.11))
         ax.set_xlim(w0, w1)
         ax.set_xlabel("Years since the start; shaded = fieldwork" if narrow() else
@@ -194,7 +197,7 @@ def register(input, output, session, ctx):
         tg, true, obsn = observation.population_over_time(d["times"], ob, d["horizon"])
         fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(9, 5.4), sharex=True, layout=constrained(),
                                        gridspec_kw={"height_ratios": [2.2, 1]})
-        ax1.plot(tg, true, color="#9ca3af", lw=4, label="Living in the area (truth)")
+        ax1.plot(tg, true, color="#9ca3af", lw=4, label="Living in the area (complete history)")
         ax1.plot(tg, obsn, color=COL_STO, lw=1.3, label="Under observation")
         ax1.set_ylabel("People")
         ax1.set_title("People living in the area and people under observation")
@@ -202,7 +205,7 @@ def register(input, output, session, ctx):
         ax1.grid(alpha=0.25)
         r = ob["rounds"]
         ax2.plot(r["start_day"] / D, 100 * r["found_rate"], color=GREY, lw=0.8, marker=".",
-                 ms=4, label="Found rate set for the round")
+                 ms=4, label="Chance of being found, set for the round")
         with np.errstate(divide="ignore", invalid="ignore"):
             share = np.where(r["visited"] > 0, 100 * r["found"] / r["visited"], np.nan)
         ax2.plot(r["start_day"] / D, share, color=COL_STO, lw=1.0, label="Share actually found")
@@ -260,22 +263,26 @@ def register(input, output, session, ctx):
         e = stair_edges(ages)
         ax.stairs(np.where(np.isfinite(y) & (y > 0), y, np.nan), e, baseline=None, **kw)
 
-    @render.plot(alt="Death rates by age and sex: input, complete history and observed")
+    @render.plot(alt="Death rates by age and sex: input, complete history and HDSS record")
     def ob_mx():
         if hidden():
             return hidden_fig("Mystery population: rates are hidden.\n"
-                              "Estimate them from the exported observed data.")
+                              "Estimate them from the exported HDSS record.")
         d, rt = ob_cur(), ob_rates()
         p = d["params"]
         ages, n = p["ages"], p["n"]
         fig, axes = grid(1, 2, figsize=(10, 4.4), sharey=True)
         for s, ax, name, col in ((FEMALE, axes[0], "Females", COL_F),
                                  (MALE, axes[1], "Males", COL_M)):
-            rate_stairs(ax, ages, n, p["mx"][s], color=COL_DET, lw=2.6, label="Input")
+            rate_stairs(ax, ages, n, p["mx"][s], color=COL_DET, lw=2.6,
+                        label="Input (first step)" if d["last"] else "Input")
+            if d["last"]:
+                rate_stairs(ax, ages, n, d["last"]["mx"][s], color=COL_DET, lw=1.8, ls=":",
+                            label="Input (last step)")
             rate_stairs(ax, ages, n, rt["true"]["mx"][s], color="#9ca3af", lw=1.3, ls="--",
-                        label="Complete history (truth)")
+                        label="Complete history")
             rate_stairs(ax, ages, n, rt["obs"]["mx"][s], color=col, lw=1.4,
-                        label="Observed (HDSS)")
+                        label="Recorded")
             ax.set_yscale("log")
             ax.set_xlim(0, 105)
             ax.set_title(name)
@@ -293,31 +300,39 @@ def register(input, output, session, ctx):
         return ui.p(
             f"Occurrence/exposure rates from this run. Complete history: {Dt:,.0f} deaths in "
             f"{Et:,.0f} person-years (crude rate {1000 * Dt / max(Et, 1e-9):.2f} per 1,000). "
-            f"Observed: {Do:,.0f} deaths in {Eo:,.0f} person-years "
-            f"({1000 * Do / max(Eo, 1e-9):.2f} per 1,000). Empty steps mean no deaths.",
+            f"HDSS record: {Do:,.0f} deaths in {Eo:,.0f} person-years "
+            f"({1000 * Do / max(Eo, 1e-9):.2f} per 1,000). Empty steps mean no deaths."
+            + (" The inputs change over the run. The history and the record pool all its "
+               "years, so their rates lie between the first step's and the last's."
+               if ob_cur()["last"] else ""),
             class_="text-muted mt-2", style="font-size:0.85rem")
 
-    @render.plot(alt="Fertility rates by age: input, complete history and observed")
+    @render.plot(alt="Fertility rates by age: input, complete history and HDSS record")
     def ob_fx():
         if hidden():
             return hidden_fig("Mystery population: rates are hidden.\n"
-                              "Estimate them from the exported observed data.")
+                              "Estimate them from the exported HDSS record.")
         d, rt = ob_cur(), ob_rates()
         p = d["params"]
         ages, n = p["ages"], p["n"]
         fig, ax = plt.subplots(figsize=(9, 4), layout=constrained())
         e = stair_edges(ages)
-        ax.stairs(p["fx"], e, color=COL_DET, lw=2.6, label="Input")
+        ax.stairs(p["fx"], e, color=COL_DET, lw=2.6,
+                  label="Input (first step)" if d["last"] else "Input")
+        if d["last"]:
+            ax.stairs(d["last"]["fx"], e, color=COL_DET, lw=1.8, ls=":",
+                      label="Input (last step)")
         ax.stairs(np.nan_to_num(rt["true"]["fx"]), e, color="#9ca3af", lw=1.3, ls="--",
-                  label="Complete history (truth)")
+                  label="Complete history")
         ax.stairs(np.nan_to_num(rt["obs"]["fx"]), e, color=COL_F, lw=1.4,
-                  label="Observed (HDSS)")
+                  label="Recorded")
         ax.set_xlim(10, 55)
         ax.set_xlabel("Mother's age at the birth")
         ax.set_ylabel("Births per woman-year")
         tt, to = n * np.nansum(rt["true"]["fx"]), n * np.nansum(rt["obs"]["fx"])
-        ax.set_title(f"TFR: input {n * p['fx'].sum():.2f}, complete history {tt:.2f}, "
-                     f"observed {to:.2f}")
+        tin = f"{n * p['fx'].sum():.2f}" + (f" to {n * d['last']['fx'].sum():.2f}"
+                                            if d["last"] else "")
+        ax.set_title(f"TFR: input {tin}, complete history {tt:.2f}, recorded {to:.2f}")
         ax.legend(frameon=False)
         ax.grid(alpha=0.25)
         return fig
@@ -339,12 +354,12 @@ def register(input, output, session, ctx):
         if micro["mother"][i] >= 0:
             ev_rows[0][0] += f" (mother {int(micro['mother'][i])})"
         kids = np.flatnonzero(micro["mother"] == i)
-        out = [ui.h6("What happened (complete history)"),
+        out = [ui.h6("Complete history"),
                html_table(["Event", "Date", "Years since start", "Age"], ev_rows)]
         if len(kids):
             out.append(ui.p(f"Children born here: {', '.join(str(int(k)) for k in kids[:30])}"
                             + (" …" if len(kids) > 30 else ""), class_="text-muted"))
-        out.append(ui.h6("What the HDSS recorded", class_="mt-3"))
+        out.append(ui.h6("HDSS record", class_="mt-3"))
         if not ob["registered"][i]:
             out.append(ui.p("Never registered: this person died or moved out before the team "
                             "found them, or was not yet found when the run ended.",
@@ -371,21 +386,26 @@ def register(input, output, session, ctx):
                         f"{plural(int(miss.sum()), 'visit')} while living here.",
                         class_="text-muted"))
         out.append(ui.div(html_table(["Round", "Date", "Result"], vr),
-                          class_="scroll-box", style="max-height:320px"))
+                          class_="scroll-box", style="max-height:480px"))
         return ui.div(*out)
 
     @render.ui
     def ob_rounds():
         cols, rows = observation.rounds_table(ob_cur()["obs"], ob_start())
-        show = [[r[0], r[1], r[2], f"{100 * r[3]:.1f}%", f"{r[4]:,}", f"{r[5]:,}", f"{r[6]:,}",
-                 f"{r[7]:,}"] for r in rows]
+        # the chance set for the round beside the share found: one column, "Found rate", was
+        # the chance and read as the result (the UI audit, PF-10: 76.6% set in round 0, when
+        # 757 of 999, 75.8%, were found)
+        show = [[r[0], r[1], r[2], f"{100 * r[3]:.1f}%", f"{r[4]:,}", f"{r[5]:,}",
+                 f"{100 * r[5] / r[4]:.1f}%" if r[4] else "–", f"{r[6]:,}", f"{r[7]:,}"]
+                for r in rows]
         return ui.div(
             ui.p("A round's people to visit are those living in the area on their visit day. "
                  "Deaths and departures recorded are counted in the round in which they were "
                  "recorded.",
                  class_="text-muted"),
-            ui.div(html_table(["Round", "Starts", "Fieldwork ends", "Found rate", "To visit",
-                               "Found", "Deaths recorded", "Departures recorded"], show),
+            ui.div(html_table(["Round", "Starts", "Fieldwork ends", "Chance of being found",
+                               "To visit", "Found", "Found (%)", "Deaths recorded",
+                               "Departures recorded"], show),
                    class_="scroll-box", style="max-height:560px"))
 
     ctx.ob_coverage = ob_coverage

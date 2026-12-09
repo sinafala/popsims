@@ -34,7 +34,8 @@ def test_a_file_holds_every_input_of_the_two_sections():
     assert left == {"reveal"}
     # the settings of every page are there
     for i in ("width", "years", "seed", "s_tfr", "s_zm1", "g_out", "ob_rpy", "ob_found",
-              "ps_seedprev", "ps_outside", "ps_start", "ps_mort", "sc_a_start", "sc_b_affairs"):
+              "ps_seedprev", "ps_outside", "ps_start", "sm_src", "sn_src", "sc_a_start",
+              "sc_b_affairs"):
         assert i in d["inputs"], i
     assert d["format"] == settings.FORMAT and d["made_by"].startswith("popsims ")
     assert json.loads(settings.dumps(d)) == d           # JSON holds it whole
@@ -64,8 +65,11 @@ def test_what_a_copy_cannot_take_is_left_and_said():
         assert i not in values
     assert "mx" not in nudges and set(nudges) == {"fx", "nu", "nu_in"}
     text = " ".join(notes)
+    assert "“mx”" not in text
     for said in ("gone_control", "Years recorded", "Total fertility rate", "Initial age structure",
-                 "Peak out-migration rate", "“mx”", "my fertility.csv", "choose it again on "
+                 # the nudges by their page's name, not their key (the UI audit, X-20)
+                 "Peak out-migration rate", "▲▼ changes on Mortality", "my fertility.csv",
+                 "choose it again on "
                  "Fertility", "loaded hidden"):
         assert said in text, said
 

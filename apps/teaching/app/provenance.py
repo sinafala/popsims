@@ -98,17 +98,26 @@ def _file(input, prefix):
 ALL_KINDS = ("fertility", "mortality", "migration")
 
 
-def schedule_inputs(input, mystery, nudges, srb, n, kinds=ALL_KINDS):
-    """What made the input schedules in `kinds`, read from the inputs as the server reads them
-    (srv_core: `fert_model`, `mort_at`, `mig_at`, `params`, `spehs_schedules`), so it reads
+def schedule_inputs(input, mystery, nudges, srb, n, kinds=ALL_KINDS, series=None):
+    """What made Projection & forecast's input schedules in `kinds`, read from the inputs as
+    the server reads them (srv_core: `fert_model`, `mort_at`, `mig_at`, `params`), so it reads
     only the inputs those schedules depend on. `mystery`: `mystery_spec()`; `nudges`: the click
     counts as arrays (mx, fx, nu, nu_in); `srb`: the sex ratio at birth in use (fertility);
     `n`: the width in years of the schedules' age groups.
+
+    Inputs that change over the projection (paths.py): `series`, {page: rows} for the pages
+    that change (how, between which years, and each parameter's first and last value). SPEHS's
+    own schedules make their record themselves (spehs_inputs.py).
 
     Returns {"mystery": None or {code, name, spec}, "fertility": [(setting, value)],
     "mortality": [...], "migration": [...]}. It goes with the parameters
     (`params()["made_from"]`), so every run keeps the record of its own schedules."""
     out = {"mystery": None}
+    series = series or {}
+
+    def v(i):
+        return float(input[i]())
+
     if mystery:
         spec, name = mystery
         out["mystery"] = {"code": input.code() or "demo", "name": name, "spec": dict(spec)}
@@ -122,9 +131,9 @@ def schedule_inputs(input, mystery, nudges, srb, n, kinds=ALL_KINDS):
             else:
                 fert = [("Schedule from", "model (sliders)"),
                         ("Total fertility rate (level)", float(input.s_tfr())),
-                        ("Timing (component 2)", float(input.s_zf2())),
-                        ("Spread (component 3)", float(input.s_zf3()))]
-            out["fertility"] = fert + [
+                        ("Timing", float(input.s_zf2())),
+                        ("Spread", float(input.s_zf3()))]
+            out["fertility"] = fert + series.get("fx", []) + [
                 ("Sex ratio at birth (males per female)", float(srb)),
                 ("Nudges (clicks; each 0.01 births per woman-year)",
                  _clicks(nudges["fx"], by_sex=False))]
@@ -132,22 +141,22 @@ def schedule_inputs(input, mystery, nudges, srb, n, kinds=ALL_KINDS):
             mort = [("Schedule from", "my own file"), ("File", _file(input, "mx"))]
         else:
             mort = [("Schedule from", "model (sliders)"),
-                    ("Level (component 1)", float(input.s_zm1())),
-                    ("Child vs. adult (component 2)", float(input.s_zm2())),
-                    ("Young adult vs. old age (component 3)", float(input.s_zm3()))]
+                    ("Level", v("s_zm1")),
+                    ("Child vs. adult", v("s_zm2")),
+                    ("Young adult vs. old age", v("s_zm3"))]
+            mort += series.get("mx", [])
         out["mortality"] = mort + [("Nudges (clicks; each x1.1 or /1.1)",
                                     _clicks(nudges["mx"]))]
     if input.nu_src() == "upload" and input.nu_file():
         mig = [("Schedule from", "my own file"), ("File", _file(input, "nu"))]
     else:
         mig = [("Schedule from", "model (sliders)"),
-               ("Peak out-migration rate (per 1,000 per year)", float(input.g_out())),
-               ("Peak in-migration rate (per 1,000 residents per year)", float(input.g_in())),
+               ("Peak out-migration rate (per 1,000 per year)", v("g_out")),
+               ("Peak in-migration rate (per 1,000 residents per year)", v("g_in")),
                ("Age at the labour-migration peak", float(input.g_peak())),
                ("Child migration at birth (relative to the peak)", float(input.g_child())),
                ("Female rate as a share of the male rate", float(input.g_ratio()))]
-    # the projection and the forecast take these rates in their own age groups; SPEHS and
-    # Scenarios, by single years of age whatever those are (`srv_core.spehs_schedules`)
+        mig += series.get("nu", [])
     out["migration"] = mig + [
         ("Age groups of the rates (years)", int(n)),
         ("Nudges, out-migration (clicks; each 1 per 1,000 per year)", _clicks(nudges["nu"])),
@@ -185,7 +194,7 @@ def schedule_rows(made, hidden, kinds=("fertility", "mortality", "migration"), s
 
 # ----------------------------------------------------------------------------- the projection
 
-INIT = {"stable": "Stable (implied by the rates)", "rect": "Rectangular (equal numbers by age)",
+INIT = {"stable": "Stable (from the rates)", "rect": "Rectangular (equal by age)",
         "young": "Young (everyone under 10)"}
 
 
@@ -225,16 +234,28 @@ def observation_rows(settings, start, fieldwork=True):
     if fieldwork:
         rpy, months, lo, hi = settings
         rows = [("Rounds per year", int(rpy))] + _fieldwork_months(months, rpy) + [
-                ("Share found in a round (%, each round drawn between)",
+                ("Chance of being found in a round (%; each round's drawn from this range)",
                  f"{value(100 * lo)} to {value(100 * hi)}")] + rows
     return _rows("Observation (HDSS)", rows)
 
 
 # ----------------------------------------------------------------------------- SPEHS
 
-def spehs_rows(pop, hidden, group="SPEHS run"):
+def spehs_schedule_settings(background, migration):
+    """A SPEHS run's lines on its background mortality and migration (One run's and a
+    scenario's): whether it was given a schedule of each from SPEHS › Mortality & migration
+    inputs (spehs_inputs.py; not imported, which would bring Shiny and the engine into this
+    module), whose rows follow. Short, so that a README does not wrap them."""
+    return [("Background mortality", "from the inputs (below)" if background
+             else "Gwembe table (the model's own)"),
+            ("Migration", "from the inputs (below)" if migration
+             else "none (a closed population)")]
+
+
+def spehs_rows(pop, group="SPEHS run"):
     """The settings of a SPEHS run, from the run itself (`pop.p`, the engine's arguments, and
-    `pop.app_params["made_from"]`, the schedules it was given)."""
+    `pop.app_params["made_from"]`, the schedules it was given: SPEHS › Mortality & migration
+    inputs', spehs_inputs.py)."""
     p = pop.p
     made = (getattr(pop, "app_params", None) or {}).get("made_from")
     rows = _rows(group, [
@@ -245,13 +266,10 @@ def spehs_rows(pop, hidden, group="SPEHS run"):
         # in the slider's unit, which is a scenario's lever's too
         ("Infection from outside (per 10,000 a month, ages 15-48)",
          1e4 * float(p.random_incidence)),
-        ("Background mortality", "Gwembe (SPEHS)" if p.background_mx is None
-         else "from Projection & forecast (below)"),
-        ("Migration", "off" if p.out_rate is None
-         else "from Projection & forecast (below)")])
+        *spehs_schedule_settings(p.background_mx is not None, p.out_rate is not None)])
     kinds = (("mortality",) if p.background_mx is not None else ()) + \
         (("migration",) if p.out_rate is not None else ())
-    return rows + schedule_rows(made, hidden, kinds)
+    return rows + schedule_rows(made, False, kinds)
 
 
 def fieldwork_rows(fw, observed=True, group="Fieldwork (HDSS)"):
@@ -263,7 +281,7 @@ def fieldwork_rows(fw, observed=True, group="Fieldwork (HDSS)"):
     s, va = fw.sero, fw.va
     rows = [("Rounds per year", int(fw.rounds_per_year))] + \
         _fieldwork_months(fw.round_months, fw.rounds_per_year) + [
-            ("Households found in a round (%; each round drawn between)",
+            ("Chance a household is found in a round (%; each round's drawn from this range)",
              f"{value(100 * lo)} to {value(100 * hi)}"),
             ("Calendar date of year 0", fw.start_date),
             ("Serosurvey", f"every {int(s.every)} round(s)" if s.enabled else "none")]
@@ -439,8 +457,8 @@ def duckdb_bytes(spehr, tables, ad, record, described):
 
 # ----------------------------------------------------------------------------- SPEHR databases
 
-DATABASES = {"truth": "the complete history (truth)",
-             "observed": "what the HDSS recorded (observed)"}
+DATABASES = {"truth": "the complete history (files named truth)",
+             "observed": "the HDSS record (files named observed)"}
 
 
 def spehr_download(spehr, record, dbs, fmt, prefix, ad_of):

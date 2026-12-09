@@ -6,7 +6,7 @@ from rust import demog
 import surfaces
 from shiny import reactive, render, req, ui
 from common import (COL_DET, COL_F, COL_M, COL_STO, FEMALE, GREY, MALE, age_labels, constrained,
-                    guarded, legend_cols, nan_to_none, num, plotly_frame, plural)
+                    guarded, legend_cols, nan_to_none, plotly_frame, plural)
 
 
 def register(input, output, session, ctx):
@@ -18,6 +18,7 @@ def register(input, output, session, ctx):
     meas_runs = ctx.meas_runs
     n_width = ctx.n_width
     params = ctx.params
+    run_shown = ctx.run_shown        # Results' one forecast run (its four boxes share it)
     steps = ctx.steps
     stoch = ctx.stoch
     summ = ctx.summ
@@ -48,7 +49,12 @@ def register(input, output, session, ctx):
         ax.set_ylabel(ylabel)
         if title:
             ax.set_title(title)
-        ax.legend(frameon=False, loc="best")
+        # the legend under the axes: inside them, "best" still covered the forecast runs (the
+        # UI audit, PF-14: Dependency)
+        handles, labels = ax.get_legend_handles_labels()
+        if handles:
+            fig.legend(handles, labels, loc="outside lower center", frameon=False,
+                       ncol=min(len(handles), 3))
         return fig
 
     @render.plot(alt="Population size over time: the projection and the forecast runs")
@@ -91,7 +97,18 @@ def register(input, output, session, ctx):
         x, md, mr = axes_years(), meas_det(), meas_runs()
         fig, ax = plt.subplots(figsize=(9, 4.6), layout=constrained())
         ts(ax, x["md"], md["growth"], x["ms"], mr["growth"], scale=100)
-        if not hidden():
+        ps = ctx.path_summary()
+        if not hidden() and ps is not None:
+            # rates that change: the long-run growth of each step's own rates. Its distance
+            # from the growth in that step is the population's momentum
+            ax.plot(x["md"], 100 * ps["r_mig"], color=GREY, ls=":", lw=1.3,
+                    drawstyle="steps-mid", label="Long-run r of each step's rates (with "
+                    "migration)")
+            if any(np.any(q["nu"] != 0) for q in ctx.path()):
+                ax.plot(x["md"], 100 * ps["r"], color=GREY, ls="-.", lw=1.0,
+                        drawstyle="steps-mid", label="Intrinsic r of each step's rates (no "
+                        "migration)")
+        elif not hidden():
             s = summ()
             ax.axhline(100 * s["r_mig"], color=GREY, ls=":", lw=1.3,
                        label="Long-run r (with migration)")
@@ -137,7 +154,11 @@ def register(input, output, session, ctx):
             else:
                 ts(ax, x["md"], md[key], x["ms"], mr[key])
             ax.set_ylabel(lab)
-        if not hidden():
+        ps = ctx.path_summary()
+        if not hidden() and ps is not None:
+            axes[3].plot(x["md"], ps["tfr"], color=GREY, ls=":", lw=1.3, drawstyle="steps-mid",
+                         label="Input TFR")
+        elif not hidden():
             axes[3].axhline(summ()["tfr"], color=GREY, ls=":", lw=1.3, label="Input TFR")
         # one legend for the four panels, below them, so none covers a line
         handles, labels = (axes[0] if hidden() else axes[3]).get_legend_handles_labels()
@@ -160,7 +181,7 @@ def register(input, output, session, ctx):
         p, d, res = params(), det(), stoch()
         n = p["n"]
         k = max(0, min(int(round(input.t_show() / n)), d["K"].shape[0] - 1))
-        r = max(1, min(num(input, "rep_show"), res["reps"])) - 1
+        r = max(1, min(run_shown(), res["reps"])) - 1
         Kd = d["K"][k]
         same = res["params"]["n"] == n and k < res["counts"].shape[1]
         Ks = res["counts"][r, k] if same else np.full_like(Kd, np.nan)
@@ -181,7 +202,10 @@ def register(input, output, session, ctx):
         ax.stairs(Kd[FEMALE], edges, orientation="horizontal", color=COL_DET, lw=1.6,
                   baseline=None)
         if input.show_stable() and not hidden():
-            st = demog.stable(p)["dist"]
+            # of the rates of the step that starts at the time shown (the last step's at the
+            # end), when they change
+            pth = ctx.path()
+            st = demog.stable(pth[min(k, len(pth) - 1)] if pth else p)["dist"]
             scale = 100 if share else Kd.sum()
             ax.stairs(-st[MALE] * scale, edges, orientation="horizontal", color=GREY, lw=1.2,
                       ls=":", baseline=None, label="Stable shape")
@@ -236,7 +260,7 @@ def register(input, output, session, ctx):
         @reactive.effect
         @guarded
         async def _():
-            run, sex = num(input, f"{prefix}_run"), input[f"{prefix}_sex"]()
+            run, sex = run_shown(), input[f"{prefix}_sex"]()
             sides = {}
             for side in ("a", "b"):
                 src = input[f"{prefix}_{side}"]()
@@ -282,8 +306,8 @@ def register(input, output, session, ctx):
     @render.ui
     def heat_sexratio():
         src = input.sr_src()
-        K, n, ages = counts_for(src, num(input, "sr_run"))
-        shown = (f", forecast run {max(1, min(num(input, 'sr_run'), stoch()['reps']))}"
+        K, n, ages = counts_for(src, run_shown())
+        shown = (f", forecast run {max(1, min(run_shown(), stoch()['reps']))}"
                  if src == "run" else f", {labels[src][0].lower() + labels[src][1:]}"
                  if src in labels else "")
         with np.errstate(divide="ignore", invalid="ignore"):

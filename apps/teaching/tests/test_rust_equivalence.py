@@ -13,7 +13,7 @@ import pytest
 import schedules as ref_sch
 import svdmodel as ref_svd
 from mystery import mystery_spec
-from params import base_params
+from params import base_params, svd_params, with_migration
 from rust import demog
 
 KEYS = ("mx", "qx", "ax", "lx", "dx", "Lx", "Tx", "ex")
@@ -213,6 +213,50 @@ def test_project_and_measures(p):
         close(m1[k], m0[k])
 
 
+@pytest.mark.parametrize("n", [1, 5])
+def test_project_with_schedules_by_step(n):
+    """Schedules that change between steps (a list of one dict a step): the Rust against the
+    reference Python, and one set repeated against the projection as it was, to the last bit."""
+    steps = 80 // n
+    path = []
+    for t in range(steps):
+        w = (t + 0.5) / steps
+        q = svd_params(n, 6.0 - 4.0 * w, 0.5 * w, -0.3 * w, -1.0 + 2.0 * w, 0.2 * w, 0.0, 1.05)
+        q["nu"] = demog.migration_schedule(10.0 - 20.0 * w, 23.0, 0.3, 0.9, n)
+        path.append(q)
+    K0 = ref_ccpm.initial_population(path[0], 5000, "stable").astype(float)
+    got, want = demog.project(path, K0, steps), ref_ccpm.project_path(path, K0)
+    assert set(got) == set(want)
+    for k in want:
+        close(got[k], want[k])
+    # not the projection with the first step's schedules
+    assert got["K"][-1].sum() < 0.8 * demog.project(path[0], K0, steps)["K"][-1].sum()
+    same = demog.project([dict(path[0]) for _ in range(steps)], K0, steps)
+    whole = demog.project(path[0], K0, steps)
+    for k in whole:
+        assert np.array_equal(same[k], whole[k]), k
+    with pytest.raises(ValueError, match="one for each of the"):
+        demog.project(path[:-1], K0, steps)
+
+
+def test_runs_with_schedules_by_step_are_the_runs_they_were():
+    """One set of schedules repeated, passed by step, gives each forecast run as it was (the
+    draws are made in the same order); a changing path gives other runs."""
+    p = with_migration(base_params(5), level=-6.0)
+    K0 = ref_ccpm.initial_population(p, 800, "stable")
+    was = demog.run_replicates(p, K0, 12, 3, 5, keep=(0, 1))
+    now = demog.run_replicates([dict(p) for _ in range(12)], K0, 12, 3, 5, keep=(0, 1))
+    for k in [*demog.FLOW_KEYS, "counts"]:
+        assert np.array_equal(was[k], now[k], equal_nan=True), k
+    for r in (0, 1):
+        for k in was["micro"][r]:
+            a, b = was["micro"][r][k], now["micro"][r][k]
+            assert np.array_equal(a, b, equal_nan=a.dtype.kind == "f"), (r, k)
+    other = [dict(p, fx=p["fx"] * (1.5 - t / 12)) for t in range(12)]
+    moved = demog.run_replicates(other, K0, 12, 3, 5, keep=())
+    assert not np.array_equal(was["counts"], moved["counts"])
+
+
 def test_measures_of_a_stopped_run():
     """NaN after a replicate stops (stochastic truncation) behaves as in the Python, but for
     the TFR: the Python gave 0 for the steps after the stop, which drew the mean of the runs
@@ -326,9 +370,8 @@ def observed_run(n, level=8.0, size=2000, years=40, seed=4, women=-0.8):
     res = demog.run_replicates(p, K0, years // n, 1, seed, keep=(0,))
     micro = res["micro"][0]
     H = O.horizon_years(res["counts"][0], n)
-    t_seed, o_seed = O.seeds(seed, 0)
-    times = O.event_times(micro, p, H, t_seed)
-    obs = O.observe(times, micro, H, o_seed, found=(0.8, 0.95))
+    times = O.event_times(micro)
+    obs = O.observe(times, micro, H, O.fieldwork_seed(seed, 0), found=(0.8, 0.95))
     return p, res, micro, H, times, obs
 
 
@@ -362,106 +405,156 @@ def test_rates_and_counts_match_the_python(n):
         assert np.array_equal(a, b)
 
 
-def replicate_stats(times_fn, observe_fn, p, micro, H, seeds):
-    """Per replicate: summaries of the exact dates and of the fieldwork."""
-    n = p["n"]
-    out = []
-    for s in seeds:
-        t = times_fn(s)
-        b, ei, xi = micro["birth"], micro["entry_int"], micro["exit_int"]
-        initial = micro["entry"] == 0
-        born = micro["entry"] == 1
-        died = micro["exit"] == 1
-        emig = micro["exit"] == 2
-        arrived = (micro["entry"] == 2) & (b != ei)
-        ob = observe_fn(t, s)
-        # what the dates of 2026-12-08 turn on: a person's fate, and a woman's births
-        young = died & (t["exit"] - t["birth"] < 5.0)
-        at_once = born & (b == xi)                     # leave in the step of birth
-        mom = micro["mother"]
-        to_arrival = born & (micro["entry"][mom] == 2) & (ei[mom] == b)
-        to_leaver = born & (micro["exit"][mom] != 0) & (xi[mom] == b)
-        mean = lambda x: np.mean(x) if len(x) else np.nan         # noqa: E731
-        stat = {
-            "initial: age within group": np.mean((b[initial] + 1) * n - t["birth"][initial]),
-            "births: offset in step": np.mean(t["birth"][born] - b[born] * n),
-            "births: distance from mid-step": np.mean(np.abs(t["birth"][born] % n - n / 2)),
-            "births, leaving in the step: offset": mean(t["birth"][at_once] - b[at_once] * n),
-            "births, mother arriving: offset": mean(t["birth"][to_arrival] % n),
-            "births, mother leaving: offset": mean(t["birth"][to_leaver] % n),
-            "deaths: offset in step": np.mean(t["exit"][died] - xi[died] * n),
-            "deaths under 5: distance from mid-step": np.mean(np.abs(t["exit"][young] % n - n / 2)),
-            "emigrations: offset in step": mean(t["exit"][emig] - xi[emig] * n),
-            "arrivals: offset in step": mean(t["entry"][arrived] - ei[arrived] * n),
-            "registered": ob["registered"].sum(),
-            "registered from birth": ob["from_birth"].sum(),
-            "deaths recorded": ob["death_known"].sum(),
-            "departures recorded": ob["move_known"].sum(),
-            "observed years": np.nansum(ob["obs_end"] - ob["obs_start"]) / 365.25,
-            "visits": len(ob["visits"]["pid"]),
-            "found": ob["rounds"]["found"].sum(),
-        }
-        out.append(stat)
-    return {k: np.array([o[k] for o in out], float) for k in out[0]}
+def two_sample_z(a, b):
+    """The z-score of the difference in means of two samples."""
+    return (a.mean() - b.mean()) / np.sqrt(a.var(ddof=1) / len(a) + b.var(ddof=1) / len(b))
+
+
+def time_stats(micro, n):
+    """Summaries of one run's exact times (the run draws them; until 2026-12-09 a separate step
+    dated the run's events afterwards)."""
+    t = dict(birth=micro["t_birth"], entry=micro["t_entry"], exit=micro["t_exit"])
+    b, ei, xi = micro["birth"], micro["entry_int"], micro["exit_int"]
+    initial = micro["entry"] == 0
+    born = micro["entry"] == 1
+    died = micro["exit"] == 1
+    emig = micro["exit"] == 2
+    arrived = (micro["entry"] == 2) & (b != ei)
+    young = died & (t["exit"] - t["birth"] < 5.0)
+    mom = micro["mother"]
+    mean = lambda x: np.mean(x) if len(x) else np.nan         # noqa: E731
+    return {
+        "initial: age within group": np.mean((b[initial] + 1) * n - t["birth"][initial]),
+        "births: offset in step": np.mean(t["birth"][born] - b[born] * n),
+        "births: distance from mid-step": np.mean(np.abs(t["birth"][born] % n - n / 2)),
+        "births: mother's age": np.mean(t["birth"][born] - t["birth"][mom[born]]),
+        "deaths: offset in step": np.mean(t["exit"][died] - xi[died] * n),
+        "deaths: age": np.mean(t["exit"][died] - t["birth"][died]),
+        "deaths under 5: distance from mid-step": np.mean(np.abs(t["exit"][young] % n - n / 2)),
+        "emigrations: offset in step": mean(t["exit"][emig] - xi[emig] * n),
+        "arrivals: offset in step": mean(t["entry"][arrived] - ei[arrived] * n),
+        "arrivals: age": mean(t["entry"][arrived] - t["birth"][arrived]),
+    }
+
+
+def both_runs(n, women, reps, size=1500, years=30, level=8.0):
+    """`reps` runs by each implementation (different random numbers), with their records."""
+    import stochastic as ref_sto
+    p = base_params(n)
+    p["nu"] = ref_mig.nu_schedule(level, 23.0, 0.3, women, n)
+    K0 = demog.initial_population(p, size, "stable")
+    keep = tuple(range(reps))
+    rs = demog.run_replicates(p, K0, years // n, reps, 21, keep=keep)
+    py = ref_sto.run_replicates(p, K0, years // n, reps, 21, keep=keep)
+    return p, [rs["micro"][i] for i in keep], [py["micro"][i] for i in keep]
 
 
 @pytest.mark.parametrize("n", [1, 5])
 @pytest.mark.parametrize("women", [-0.8, 0.8])
-def test_dates_and_fieldwork_match_the_python_in_distribution(n, women):
-    """The same run, dated and observed 25 times by each implementation (different random
-    numbers): every summary agrees as a two-sample z-score. Two runs: women leaving and men
-    arriving, then women arriving too (for the births of women in the step they arrive)."""
-    import observation as O
-    ref = load_reference("observation")
-    reps = 25
-    p, res, micro, H, _, _ = observed_run(n, size=1500, years=30, women=women)
-    rs = replicate_stats(lambda s: O.event_times(micro, p, H, s),
-                         lambda t, s: O.observe(t, micro, H, s + 1, found=(0.8, 0.95)),
-                         p, micro, H, range(100, 100 + reps))
-    py = replicate_stats(lambda s: ref.event_times(micro, p, H, np.random.default_rng(s)),
-                         lambda t, s: ref.observe(t, micro, H, np.random.default_rng(s + 1),
-                                                  found=(0.8, 0.95)),
-                         p, micro, H, range(100, 100 + reps))
+def test_run_times_match_the_python_in_distribution(n, women):
+    """40 runs by each implementation: every summary of the exact times agrees as a two-sample
+    z-score. Women leaving and men arriving, then women arriving too."""
+    _, rs, py = both_runs(n, women, 40)
+    a = [time_stats(m, n) for m in rs]
+    b = [time_stats(m, n) for m in py]
     seen = set()
-    for k in rs:
-        a, b = rs[k], py[k]
-        none = np.all(np.isnan(a)) and np.all(np.isnan(b))
-        if none or (np.all(a == 0) and np.all(b == 0)):
-            continue                                    # nobody of that kind in this run
-        assert np.all(np.isfinite(a)) and np.all(np.isfinite(b)), k
+    for k in a[0]:
+        x, y = (np.array([s[k] for s in v], float) for v in (a, b))
+        if np.all(np.isnan(x)) and np.all(np.isnan(y)):
+            continue                                    # nobody of that kind in these runs
+        assert np.all(np.isfinite(x)) and np.all(np.isfinite(y)), k
         seen.add(k)
-        se = np.sqrt(a.var(ddof=1) / reps + b.var(ddof=1) / reps)
-        assert se > 0, k
-        z = (a.mean() - b.mean()) / se
-        assert abs(z) < 4.5, (k, a.mean(), b.mean(), z)
-    # the one run has no women arriving, the other nobody leaving
-    missing = ({"births, mother arriving: offset"} if women < 0
-               else {"emigrations: offset in step", "departures recorded"})
-    assert seen == set(rs) - missing
+        z = two_sample_z(x, y)
+        assert abs(z) < 4.5, (k, x.mean(), y.mean(), z)
+    # with women arriving too, nobody leaves
+    assert seen == set(a[0]) - ({"emigrations: offset in step"} if women > 0 else set())
+
+
+def by_exact_age(micro, p, H):
+    """Deaths, the deaths expected, births and the births expected (the input rates times the
+    time lived at each age), by n-year age group, in one run."""
+    ref = load_reference("observation")
+    n, G = p["n"], len(p["fx"])
+    mx, fx = np.asarray(p["mx"], float), np.asarray(p["fx"], float)
+    bt, start = micro["t_birth"], micro["t_entry"]
+    end = np.where(np.isfinite(micro["t_exit"]), micro["t_exit"], H)
+    want_d, want_b, deaths = 0.0, 0.0, np.zeros(G)
+    for s in (0, 1):
+        sel = micro["sex"] == s
+        E = ref.exposure_by_age(bt[sel], start[sel], end[sel], n, G)
+        want_d = want_d + E * mx[s]
+        if s == 0:
+            want_b = E * fx
+        d = sel & (micro["exit"] == 1)
+        deaths += np.bincount(ref._group(micro["t_exit"][d] - bt[d], n, G), minlength=G)
+    kid = np.flatnonzero((micro["entry"] == 1) & (micro["mother"] >= 0))
+    births = np.bincount(ref._group(bt[kid] - bt[micro["mother"][kid]], n, G), minlength=G)
+    return deaths, want_d, births, want_b
 
 
 @pytest.mark.parametrize("n", [1, 5])
-def test_observed_rates_by_age_match_the_python(n):
-    """Deaths and births by exact age (which the dates decide), averaged over replicates."""
+def test_rates_by_exact_age_are_the_inputs_in_both(n):
+    """In 25 runs by each implementation, deaths and births by exact age (five-year groups, to
+    80) agree with the input rates times the time lived at each age (a z-score each), and the
+    two implementations' rates agree with each other."""
+    p, rs, py = both_runs(n, -0.8, 25)
+    k = 5 // n                                     # five-year groups, whatever the width
+    five = lambda x: np.add.reduceat(x[:80 // n], np.arange(0, 80 // n, k))  # noqa: E731
+    per_run = {}
+    for name, runs in (("rust", rs), ("python", py)):
+        sums = np.zeros((4, 16))
+        rows = []
+        for m in runs:
+            parts = np.array([five(x) for x in by_exact_age(m, p, 30.0)])
+            sums += parts
+            with np.errstate(divide="ignore", invalid="ignore"):
+                rows.append(np.concatenate([parts[0] / parts[1], parts[2] / parts[3]]))
+        for what, (got, want) in (("deaths", sums[0:2]), ("births", sums[2:4])):
+            ok = want > 20
+            assert ok.sum() >= 6, (name, what)
+            z = (got[ok] - want[ok]) / np.sqrt(want[ok])
+            assert np.all(np.abs(z) < 4.5), (name, what, np.round(z, 2))
+        per_run[name] = np.array(rows)
+    a, b = per_run["rust"], per_run["python"]
+    ok = np.all(np.isfinite(a), 0) & np.all(np.isfinite(b), 0)
+    se = np.sqrt(a.var(0, ddof=1) / len(a) + b.var(0, ddof=1) / len(b))
+    ok &= se > 0
+    z = (a.mean(0) - b.mean(0))[ok] / se[ok]
+    assert ok.sum() >= 12 and np.all(np.abs(z) < 4.5), z
+
+
+def fieldwork_stats(ob):
+    return {
+        "registered": ob["registered"].sum(),
+        "registered from birth": ob["from_birth"].sum(),
+        "deaths recorded": ob["death_known"].sum(),
+        "departures recorded": ob["move_known"].sum(),
+        "observed years": np.nansum(ob["obs_end"] - ob["obs_start"]) / 365.25,
+        "visits": len(ob["visits"]["pid"]),
+        "found": ob["rounds"]["found"].sum(),
+    }
+
+
+@pytest.mark.parametrize("n", [1, 5])
+@pytest.mark.parametrize("women", [-0.8, 0.8])
+def test_fieldwork_matches_the_python_in_distribution(n, women):
+    """One run, observed 25 times by each implementation (different random numbers): every
+    summary of the fieldwork agrees as a two-sample z-score."""
     import observation as O
     ref = load_reference("observation")
-    p, res, micro, H, _, _ = observed_run(n, size=1500, years=30)
     reps = 25
-    tally = {}
-    for name, tf in (("rust", lambda s: O.event_times(micro, p, H, s)),
-                     ("python", lambda s: ref.event_times(micro, p, H, np.random.default_rng(s)))):
-        rows = []
-        for s in range(200, 200 + reps):
-            t = tf(s)
-            ob = O.observe(t, micro, H, 7)
-            r = ref.rates(t, ob, micro, p, H)["true"]
-            k = 5 // n                     # five-year groups, whatever the width
-            D = np.add.reduceat(r["D"].sum(0)[:100 // n], np.arange(0, 100 // n, k))
-            B = np.add.reduceat(r["B"][:100 // n], np.arange(0, 100 // n, k))
-            rows.append(np.concatenate([D, B]))
-        tally[name] = np.array(rows)
-    a, b = tally["rust"], tally["python"]
-    se = np.sqrt(a.var(0, ddof=1) / reps + b.var(0, ddof=1) / reps)
-    ok = se > 0
-    z = (a.mean(0) - b.mean(0))[ok] / se[ok]
-    assert np.all(np.abs(z) < 4.5), z
+    p, res, micro, H, times, _ = observed_run(n, size=1500, years=30, women=women)
+    seeds = range(100, 100 + reps)
+    rs = [fieldwork_stats(O.observe(times, micro, H, s, found=(0.8, 0.95))) for s in seeds]
+    py = [fieldwork_stats(ref.observe(times, micro, H, np.random.default_rng(s),
+                                      found=(0.8, 0.95))) for s in seeds]
+    seen = set()
+    for k in rs[0]:
+        a, b = (np.array([s[k] for s in v], float) for v in (rs, py))
+        if np.all(a == 0) and np.all(b == 0):
+            continue                                    # nobody of that kind in this run
+        seen.add(k)
+        z = two_sample_z(a, b)
+        assert abs(z) < 4.5, (k, a.mean(), b.mean(), z)
+    # the run with women arriving has nobody leaving
+    assert seen == set(rs[0]) - ({"departures recorded"} if women > 0 else set())

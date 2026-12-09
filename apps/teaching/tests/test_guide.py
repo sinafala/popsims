@@ -18,7 +18,8 @@ import app as App
 import guide
 import guide_parts as gp
 import guides
-from common import PAGES, PAPER_FILE, PG, WWW
+import help
+from common import PAGES, PAPER_FILE, PF, PG, PS, WWW
 
 PAGE = App.PAGE
 APP = Path(guide.__file__).resolve().parent
@@ -45,8 +46,9 @@ def test_the_page_reader_reads_labels():
     i = PAGE.inputs
     assert i["s_tfr"].label == "Total fertility rate (level)"
     assert i["auto"].label == "Re-run when inputs change" and i["run"].label == "Run the forecast"
-    assert i["init"].labels[0] == "Stable (implied by the rates)"
-    assert i["ps_mort"].labels == ["Gwembe (SPEHS's own)", "Projection & forecast › Mortality"]
+    assert i["init"].labels[0] == "Stable (from the rates)"
+    assert i["sm_src"].labels == ["Gwembe table (the model's own)", "Model (sliders)",
+                                  "My own file"]
     assert i["ps_consent"].post == "%" and i["s_tfr"].post == ""
     assert all(len(x.labels) == len(x.choices) for x in i.values()
                if x.kind in ("radio", "select"))
@@ -63,6 +65,20 @@ def test_every_control_is_described_once():
         assert i in PAGE.inputs and i.replace("_b_", "_a_") in ids
 
 
+def test_the_tables_follow_the_app_and_group_what_is_alike():
+    """Each table lists its controls in the app's order (Sex ratio at birth moved above Over the
+    projection on 2026-12-09 and the Guide's stayed below), and the end values and knots of a
+    changing schedule are one row each (the UI audit, X-2)."""
+    order = list(PAGE.inputs)
+    tables = list(gp.GROUPS.values()) + [v.controls for vs in gp.VIEWS.values() for v in vs]
+    for ids in tables:
+        on_page = [i for i in ids if i in PAGE.inputs]
+        assert on_page == sorted(on_page, key=order.index), on_page
+    fx = gp.controls("fx", PAGE)
+    assert fx.count("Knots of the curve") == 1 and fx.count("At the end") == 1
+    assert "**At the end:** Total fertility rate (level); Timing; Spread" in fx
+
+
 def test_controls_take_their_names_and_values_from_the_app():
     src = _source()
     for i in _described():
@@ -74,7 +90,9 @@ def test_controls_take_their_names_and_values_from_the_app():
                 name = c.label.split(" (of the database)")[0]
                 assert f'"{name}"' in src, (i, name)
         elif inp.label:
-            assert c.label is None and c.values is None, i      # the app's own
+            # the app's own (a hidden text box, the knots of a curve, has the Guide's words for
+            # its values)
+            assert c.label is None and (c.values is None or inp.kind == "text"), i
         else:
             assert c.label, i                                   # the app shows no label
         assert gp.label(i, PAGE) and c.what.endswith((".", ")")), i
@@ -103,6 +121,19 @@ def test_a_page_fills(name):
     assert f'id="gd-{guide.GUIDE[name][0].key}"' in str(guide.page(name, PAGE))
 
 
+def test_a_sections_guide_page_follows_its_pages():
+    """A section's Guide page takes the section's pages in the app's order, then How it works
+    (Sam's decision 7, 2026-12-09)."""
+    at = {k: v[0][1] for k, v in guides.TABS.items()} | {"ex": "Export"}   # Export: Help only
+    for section in (PF, PS):
+        topics = guide.GUIDE[section]
+        assert [at[t.help_key] for t in topics if t.help_key] == list(PAGES[section][1])
+        how = [i for i, t in enumerate(topics) if t.key in guide.HOW]
+        assert len(how) == 1, section
+        assert all(i < how[0] for i, t in enumerate(topics) if t.help_key), section
+    assert set(help.HELP_ONLY) == {t.help for ts in guide.GUIDE.values() for t in ts if t.help}
+
+
 def test_topics_and_links():
     keys = [t.key for topics in guide.GUIDE.values() for t in topics]
     assert len(keys) == len(set(keys))
@@ -122,19 +153,29 @@ def test_the_guide_names_the_settings_the_app_has():
     assert (i["ps_va_sens"].value, i["ps_va_spec"].value) == (80, 90)   # the VA formula's values
     assert (i["sc_a_affairs"].value, i["sc_b_affairs"].value) == (1, 0.5)
     assert i["ob_rpy"].lo == 1                                      # "the fewest the page offers"
-    md = guide.markdown("Observation & HDSS", PAGE)
+    md = "\n".join(guide.markdown(name, PAGE) for name in guide.GUIDE)
     assert "0.8π + 0.1(1 − π)" in md and "50 to 100%; starts at 80%" in md
 
 
 def test_the_paper_is_current():
-    """The PDF the Guide links to was built from the paper's sources as they are now. The public
-    tree has no sources: there the file must simply be the paper."""
+    """The committed PDF at the top of the repository, and the copy the Guide links to if the app
+    carries one, were built from the paper's sources as they are now. The public tree has no
+    sources: there the file must simply be the paper."""
     pdf = WWW / PAPER_FILE
     if not (REPO / "docs" / "simulators" / "simulators.tex").is_file():
         assert pdf.is_file() and pdf.read_bytes()[:5] == b"%PDF-"
         return
-    if not pdf.is_file():
-        pytest.skip("the app does not carry the paper yet: run `make paper`")
     sys.path.insert(0, str(REPO / "tools"))
     import paper
-    assert paper.problem() is None, paper.problem()
+    why = paper.problem(app=pdf.is_file())
+    assert why is None, why
+
+
+def test_the_smoke_run_visits_every_page():
+    """tools/smoke.py lists the pages it visits; a new page (SPEHS › Mortality & migration,
+    2026-12-09) was missing from it, and the smoke run still passed."""
+    sys.path.insert(0, str(APP.parent / "tools"))
+    import smoke
+
+    pages = {(s, p) for s, (_, ps) in PAGES.items() for p in ps}
+    assert pages <= {path for path, _ in smoke.TABS}, pages - {path for path, _ in smoke.TABS}

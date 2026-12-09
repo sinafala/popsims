@@ -96,16 +96,17 @@ def recorded(v, kind):
 def draw(axes, As):
     """Three panels by year: the TFR; the mean age at childbearing; conceptions, births and
     pregnancy losses per 1,000 women 15–49. `As`: (analyses, label, colour, line style), the
-    complete history first (solid), its lines labelled by kind alone."""
+    complete history first, its lines labelled by kind alone; its births take its line style
+    (dashed), conceptions and losses their own (only it has them)."""
     top = 0.0
-    for A, label, col, ls in As:
+    for i, (A, label, col, ls) in enumerate(As):
         ys, v = by_year(A)
         axes[0].plot(ys, v["tfr"], color=col, ls=ls, lw=1.8, label=label)
         axes[1].plot(ys, v["mac"], color=col, ls=ls, lw=1.8, label=label)
         for kind, name, kls in KINDS:
             if recorded(v, kind):
-                first = ls == "-"
-                axes[2].plot(ys, v[kind], color=col, ls=kls if first else "--",
+                first = i == 0
+                axes[2].plot(ys, v[kind], color=col, ls=kls if first and kind != "Birth" else ls,
                              lw=1.8 if kind == "Birth" else 1.3,
                              label=name if first else f"{name} ({label.lower()})")
                 top = max(top, float(np.nanmax(v[kind])))

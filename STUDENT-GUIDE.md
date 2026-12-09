@@ -47,9 +47,11 @@ a computer managed by your university or employer refuses it.
 ## First steps
 
 - The bar at the top has a section for each simulator, **Projection & forecast** and
-  **SPEHS**, then **Guide** and **About**. Each section has a row of pages under the bar;
-  Projection & forecast's sidebar holds the settings all its pages share, and each SPEHS page
-  has its own.
+  **SPEHS**, then **Guide**, **Save & load** and **About**. Each section has a row of pages
+  under the bar. Projection & forecast's sidebar holds the settings all its pages share; SPEHS's
+  **One run** and **Scenarios** each have their own.
+- **New here?** The app opens on Projection & forecast › Fertility, with the link **New here?
+  Start here** above the page: a first session, step by step.
 - Most pages have a green **▶ Guided example** button. Start with the one on **Projection &
   forecast › Fertility**, then go through the pages from left to right, then SPEHS's. **Next**
   and **Back** move through a guide; **Leave the guide** keeps its settings so you can explore
@@ -57,10 +59,16 @@ a computer managed by your university or employer refuses it.
 - Those pages have a **Help** panel under their title: what the page does, how to use it, how
   to read it, and its limits. The **Guide** has all of it in one place: every control and
   view, how each simulator works, how the simulated HDSS observes a population, the data
-  dictionaries, and a link to the paper with the equations. **About** says who made the app
-  and what version you have.
+  dictionaries, and a link to the paper. **About** says who made the app and what version you
+  have.
+- **The paper,** [*The popsims simulators*](https://github.com/sinafala/popsims/blob/main/popsims-simulators.pdf)
+  (PDF), gives the equations of each simulator and checks what they produce. The Guide links
+  to the same file.
 - A guided example changes the settings on its page and on the schedule pages (Fertility,
   Mortality, Migration). To start afresh, reload the page (browser) or restart the program.
+- **Save & load** keeps your work: **Save settings** writes every setting to one small file,
+  and **Load settings** puts them back. Then press **Run SPEHS** or **Run scenarios** to see
+  their results again (the same settings and seeds give the same results).
 
 ## If something goes wrong
 

@@ -1,28 +1,37 @@
-"""REFERENCE ONLY (the Python the app used before the Rust port, kept for the tests): the CCPM's stochastic twin, now `demog::stochastic` (the same model and records; its own random numbers).
+"""REFERENCE ONLY (kept for the tests): the forecast's run, now `demog::stochastic` (the same model and records; its own random numbers).
 
-Individual-level stochastic version of the CCPM (a two-sex stochastic Leslie model).
+The CCPM's population run person by person, with chance, in continuous time (Sam's choice "full
+(b)", 2026-12-09). Every person has an id, sex, mother, birth interval (the step of birth), how
+and in which step they entered and left, and exact times of birth, entry and exit (years since
+the start; the exit NaN while present).
 
-Every person has an id, sex, birth interval, mother id, and how and when they entered and
-left (the step, not the exact date; observation.py adds exact dates). Over each step (t, t+n), each person alive at t in age group g, independently:
-  survives to t+n with probability S[sex, g]                       (same ratios as the CCPM)
-  if they survive and the migration factor m = m[sex, g] is
-     below 1: stays with probability m, otherwise emigrates;
-     above 1: stays, and brings Poisson(m - 1) immigrants of the same sex and age;
-  if female: Poisson((n/2) F[g]) births at age g, plus Poisson((n/2) F[g+1]) births at
-     age g+1 if she is still present at t+n (each immigrant woman also has these).
-Each birth is female with probability 1/(1+srb), is alive at t+n with probability b[sex],
-and then migrates with factor m0[sex] in the same way.
-The process is a linear multitype branching process whose mean matrix is the CCPM
-projection matrix, so the expected counts and flows equal the deterministic CCPM exactly.
+Death rates, net migration rates and fertility are constant within an age group and within a
+step. Over step (t, t + n), someone in age group g at t meets group g's rates until their
+age-group birthday and group g + 1's after it (the open group: its rates throughout). Each
+person present in a step, from its start (or their birth or arrival in it) to its end,
+independently:
+  dies at the first event of a process with the death rates at their exact ages;
+  where the net migration rate is negative, emigrates at the first event of a process with that
+     rate (as a rate of leaving), competing with death;
+  where it is positive, while present, brings immigrants as a Poisson process with that rate:
+     each of the same sex and exact age, present from arrival in the same way;
+  if a woman, while present, has births as a Poisson process with the fertility of her exact
+     age; each baby is a girl with probability 1/(1+srb), present from birth in the same way.
+The people present at the start have exact ages spread within their age group as the first
+step's life table has them: above the group's lower bound, density proportional to exp(-M v) on
+(0, n); in the open group, an exponential with its death rate, capped at OPEN_EXTRA_CAP years.
+
+The projection is the expected value of the run only up to its own approximation (see
+`demog::stochastic`). Here a step's people are taken in batches: those present at its start,
+then the immigrants and babies they bring, then those that these bring, until none are left.
 """
 
 import numpy as np
 
-from ccpm import components
-
 FEMALE, MALE = 0, 1
 INITIAL, BORN, IMMIGRATED = 0, 1, 2
 ALIVE, DIED, EMIGRATED = 0, 1, 2
+OPEN_EXTRA_CAP = 30.0          # years above the open group's lower bound, at most, at the start
 
 
 class _Store:
@@ -30,7 +39,8 @@ class _Store:
 
     FIELDS = (("sex", np.int8), ("birth", np.int32), ("mother", np.int64),
               ("entry", np.int8), ("entry_int", np.int32), ("exit", np.int8),
-              ("exit_int", np.int32))
+              ("exit_int", np.int32), ("t_birth", np.float64), ("t_entry", np.float64),
+              ("t_exit", np.float64))
 
     def __init__(self, cap):
         cap = max(int(cap), 16)
@@ -49,10 +59,12 @@ class _Store:
             arr[: self.n] = old[: self.n]
             setattr(self, name, arr)
 
-    def add(self, **cols):
-        m = len(cols["sex"])
+    def add(self, sex, birth, mother, entry, entry_int, t_birth, t_entry):
+        m = len(sex)
         self._grow(self.n + m)
         sl = slice(self.n, self.n + m)
+        cols = dict(sex=sex, birth=birth, mother=mother, entry=entry, entry_int=entry_int,
+                    exit=ALIVE, exit_int=-1, t_birth=t_birth, t_entry=t_entry, t_exit=np.nan)
         for name, _ in self.FIELDS:
             getattr(self, name)[sl] = cols[name]
         ids = np.arange(self.n, self.n + m, dtype=np.intp)
@@ -66,37 +78,52 @@ class _Store:
         return out
 
 
-def _migrate(rng, factor):
-    """For people with migration factors `factor`: (stays: bool, extra_immigrants: int)."""
-    stay = np.ones(len(factor), dtype=bool)
-    extra = np.zeros(len(factor), dtype=np.intp)
-    neg = factor < 1.0
-    if neg.any():
-        stay[neg] = rng.random(int(neg.sum())) < factor[neg]
-    pos = factor > 1.0
-    if pos.any():
-        extra[pos] = rng.poisson(factor[pos] - 1.0).astype(np.intp)
-    return stay, extra
+def _first(e, frm, to, cross, r0, r1):
+    """The time at which a hazard of r0 until `cross` and r1 after it, accumulated from `frm`,
+    reaches e; inf if not before `to`."""
+    c = np.clip(cross, frm, to)
+    h0 = r0 * (c - frm)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        before = frm + e / r0
+        after = c + (e - h0) / r1
+    out = np.full(len(e), np.inf)
+    a = e < h0
+    out[a] = before[a]
+    b = ~a & (e - h0 < r1 * (to - c))
+    out[b] = after[b]
+    return out
+
+
+def _ages_at_start(rng, sex, g, mx, n, last):
+    """Years above the lower bound of their age group, for people of the start."""
+    rate = mx[sex, g]
+    u = rng.random(len(g))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        inside = np.where(rate > 0, -np.log1p(u * np.expm1(-rate * n)) / rate, u * n)
+        open_ = np.minimum(rng.exponential(size=len(g)) / rate, OPEN_EXTRA_CAP)
+    return np.where(g == last, open_, np.minimum(inside, n))
 
 
 def simulate(params, K0, steps, rng, max_alive=400_000):
-    """One stochastic run from integer counts K0 (2, G)."""
-    c = components(params)
-    S, b, p, m, m0 = c["S"], c["b"], c["p"], c["m"], c["m0"]
-    n, F = params["n"], params["fx"]
+    """One run from integer counts K0 (2, G)."""
+    n = params["n"]
+    F = np.asarray(params["fx"], float)
+    mx = np.asarray(params["mx"], float)
+    nu = params.get("nu")
+    nu = np.zeros_like(mx) if nu is None else np.asarray(nu, float)
+    girls = 1.0 / (1.0 + params["srb"])
     G = len(F)
-    half = 0.5 * n
+    last = G - 1
 
     # np.intp wherever an array is used as counts or indices: Pyodide (wasm32) is 32-bit
     K0 = np.asarray(K0).astype(np.intp)
     sex0 = np.repeat(np.repeat([FEMALE, MALE], G), K0.ravel()).astype(np.int8)
-    grp0 = np.tile(np.arange(G), 2)
-    birth0 = (-1 - np.repeat(grp0, K0.ravel())).astype(np.int32)
+    g0 = np.repeat(np.tile(np.arange(G), 2), K0.ravel())
     N0 = len(sex0)
+    above = _ages_at_start(rng, sex0.astype(np.intp), g0, mx, n, last)
     store = _Store(max(N0, 1) * 4)
-    alive = store.add(sex=sex0, birth=birth0, mother=np.full(N0, -1), entry=np.full(N0, INITIAL),
-                      entry_int=np.full(N0, -1), exit=np.full(N0, ALIVE),
-                      exit_int=np.full(N0, -1))
+    alive = store.add(sex0, (-1 - g0).astype(np.int32), np.full(N0, -1), INITIAL, -1,
+                      -(g0 * n + above), 0.0)
 
     counts = np.full((steps + 1, 2, G), np.nan)
     counts[0] = K0
@@ -106,73 +133,57 @@ def simulate(params, K0, steps, rng, max_alive=400_000):
     truncated = False
 
     for k in range(steps):
-        sx = store.sex[alive].astype(np.intp)
-        g = np.minimum(k - 1 - store.birth[alive], G - 1).astype(np.intp)
-        gn = np.minimum(g + 1, G - 1)
-        surv = rng.random(len(alive)) < S[sx, g]
-        stay, extra = _migrate(rng, m[sx, g])
-        stay &= surv
-        extra[~surv] = 0
-        emig = surv & ~stay
+        t1 = (k + 1) * n
+        f = {key: np.zeros_like(v[k]) for key, v in flows.items()}
+        ids, frm = alive, np.full(len(alive), float(k * n))
+        stay = []
+        while len(ids):
+            sx = store.sex[ids].astype(np.intp)
+            b = store.birth[ids].astype(np.int64)
+            tb = store.t_birth[ids]
+            g = np.where(b >= k, 0, np.minimum(k - 1 - b, last)).astype(np.intp)
+            g1 = np.minimum(g + 1, last)
+            cross = np.where(g == last, np.inf, tb + (g + 1) * n)
+            m = len(ids)
+            death = _first(rng.exponential(size=m), frm, t1, cross, mx[sx, g], mx[sx, g1])
+            leave = _first(rng.exponential(size=m), frm, t1, cross,
+                           np.maximum(-nu[sx, g], 0.0), np.maximum(-nu[sx, g1], 0.0))
+            until = np.minimum(np.minimum(death, leave), t1)
+            how = np.where(until >= t1, ALIVE, np.where(death <= leave, DIED, EMIGRATED))
+            c = np.clip(cross, frm, until)
+            new_ids, new_from = [], []
+            # immigrants of the same sex and exact age, and births: a Poisson number on each
+            # side of the age-group birthday, at times spread evenly within it
+            fem = sx == FEMALE
+            for lo, hi, gg in ((frm, c, g), (c, until, g1)):
+                span = hi - lo
+                host = np.repeat(np.arange(m), rng.poisson(np.maximum(nu[sx, gg], 0.0) * span))
+                ta = lo[host] + rng.random(len(host)) * span[host]
+                imm = store.add(sx[host].astype(np.int8), b[host].astype(np.int32),
+                                np.full(len(host), -1), IMMIGRATED, k, tb[host], ta)
+                f["immigrants"] += np.bincount(sx[host], minlength=2)
+                new_ids.append(imm), new_from.append(ta)
+                host = np.repeat(np.arange(m), rng.poisson(np.where(fem, F[gg] * span, 0.0)))
+                tt = lo[host] + rng.random(len(host)) * span[host]
+                bsex = (rng.random(len(host)) >= girls).astype(np.int8)
+                baby = store.add(bsex, np.full(len(host), k, np.int32), ids[host], BORN, k, tt, tt)
+                f["births"] += np.bincount(bsex.astype(np.intp), minlength=2)
+                f["births_age"] += np.bincount(gg[host], minlength=G)
+                new_ids.append(baby), new_from.append(tt)
+            for what, key in ((DIED, "deaths"), (EMIGRATED, "emigrants")):
+                gone = how == what
+                store.exit[ids[gone]] = what
+                store.exit_int[ids[gone]] = k
+                store.t_exit[ids[gone]] = until[gone]
+                f[key] += np.bincount(sx[gone], minlength=2)
+            stay.append(ids[how == ALIVE])
+            ids, frm = np.concatenate(new_ids), np.concatenate(new_from)
 
-        # adult immigrants: same sex and cohort as the person who "brought" them
-        hosts = np.repeat(np.arange(len(alive)), extra)
-        nI = len(hosts)
-        imm = store.add(sex=sx[hosts].astype(np.int8), birth=store.birth[alive][hosts],
-                        mother=np.full(nI, -1), entry=np.full(nI, IMMIGRATED),
-                        entry_int=np.full(nI, k), exit=np.full(nI, ALIVE),
-                        exit_int=np.full(nI, -1))
-
-        # births: at age g by women present at t; at age g+1 by women present at t+n
-        fem = sx == FEMALE
-        bA = np.zeros(len(alive), np.intp)
-        bA[fem] = rng.poisson(half * F[g[fem]]).astype(np.intp)
-        endw = fem & stay
-        bB = np.zeros(len(alive), np.intp)
-        bB[endw] = rng.poisson(half * F[gn[endw]]).astype(np.intp)
-        ifem = sx[hosts] == FEMALE
-        bI = np.zeros(nI, np.intp)
-        bI[ifem] = rng.poisson(half * F[gn[hosts][ifem]]).astype(np.intp)
-        mothers = np.concatenate([np.repeat(alive, bA + bB), np.repeat(imm, bI)])
-        births_age = (np.bincount(g, weights=bA, minlength=G)
-                      + np.bincount(gn, weights=bB, minlength=G)
-                      + np.bincount(gn[hosts], weights=bI, minlength=G))
-
-        B = len(mothers)
-        bsex = (rng.random(B) >= p[FEMALE]).astype(np.int8)
-        bsx = bsex.astype(np.intp)
-        bsurv = rng.random(B) < b[bsx]
-        bstay, bextra = _migrate(rng, m0[bsx])
-        bstay &= bsurv
-        bextra[~bsurv] = 0
-        bemig = bsurv & ~bstay
-        exit_b = np.where(~bsurv, DIED, np.where(bemig, EMIGRATED, ALIVE)).astype(np.int8)
-        new = store.add(sex=bsex, birth=np.full(B, k), mother=mothers, entry=np.full(B, BORN),
-                        entry_int=np.full(B, k), exit=exit_b,
-                        exit_int=np.where(exit_b == ALIVE, -1, k))
-        ihosts = np.repeat(np.arange(B), bextra)
-        nIb = len(ihosts)
-        imm0 = store.add(sex=bsex[ihosts], birth=np.full(nIb, k), mother=np.full(nIb, -1),
-                         entry=np.full(nIb, IMMIGRATED), entry_int=np.full(nIb, k),
-                         exit=np.full(nIb, ALIVE), exit_int=np.full(nIb, -1))
-
-        dead = alive[~surv]
-        gone = alive[emig]
-        store.exit[dead], store.exit_int[dead] = DIED, k
-        store.exit[gone], store.exit_int[gone] = EMIGRATED, k
-
-        flows["births"][k] = np.bincount(bsx, minlength=2)
-        flows["births_age"][k] = births_age
-        flows["deaths"][k] = (np.bincount(sx[~surv], minlength=2)
-                              + np.bincount(bsx[~bsurv], minlength=2))
-        flows["immigrants"][k] = (np.bincount(sx[hosts], minlength=2)
-                                  + np.bincount(bsx[ihosts], minlength=2))
-        flows["emigrants"][k] = (np.bincount(sx[emig], minlength=2)
-                                 + np.bincount(bsx[bemig], minlength=2))
-
-        alive = np.concatenate([alive[stay], imm, new[exit_b == ALIVE], imm0])
-        g1 = np.minimum(k - store.birth[alive], G - 1).astype(np.intp)
-        counts[k + 1] = np.bincount(store.sex[alive].astype(np.intp) * G + g1,
+        alive = np.concatenate(stay)
+        for key in flows:
+            flows[key][k] = f[key]
+        g_end = np.minimum(k - store.birth[alive].astype(np.int64), last).astype(np.intp)
+        counts[k + 1] = np.bincount(store.sex[alive].astype(np.intp) * G + g_end,
                                     minlength=2 * G).reshape(2, G)
         if len(alive) > max_alive:
             truncated = True

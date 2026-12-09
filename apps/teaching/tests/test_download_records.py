@@ -164,7 +164,7 @@ def test_schedules_record_files_and_nudges():
     assert rows[("Fertility", "File")] == "my fertility.csv"
     assert rows[("Fertility", "Sex ratio at birth (males per female)")] == "1.06"
     assert rows[("Fertility", "Nudges (clicks; each 0.01 births per woman-year)")] == "25-29: +3"
-    assert rows[("Mortality", "Level (component 1)")] == "-1.5"
+    assert rows[("Mortality", "Level")] == "-1.5"
     assert rows[("Mortality", "Nudges (clicks; each x1.1 or /1.1)")] == "0-4: +2; 20-24: F -1"
     # "My own file" with no file chosen yet: the sliders' schedule is used, and recorded
     assert rows[("Migration", "Schedule from")] == "model (sliders)"
@@ -233,7 +233,7 @@ def test_projection_csv_is_a_zip_with_its_readme(proj):
         data, fmt = k[0], k[-1]
         if fmt != "csv" or data in ("all", "spehr"):
             continue
-        base = f"popsim_{data}" + ("_run2" if data in ("micro", "events") or
+        base = f"popsims_{data}" + ("_run2" if data in ("micro", "events") or
                                    data.startswith(("obs_", "spehr_")) else "")
         assert fname == f"{base}_csv.zip", data
         files = unzip(blob)
@@ -271,7 +271,7 @@ def test_projection_everything(proj):
     files = unzip(blob)
     names = ["summary_projection", "summary_runs", "counts_projection", "counts_runs", "inputs",
              "lifetables"]
-    assert fname == "popsim_all_csv.zip"
+    assert fname == "popsims_all_csv.zip"
     assert list(files) == [f"{k}.csv" for k in names] + ["README.txt"]
     readme = files["README.txt"].decode()
     for k in names:
@@ -281,21 +281,21 @@ def test_projection_everything(proj):
     assert not re.search(r"(^|,)-0(\.0)?(,|$)", files["inputs.csv"].decode(), re.M)
     # text: the same, as fixed-width files
     fname, blob = proj[("all", "txt")]
-    assert fname == "popsim_all_txt.zip"
+    assert fname == "popsims_all_txt.zip"
     assert list(unzip(blob)) == [f"{k}.txt" for k in names] + ["README.txt"]
     assert " -0 " not in unzip(blob)["inputs.txt"].decode()
-    assert list(unzip(proj[("micro", "txt")][1])) == ["popsim_micro_run2.txt", "README.txt"]
+    assert list(unzip(proj[("micro", "txt")][1])) == ["popsims_micro_run2.txt", "README.txt"]
 
 
 def test_projection_workbook_and_json_hold_the_two_tables(proj):
     fname, blob = proj[("all", "xlsx")]
-    assert fname == "popsim_all.xlsx"
+    assert fname == "popsims_all.xlsx"
     wb = openpyxl.load_workbook(io.BytesIO(blob), read_only=True)
     assert wb.sheetnames[0] == "summary_projection" and wb.sheetnames[-2:] == [
         "Run_Settings", "Data_Dictionary"]
     sheet = {n: [[c.value for c in r] for r in wb[n].iter_rows()] for n in wb.sheetnames[-2:]}
     fname, blob = proj[("all", "json")]
-    assert fname == "popsim_all.json"
+    assert fname == "popsims_all.json"
     js = json.loads(blob)
     assert list(js)[-2:] == ["Run_Settings", "Data_Dictionary"]
     for settings, dic, columns in (
@@ -324,7 +324,7 @@ def sheet_cols(wb, name):
 
 def test_projection_spehr_database(proj):
     fname, blob = proj[("spehr", "observed", "duckdb")]
-    assert fname == "popsim_spehr_run2_observed.duckdb"
+    assert fname == "popsims_spehr_run2_observed.duckdb"
     s = table_settings(duck(blob, 'SELECT * FROM "Run_Settings"'))
     assert s["Made by"] == MADE_BY and s["Random seed"] == "7" and s["Run in this file"] == "2"
     assert s["Rounds per year"] == "3" and s["Periods (AD_Time_Intervals)"].startswith("Whole")
@@ -342,7 +342,7 @@ def test_projection_spehr_database(proj):
     assert dictionary.PERSON_ID in {r[2] for r in dic if r[0] == "A_Observed_Episodes"}
 
     fname, blob = proj[("spehr", "both", "csv")]
-    assert fname == "popsim_spehr_run2_both_csv.zip"
+    assert fname == "popsims_spehr_run2_both_csv.zip"
     files = unzip(blob)
     readme = files["README.txt"].decode()
     for db in ("truth", "observed"):
@@ -355,7 +355,7 @@ def test_projection_spehr_database(proj):
     assert "Person_Key" in readme and setting(readme, "Random seed") == "7"
 
     fname, blob = proj[("spehr", "truth", "json")]
-    assert fname == "popsim_spehr_run2_truth.json"
+    assert fname == "popsims_spehr_run2_truth.json"
     js = json.loads(blob)
     assert list(js)[-2:] == ["Run_Settings", "Data_Dictionary"]
     assert js["Run_Settings"]["Value"][0] == MADE_BY
@@ -432,7 +432,7 @@ def test_mystery_population_is_not_given_away():
                         code="student42")
     for text in texts(hidden):
         assert "student42" in text and "hidden" in text
-        assert "Total fertility rate" not in text and "Level (component 1)" not in text
+        assert "Total fertility rate" not in text and not re.search(r"^\s+Level\s\s", text, re.M)
         assert not any(s in text for s in secret)
     shown = projection(T1, formats=("csv", "json"), spehr=False, mystery=True,
                        code="student42", reveal=True)
@@ -467,9 +467,16 @@ def spehs(when, period="1", tables=KEYS, databases=True, **more):
         ts.set_inputs(ps_db="both", ps_tab="partners", ps_tfmt="json")
         out[("partners", "both")] = download(ts, "ps_tdl")
         for db, fmt in (("observed", "duckdb"), ("both", "duckdb"), ("truth", "json"),
-                        ("both", "csv"), ("observed", "graphml")) if databases else ():
+                        ("both", "csv")) if databases else ():
             ts.set_inputs(ps_db=db, ps_fmt=fmt)
             out[("db", db, fmt)] = download(ts, "ps_dl")
+        if databases:
+            # the network has its own button since 2026-12-09 (it was a "format" of the
+            # database: the UI audit, SP-11), and Export has the year-by-year table (D6)
+            ts.set_inputs(ps_db="observed", ps_fmt="duckdb")
+            out[("db", "observed", "graphml")] = download(ts, "ps_net")
+            ts.set_inputs(ps_db="both")
+            out[("yearly", "both")] = download(ts, "ps_ydb")
         assert ts.is_ok, ts.error
         return out
 
@@ -487,10 +494,10 @@ def spehs_settings(text):
     assert setting(text, "HIV at the start, ages 15-49 (%; each person by chance)") == "12"
     # in the slider's unit, a scenario's lever's too (it was "0.00015" a month, or "off")
     assert setting(text, "Infection from outside (per 10,000 a month, ages 15-48)") == "2.5"
-    # the rates SPEHS took are by single years of age, whatever the projection's age groups
+    # SPEHS's own rates, by single years of age
     assert setting(text, "Age groups of the rates (years)") == "1"
-    assert setting(text, "Background mortality") == "Gwembe (SPEHS)"
-    assert setting(text, "Migration") == "from Projection & forecast (below)"
+    assert setting(text, "Background mortality") == "Gwembe table (the model's own)"
+    assert setting(text, "Migration") == "from the inputs (below)"
     assert setting(text, "Peak out-migration rate (per 1,000 per year)") == "15"
     assert setting(text, "Calendar date of year 0") == "2020-01-01"
 
@@ -500,10 +507,10 @@ def test_spehs_tables_are_zips_with_their_readme(run):
         table = study.KEY_TABLES[t]
         for db in ("observed", "truth"):
             fname, blob = run[(t, db)]
-            assert fname == f"spehs_{db}_{t}_csv.zip"
+            assert fname == f"popsims_spehs_{db}_{t}_csv.zip"
             files = unzip(blob)
-            assert list(files) == [f"spehs_{db}_{t}.csv", "README.txt"]
-            cols = rows(files[f"spehs_{db}_{t}.csv"])[0]
+            assert list(files) == [f"popsims_spehs_{db}_{t}.csv", "README.txt"]
+            cols = rows(files[f"popsims_spehs_{db}_{t}.csv"])[0]
             described(table, cols)
             assert cols == dictionary.columns(table), table
             readme = files["README.txt"].decode()
@@ -520,17 +527,17 @@ def test_spehs_tables_are_zips_with_their_readme(run):
     assert "use the Female rows only" in " ".join(
         unzip(run[("rates", "observed")][1])["README.txt"].decode().split())
     fname, blob = run[("partners", "both")]
-    assert fname == "spehs_partners_json.zip"
+    assert fname == "popsims_spehs_partners_json.zip"
     files = unzip(blob)
-    assert list(files) == ["spehs_observed_partners.json", "spehs_truth_partners.json",
+    assert list(files) == ["popsims_spehs_observed_partners.json", "popsims_spehs_truth_partners.json",
                            "README.txt"]
-    assert isinstance(json.loads(files["spehs_truth_partners.json"]), list)
+    assert isinstance(json.loads(files["popsims_spehs_truth_partners.json"]), list)
 
 
 def test_spehs_person_id_differs_and_person_key_matches(run):
     """What the dictionary says of Person_ID and Person_Key (review B's finding 9)."""
     def people(db):
-        r = rows(unzip(run[("intervals", db)][1])[f"spehs_{db}_intervals.csv"])
+        r = rows(unzip(run[("intervals", db)][1])[f"popsims_spehs_{db}_intervals.csv"])
         i, k, dob = (r[0].index(c) for c in ("Person_ID", "Person_Key", "DOB"))
         return {x[k]: (x[i], x[dob]) for x in r[1:]}
 
@@ -544,20 +551,30 @@ def test_spehs_person_id_differs_and_person_key_matches(run):
 def test_spehs_year_by_year(run):
     for db, key in (("truth", "yearly_truth"), ("observed", "yearly_observed")):
         fname, blob = run[("yearly", db)]
-        assert fname == f"spehs_year_by_year_{db}_csv.zip"
+        assert fname == f"popsims_spehs_year_by_year_{db}_csv.zip"
         files = unzip(blob)
-        assert list(files) == [f"spehs_year_by_year_{db}.csv", "README.txt"]
-        cols = rows(files[f"spehs_year_by_year_{db}.csv"])[0]
+        assert list(files) == [f"popsims_spehs_year_by_year_{db}.csv", "README.txt"]
+        cols = rows(files[f"popsims_spehs_year_by_year_{db}.csv"])[0]
         described(key, cols)
         assert cols == dictionary.columns(key)
         readme = files["README.txt"].decode()
         spehs_settings(readme)
         assert setting(readme, "Periods (AD_Time_Intervals)") == "1 year (always, for this table)"
+    # Export's copy (the UI audit, D6): for its database choice, here both, the same two tables
+    fname, blob = run[("yearly", "both")]
+    assert fname == "popsims_spehs_year_by_year_both_csv.zip"
+    files = unzip(blob)
+    assert list(files) == ["popsims_spehs_year_by_year_truth.csv",
+                           "popsims_spehs_year_by_year_observed.csv", "README.txt"]
+    for db in ("truth", "observed"):
+        name = f"popsims_spehs_year_by_year_{db}.csv"
+        assert files[name] == unzip(run[("yearly", db)][1])[name], db
+    described("yearly_truth", rows(files["popsims_spehs_year_by_year_truth.csv"])[0])
 
 
 def test_spehs_databases(run):
     fname, blob = run[("db", "observed", "duckdb")]
-    assert fname == "spehs_observed.duckdb"
+    assert fname == "popsims_spehs_observed.duckdb"
     s = table_settings(duck(blob, 'SELECT * FROM "Run_Settings"'))
     assert s["Made by"] == MADE_BY and s["Random seed"] == "7" and s["Years recorded"] == "6"
     assert s["Consent to an HIV test (%)"] == "75"
@@ -573,15 +590,15 @@ def test_spehs_databases(run):
             assert have.get((t, c)), (t, c)
 
     fname, blob = run[("db", "both", "duckdb")]
-    assert fname == "spehs_both_duckdb.zip"
+    assert fname == "popsims_spehs_both_duckdb.zip"
     files = unzip(blob)
-    assert list(files) == ["spehs_observed.duckdb", "spehs_truth.duckdb", "README.txt"]
+    assert list(files) == ["popsims_spehs_observed.duckdb", "popsims_spehs_truth.duckdb", "README.txt"]
     spehs_settings(files["README.txt"].decode())
-    assert duck(files["spehs_truth.duckdb"], 'SELECT "Value" FROM "Run_Settings" LIMIT 1') \
+    assert duck(files["popsims_spehs_truth.duckdb"], 'SELECT "Value" FROM "Run_Settings" LIMIT 1') \
         == [(MADE_BY,)]
 
     fname, blob = run[("db", "truth", "json")]
-    assert fname == "spehs_truth.json"
+    assert fname == "popsims_spehs_truth.json"
     js = json.loads(blob)
     assert list(js)[-2:] == ["Run_Settings", "Data_Dictionary"]
     d = js["Data_Dictionary"]
@@ -594,17 +611,17 @@ def test_spehs_databases(run):
             assert list(tab) == dictionary.columns(t), t
 
     fname, blob = run[("db", "both", "csv")]
-    assert fname == "spehs_both_csv.zip"
+    assert fname == "popsims_spehs_both_csv.zip"
     files = unzip(blob)
     assert {"observed/Run_Settings.csv", "truth/Data_Dictionary.csv", "observed/A_Rounds.csv",
             "README.txt"} <= set(files)
     spehs_settings(files["README.txt"].decode())
 
     fname, blob = run[("db", "observed", "graphml")]
-    assert fname == "spehs_observed_graphml.zip"
+    assert fname == "popsims_spehs_observed_graphml.zip"
     files = unzip(blob)
-    assert list(files) == ["spehs_observed.graphml", "README.txt"]
-    assert files["spehs_observed.graphml"].startswith(b"<?xml")
+    assert list(files) == ["popsims_spehs_observed.graphml", "README.txt"]
+    assert files["popsims_spehs_observed.graphml"].startswith(b"<?xml")
     readme = files["README.txt"].decode()
     spehs_settings(readme)
     assert "person_key" in readme and "union_id" in readme
@@ -636,14 +653,16 @@ def test_spehs_twice_is_the_same_but_for_the_date(run):
                 assert a[f] == b[f], (k, f)
 
 
-def test_spehs_mystery_mortality_is_not_given_away():
+def test_a_mystery_population_does_not_reach_spehs():
+    """SPEHS took a mystery population's mortality, and its record had to hide it (the audit of
+    inputs, 2026-12-08). Since 2026-12-09 SPEHS's mortality is its own page's."""
     spec, name = mystery.mystery_pick("student42")
     out = spehs(T1, tables=("rates",), databases=False, mystery=True, code="student42",
-                ps_mort="tab")
+                sm_src="model", sm_zm1=1.5)
     readme = unzip(out[("rates", "truth")][1])["README.txt"].decode()
-    assert setting(readme, "Background mortality") == "from Projection & forecast (below)"
-    assert setting(readme, "Mystery code") == "student42" and "hidden" in readme
-    assert name not in readme and f"{spec['zm1']:.10g}" not in readme
+    assert setting(readme, "Background mortality") == "from the inputs (below)"
+    assert setting(readme, "Level") == "1.5"
+    assert "Mystery" not in readme and "student42" not in readme and name not in readme
 
 
 def test_period_start_tables_are_empty_only_in_the_observed_first_period(run):
@@ -687,10 +706,10 @@ def scenarios(when):
 
 def test_scenarios_download():
     fname, blob = scenarios(T1)
-    assert fname == "spehs_scenarios_by_year_csv.zip"
+    assert fname == "popsims_spehs_scenarios_by_year_csv.zip"
     files = unzip(blob)
-    assert list(files) == ["spehs_scenarios_by_year.csv", "README.txt"]
-    r = rows(files["spehs_scenarios_by_year.csv"])
+    assert list(files) == ["popsims_spehs_scenarios_by_year.csv", "README.txt"]
+    r = rows(files["popsims_spehs_scenarios_by_year.csv"])
     cols = r[0]
     described("scenarios", cols)
     assert cols == dictionary.columns("scenarios")
@@ -731,5 +750,5 @@ def test_scenarios_download():
     assert setting(readme, "Calendar date of year 0") == "2025-01-01"
     assert scenarios(T1) == (fname, blob)
     later = unzip(scenarios(T2)[1])
-    assert later["spehs_scenarios_by_year.csv"] == files["spehs_scenarios_by_year.csv"]
+    assert later["popsims_spehs_scenarios_by_year.csv"] == files["popsims_spehs_scenarios_by_year.csv"]
     assert without_date(later["README.txt"].decode()) == without_date(readme)

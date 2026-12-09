@@ -1,7 +1,10 @@
 """The Guide section: how to use the app, and how its simulators and their observation work.
 
-A page for each part of the app (common.PAGES), each a list of topics with a list of them at
-its top. What is here, and where each fact comes from:
+A page for each part of the app (common.PAGES), each a list of topics, with a list of them beside
+it that stays in view. A section's page takes the section's pages in the app's order, then "How it
+works" (HOW: what is behind the pages); Observation & HDSS holds what the two HDSSs share, and
+SPEHR & downloads lists every download (Sam's decision 7, 2026-12-09). What is here, and where
+each fact comes from:
 
 - **A topic on one of the app's pages** (`Topic.page`, a key of guides.TABS) opens with a link
   that shows the page, the page's help (help.py holds the one copy) and its guided example.
@@ -26,30 +29,52 @@ import guide_parts
 import guides
 import help
 import svd_components
-from common import (DB_LIMIT_GB, IN_BROWSER, MAX_ALIVE, MAX_KEEP_MICRO, PAGES, PAPER_FILE, PF, PG,
-                    PS, WWW, goto, where)
+from common import (DB_LIMIT_GB, IN_BROWSER, MAX_ALIVE, MAX_KEEP_MICRO, PAGES, PAPER_FILE,
+                    PAPER_TITLE, PAPER_URL, PF, PG, PS, WWW, goto, where)
 
 _I = svd_components.INFO
 PAPER = WWW / PAPER_FILE
-PAPER_TITLE = ("The popsims simulators: the cohort-component projection, the stochastic "
-               "forecast, and SPEHS")
-REPOSITORY = "https://github.com/sinafala/popsims"
 
 
 @dataclass(frozen=True)
 class Topic:
     """One topic of a Guide page: its `key` (the anchor, unique in the Guide), `title`, Markdown
-    `text`, and `page`: the key (guides.TABS) of the app's page it describes, if it is one."""
+    `text`, and `page`: the key (guides.TABS) of the app's page it describes, if it is one; or
+    `help`: the key of a page with Help and no guided example (help.HELP_ONLY). Either way the
+    topic prints the page's Help, and its text adds only what the Help does not say (the UI
+    audit, X-8: the topics restated it)."""
 
     key: str
     title: str
     text: str
     page: str | None = None
+    help: str | None = None
+
+    @property
+    def help_key(self):
+        return self.page or self.help
 
 
 # ----------------------------------------------------------------------------- Start here
 
 _START = (
+    Topic("first", "A first session", """
+1. Open **Projection & forecast › Fertility** and press the green **▶ Guided example**. It sets
+   the page's inputs step by step and explains what you see, with the numbers on your screen.
+2. Do the same on **Mortality** and **Migration**: the three schedules are all the projection
+   and the forecast need.
+3. Open **Results**. Black is the projection; blue lines are forecast runs. Try a starting
+   population of 100 people, then 100,000, and see how far the runs wander.
+4. Open **Observation**: an HDSS watches one forecast run. Lower the share of people found in
+   a round and see which rates suffer.
+5. Open **SPEHS › One run** and press **Run SPEHS**; then **Scenarios**, to change behaviour
+   and see what HIV does.
+
+The guided examples, in a good order for a first visit (each link opens the page and starts
+its example):
+
+{guides}
+"""),
     Topic("what", "What popsims is", """
 popsims has three simulators of a population, and one way of observing them.
 
@@ -65,11 +90,16 @@ popsims has three simulators of a population, and one way of observing them.
 forecast run (Projection & forecast › Observation) or a SPEHS simulation (SPEHS › One run) as a
 field team would: in rounds of visits that find most people but not all, learning of births,
 deaths and moves only after they happen. The app keeps both the **complete history** (what
-happened: "truth") and the **record** (what the HDSS wrote down), so you can compare a rate
-three ways: the input, the truth and the record.
+happened, sometimes called the "truth") and the **HDSS record** (what the HDSS wrote down), so
+you can compare a rate three ways: the input, the complete history and the record.
+
+**SPEHS and SPEHR differ by one letter.** SPEHS, the Structured Population Event History
+Simulator, is the simulator of Clark's dissertation (2001). SPEHR, the Structured Population
+Event History Register (Clark 2006), is the form of the databases a run writes: the complete history and the record each make one (SPEHR &
+downloads).
 """),
     Topic("layout", "How the app is laid out", """
-The bar at the top has a **section** for each simulator, then Guide, Settings and About. A
+The bar at the top has a **section** for each simulator, then Guide, Save & load and About. A
 section has a
 row of **pages**, and a page can have **views** (the tabs inside it). This Guide writes a page
 as "Projection & forecast › Mortality".
@@ -79,36 +109,21 @@ as "Projection & forecast › Mortality".
   HDSS watching one forecast run) and **Export**. One sidebar holds the settings all six pages
   share, and the forecast's Run button.
 - **SPEHS:** **One run** runs the simulation and observes it with a simulated HDSS, with views
-  of the results and an export; **Scenarios** runs two settings of it, A and B, side by side.
-  Each page has its own sidebar and Run button.
-- **Guide:** this text, a page for each part of the app.
-- **Settings:** save every setting of the two sections to one file, and load a saved file
+  of the results and an export; **Scenarios** runs two settings of it, A and B, side by side,
+  each page with its own sidebar and Run button; **Mortality & migration inputs** sets the
+  background mortality and migration that both use.
+- **Guide:** this text, a page for each part of the app. A section's page takes its pages in
+  the app's order, then how they work; its list of topics stays in view beside it.
+- **Save & load:** save every setting of the two sections to one file, and load a saved file
   (below, "Saving and loading settings").
 - **About:** who made the app, how to cite it, its licences, and what this copy runs on.
 
-**A sidebar belongs to the Run button at its top** and sits inside its own section: nothing in
-Projection & forecast's sidebar changes a SPEHS run, with two exceptions that SPEHS's sidebars
-name. SPEHS can use two of Projection & forecast's pages: **Migration** (on by default) and
-**Mortality** (if chosen as its background mortality). Its sidebars say which, with a link to
-each page. It takes their rates by single years of age, after the ▲▼ changes, whatever
-"Age groups and time step" is. It never uses Fertility: SPEHS makes its own births, and
-nothing on that page can change or stop a SPEHS run.
-"""),
-    Topic("first", "A first session", """
-1. Open **Projection & forecast › Fertility** and press the green **▶ Guided example**. It sets
-   the page's inputs step by step and explains what you see, with the numbers on your screen.
-2. Do the same on **Mortality** and **Migration**: the three schedules are all the projection
-   and the forecast need.
-3. Open **Results**. Black is the projection; blue lines are forecast runs. Try a starting
-   population of 100 people, then 100,000, and see how far the runs wander.
-4. Open **Observation**: an HDSS watches one forecast run. Lower the share of people found in
-   a round and see which rates suffer.
-5. Open **SPEHS › One run** and press **Run SPEHS**; then **Scenarios**, to change behaviour
-   and see what HIV does.
-
-The guided examples, in a good order for a first visit:
-
-{guides}
+**Each sidebar holds the settings of its section (Projection & forecast) or its page (One run,
+Scenarios), with its Run button.** The two sections are separate: nothing in Projection & forecast changes or stops a SPEHS run. SPEHS's
+background mortality and migration are on its own page, **SPEHS › Mortality & migration
+inputs**, which decides them for One run and Scenarios alike, with the same models as
+Projection & forecast's Mortality and Migration but sliders of their own. One run's and
+Scenarios' sidebars say what they take from it, with a link to the page.
 """),
     Topic("pagetools", "On every page: the summary, the guided example and Help", """
 Each working page opens with a line on what it does, a green **▶ Guided example** button and a
@@ -117,8 +132,9 @@ folded **Help** (how to use the page, how to read it, and its limits).
 - A guided example sets the page's inputs step by step and explains what the page then shows.
   **Back** and **Next** move between the steps; **Leave the guide** keeps the last step's
   settings, to go on from there.
-- A guide sets every input it uses, on its page and the others, and clears the ▲▼ nudges. So
-  starting a guide replaces what you had set.
+- A guide sets every input it uses, on its page and the others; Projection & forecast's guides
+  also clear the ▲▼ nudges (SPEHS has none). So starting a guide replaces what you had set, as
+  its first step says.
 - Where a guide needs a run (SPEHS, Scenarios), it presses Run for you and waits.
 """),
     Topic("reading", "Reading the figures: colours, lines and names", """
@@ -129,22 +145,27 @@ Every figure has a legend. These rules hold throughout.
 | Everywhere | Orange and blue | Women and men, wherever a figure separates the sexes |
 | The schedule pages | Thick line | The schedule from the sliders or the file |
 | | Thinner, paler line | The schedule after your ▲▼ nudges: what the projection and the forecast use |
+| | Thick black (Migration) | The net rate, in − out: the only migration the projection and the forecast use |
+| | Broken lines; thin lines (a page set to Changes) | The last step; the steps between |
 | Results | Black | The projection |
 | | Blue | Forecast runs (thin lines), their mean (dashed) and the band of their middle 90% (with 10 runs or more) |
 | Observation, SPEHS | Thick black | An input, drawn for comparison |
-| | Grey or black; **dashed** where colour shows sex | The complete history: what happened |
-| | Blue; **solid** where colour shows sex | What the HDSS recorded |
-| Scenarios | Blue and orange | Scenario A and scenario B: the line is the mean of the runs, the band their range |
+| | Grey or black, **dashed** where the record is beside it | The complete history: what happened |
+| | Blue, **solid** | The HDSS record |
+| | Grey symbols (Lexis diagrams) | What the HDSS missed: a visit that did not find the person, a death or a move out not recorded |
+| Scenarios | Teal and violet | Scenario A and scenario B: the line is the mean of the runs, the band their range |
 | | Red and blue surface | B − A: red where B is higher, blue where it is lower |
 
-**Two names for each side.** The app calls what happened the *complete history* or the
-*truth*, and what the HDSS wrote down the *record*, *recorded* or *observed*; on the HIV
-figures the record is the *serosurvey*.
+**One name for each side.** The app calls what happened the *complete history* and what the
+HDSS wrote down the *HDSS record* (*Recorded* in a short legend; on the HIV figures, the
+*serosurvey*). Time inside the record is *observed* time. SPEHR's tables keep their names in
+both databases (A_Observed_Episodes holds the complete history too), and the downloads' file
+names say *truth* and *observed*.
 
-**Time.** Results, Observation and the Overview of SPEHS count years since the start. The
-by-year figures and tables of SPEHS use calendar years, from the "Calendar date of year 0";
-counts "on a date" there are on 1 January. Rates are per person-year unless a figure says per
-1,000. The 3D surfaces can be dragged to rotate.
+**Time.** Projection & forecast (Results, Observation) counts years since the start. SPEHS
+uses calendar years on every figure and table, from One run's "Calendar date of year 0"
+(Scenarios: 1 January 2025); counts "on a date" there are on 1 January. Rates are per
+person-year unless a figure says per 1,000. The 3D surfaces can be dragged to rotate.
 """),
     Topic("seeds", "Seeds: the same run again", """
 Every source of chance starts from a **seed**, a whole number you can set. The same seed and
@@ -153,8 +174,8 @@ share results: give everyone the settings and the seed.
 
 - The forecast's runs use the seed in Projection & forecast's sidebar; run *k* always gets the
   same random numbers, whatever the number of runs.
-- The exact dates of a forecast run's events, and the HDSS's fieldwork, use random numbers of
-  their own: they never change the runs.
+- A forecast run draws the exact times of its events itself, as it goes. The HDSS's fieldwork
+  uses random numbers of its own, so observing a run never changes it.
 - A SPEHS simulation has its seed. Its HDSS draws random numbers of its own, set by the same
   seed, so changing the fieldwork observes the same population again and never changes it.
 - Scenarios A and B use the same seeds, run for run, so their difference comes from the levers
@@ -163,29 +184,14 @@ share results: give everyone the settings and the seed.
 Every download records its seeds and settings.
 """),
     Topic("settings", "Saving and loading settings", """
-**Settings** (in the bar at the top) saves every setting of the two sections to one small
-file, `popsims_settings.json`, and loads a saved file: the sidebars, the three schedule pages
-with their ▲▼ changes, Results, Observation, One run and Scenarios. With the same settings and
-seeds the runs are the same, so a file is a way to carry on later, or to hand a class the same
-starting point.
+**Save & load**, in the bar at the top, is the page for this. It says:
 
-- **Loading runs nothing by itself,** except what always follows the inputs: the projection,
-  and the forecast while "Re-run when inputs change" is on. SPEHS and Scenarios wait for their
-  Run buttons.
-- **A schedule file of your own is not in a settings file.** Loading names the page that needs
-  its file chosen again; until then that page's sliders make the schedule.
-- **A mystery population loads hidden.**
-- **The choices offered only after a run** (the run observed, a year, a period) are not
-  settings: they start as they do after any run.
-- A value a copy of the app cannot take (the browser version's limits are lower) is left as it
-  was, and the page says which.
-
-{downloads:settings}
+{settings_what}
 
 {controls:settings}
 
 A settings file is not the record of a result: every download carries the settings that made
-it (SPEHR & downloads, "What every download carries").
+it ([Every download](#gd-sr-downloads)).
 """),
     Topic("versions", "The desktop program and the browser version", """
 The app runs as a desktop program and in a browser (Shinylive: the same code, compiled to
@@ -229,71 +235,169 @@ run person by person, with chance).
 - **Migration:** out-migration and in-migration rates by age and sex, per resident
   person-year, with the same Rogers–Castro age shape. The projection and the forecast use
   the net rate `nNx` = in − out; equal rates (the default) make a closed population for them.
-  SPEHS uses both rates.
+  (SPEHS has its own rates, and uses both: SPEHS › Mortality & migration inputs.)
 
-Each schedule comes from a model with sliders, or from your own CSV file. The ▲▼ buttons
-under each five-year age group nudge the schedule by hand. Each click changes the rate by 10%
-for mortality, by 0.01 births per woman-year for fertility, and by 1 per 1,000 per year for
-migration.
-
-- The **thick line** is the schedule from the sliders or file.
-- The **thin line** (grey for fertility, paler for mortality and migration) is the nudged
-  schedule, and it is what the projection and the forecast use.
+Each schedule comes from a model with sliders, or from your own CSV file, and the ▲▼ buttons
+under its plot nudge one age group by hand. How much a click changes, and what each line of a
+plot is, are under [Fertility](#gd-pf-fertility), [Mortality](#gd-pf-mortality) and
+[Migration](#gd-pf-migration), as in each page's Help.
 
 Age groups and time steps are both *n* years wide (1 or 5), with an open group at 100+. The
-rates stay fixed over the whole projection.
+rates stay fixed over the whole projection, unless a page is set to change
+([Inputs that change over the projection](#gd-pf-over-time)).
 """),
     Topic("pf-sidebar", "The sidebar: settings for all six pages", """
 The sidebar sets the projection and the forecast themselves. The projection follows every
 change at once; the forecast runs again when you press its button, or by itself if
-**Re-run when inputs change** is on.
+**Re-run when inputs change** is on. A line at the top of Results and of Observation says
+whether the forecast runs are up to date with the inputs.
 
 {controls:pf_sidebar}
 
-**Under the controls.**
+**Beside the controls.**
 
-- A yellow note says when the inputs have changed since the forecast last ran, or how many
-  runs stopped early because more than {max_alive} people were alive.
-- **Implied by the inputs** gives what the three schedules, after nudges, mean together: the
-  total fertility rate (TFR); the net reproduction rate (NRR: the daughters a newborn girl
-  would have, allowing for mortality); the mean age of childbearing; life expectancy at birth
-  (e0) for women and men; and the growth rate the population settles to in the long run,
-  without migration (the intrinsic rate r) and with it.
+- A yellow note under the forecast's settings says when the inputs have changed since the
+  forecast last ran, or how many runs stopped early because more than {max_alive} people were
+  alive.
+- **Implied by the inputs**, under the projection's settings, gives what the three schedules,
+  after nudges, mean together: the total fertility rate (TFR); the net reproduction rate (NRR:
+  the daughters a newborn girl would have, allowing for mortality); the mean age of
+  childbearing; life expectancy at birth (e0) for women and men; and the growth rate the
+  population settles to in the long run, without migration (the intrinsic rate r) and with it.
 """),
     Topic("pf-fertility", "Fertility", """
 {controls:fx}
-
-**What the page shows.** The plot draws births per woman a year by the mother's age: the
-thick orange line is the schedule from the sliders or the file, the thinner grey line the
-schedule after nudges; its title gives the TFR of each. The line under it gives, for both, the
-TFR, the mean age of childbearing and the NRR (which also depends on mortality).
-**Download this schedule (CSV)** saves the schedule after nudges, in the form the upload reads.
 """, page="fx"),
     Topic("pf-mortality", "Mortality", """
 {controls:mx}
-
-**What the page shows.** The plot draws death rates by age on a log scale, women in orange
-and men in blue: thick lines for the model or the file, thinner and paler ones after nudges.
-Its title gives life expectancy at birth for each. Under it are the probability of dying before
-age 5, and the **life tables** the projection and the forecast use, by age group and sex: mx
-(the death rate), qx (the probability of dying in the group), lx (the share alive at its start,
-of 1 at birth) and ex (the years still to live). **Download this schedule (CSV)** saves the
-rates after nudges.
 """, page="mx"),
     Topic("pf-migration", "Migration", """
 {controls:nu}
-
-**What the page shows.** In-migration is drawn above zero and out-migration below it (as
-negative numbers), women in orange and men in blue: thick lines for the model or the file,
-paler ones after nudges. The thin black lines are the net rates, in minus out (solid for
-women, dashed for men). The line under the plot gives the long-run growth rate without
-migration and with the net rate. **Download this schedule (CSV)** saves the four rates after
-nudges.
-
-At the start out and in are equal at every age, so the net rate is zero: the projection and
-the forecast then have no migrants at all, and the Observation page has no moves to record.
-Make the two differ to see moves there.
 """, page="nu"),
+    Topic("pf-over-time", "Inputs that change over the projection", """
+Each schedule page has **Over the projection**: *Stays the same* (as the app starts) or
+*Changes*. With *Changes*, the model's few numbers become series, one value for each step, and
+each step's schedule is the model at that step's values. Whole schedules are never
+interpolated: only the numbers that make them (fertility's TFR, timing and spread; mortality's
+three weights; migration's two peak rates).
+
+- **Three forms.** A straight line from the sliders' values (the start) to the values *At the
+  end*, between two years; **a curve you draw** between the same values and years, which
+  starts as the line and bends through up to three knots you place on it and drag (the natural
+  cubic spline through the two ends and the knots); or **values for each step, from a file**.
+  For a file, press **Download the values by step (CSV)**, change the values, and upload it.
+- **How far a value can go.** A curve can go anywhere in its slider's range, the model's own,
+  which a file's values must also keep to. Over that range one value held at an end for 10
+  years moves the population by a third at most; all of them at their ends together can double
+  it every 11 years or halve it every 9, so a population can boom or collapse.
+- **When a value applies.** Rates are constant within a step. A step takes a line or a curve
+  at its middle year, and a file's row from the year the step starts. Before the first of the
+  two years the values are the start's; after the second, the end's.
+- **Nudges** (▲▼) apply at every step, the same clicks.
+- **Not for a file's schedule or a mystery population:** those have no sliders to change, and
+  stay the same.
+- **What follows the change.** The plot draws the first step's schedule, the last step's with
+  broken lines and thin lines between, and stays in view while you draw the curves beside it.
+  The table under it shows the step chosen beside its title (the first until another is
+  chosen); Export's life tables have a block for each change. *Implied by the inputs* in the
+  sidebar gives the first and the last step. The stable starting population is that of the first step's rates. On
+  Results, the Growth rate view draws the long-run growth of each step's own rates: its
+  distance from the growth in that step is the population's momentum. The Rates view draws
+  the input TFR by step, and the pyramid's stable shape is that of the rates at the time shown.
+  A forecast run's exact times follow each step's rates, and on Observation the two rate views
+  draw the input of the first and the last step.
+- **SPEHS is not changed by any of this.** It has its own mortality and migration, on
+  SPEHS › Mortality & migration inputs, and its rates do not change over a run.
+"""),
+    Topic("pf-results", "Results", """
+The page has nine views. The first five draw one measure over time, all the same way: the
+projection, the forecast's runs, their mean and their band. A run that stopped early (more
+than {max_alive} people alive) ends there, and the mean and the band then describe the
+remaining runs.
+
+**The measures.**
+
+| Measure | Definition |
+|---|---|
+| Growth rate | ln(P(t+n)/P(t))/n per step, in % per year |
+| Sex ratio | Males per 100 females |
+| Dependency ratio | 100·(ages 0–14 + 65+)/(ages 15–64), split into child and old-age parts |
+| CBR, CDR, net migration rate | Events in the step per 1,000 person-years, with person-years = n·(P(t)+P(t+n))/2 |
+| TFR | n·Σ births by mother's age group / woman-years in that group. For the projection this is the input TFR exactly once every childbearing age group has women (an age group with no women counts as zero, so with the Young start it rises to the input over the first steps); it wanders around it in forecast runs |
+
+The projection is the forecast's expected value for the numbers of people, births, deaths and
+migrants, up to the projection's own small approximation ([The forecast](#gd-pf-forecast)). A
+rate is a ratio of such numbers, so the mean of the runs' rates is close to the projection's
+rate, not equal to it; in a very small population it can be visibly lower.
+
+**The views.**
+
+{views:res_tabs}
+""", page="res"),
+    Topic("ob-page", "Observation: an HDSS that visits people", """
+Why observe, observed time and what observation does to the results hold for this HDSS and for
+SPEHS's alike: they are on Guide › Observation & HDSS
+([Why observe a simulated population](#gd-ob-why)).
+
+**The rules of the fieldwork.**
+
+- **Rounds.** Round 0 starts on day 0 and is the initial census. A new round starts every
+  1/(rounds per year) years, and its fieldwork lasts the set number of months.
+- **Visits.** The team follows the same route every round, so each person is visited on the
+  same day of each round's fieldwork. A baby born here shares its mother's household and
+  visit day.
+- **Found or not.** Each round gets a chance of being found, drawn evenly between the two
+  limits you set. At each visit, a person living here is found with that chance, independently
+  of other visits. People not found may be found next round.
+- **Enrollment.** A person is enrolled the first time they are found alive, whether at the
+  census, after being born here, or after moving in. What they report about their past,
+  including their date of birth and when they moved in, is taken as fact.
+- **Births.** A baby born while its mother is under observation is registered from birth,
+  because the mother reports the birth at her next visit. If the baby has died by then, the
+  death is reported too.
+- **Deaths.** The death of a registered person is recorded, with its date, at the first
+  later visit that finds the household, up to 24 rounds later.
+- **Moving out.** A registered person's departure is recorded the same way: the household
+  reports it, with its date, at the first later visit that finds it, up to 24 rounds later.
+
+- **A census.** Round 0 is the initial census. A repeated census is this fieldwork with
+  one round a year, the fewest the page offers.
+
+{controls:ob}
+
+**The views.**
+
+{views:ob_tabs}
+
+In the browser version only, a run of more than 10 million person-years is too large to
+observe, and the page says so.
+""", page="ob"),
+    Topic("pf-export", "Export", """
+{controls:ex}
+
+**What to export** offers:
+
+- **Every table of the projection and the forecast, at once:** the six tables that follow, as
+  one workbook (Excel), one JSON file, or a zip of files (CSV, text).
+- **Summary by year**, for the projection and for the forecast runs: one row per step and one
+  for the end, with the population by sex, the sex ratio and the dependency ratios in that
+  year, and the births, deaths, migrants, growth rate, crude rates and TFR of the step that
+  starts then.
+- **Population by year, sex and age**, for the projection and for the forecast runs.
+- **Input schedules:** the fertility, mortality and migration rates by age, from the model or
+  file and after nudges, and the sex ratio at birth.
+- **Life tables** used in the projection and the forecast.
+- For one forecast run (one of the first {keep}, chosen in the card **One forecast run**, with
+  the run's SPEHR database): **person records** (one row per person: sex, how and
+  when they entered, their mother, how and when they left, with exact dates); the **event
+  history** (every birth, death and move with its date and age); the HDSS record
+  (**registered people and observed time**, **observation dates**, **fieldwork rounds**); and
+  three SPEHR tables (the record's event history and observed intervals, and the complete
+  history's event history).
+
+The columns of every table are in [Data dictionaries](#gd-dd-projection); the download
+buttons, of this page and every other, are listed in [Every download](#gd-sr-downloads).
+""", help="ex"),
     Topic("pf-sources", "Where the schedules come from", """
 - **SVD component models** for fertility and mortality, after Clark's SVD component models
   (e.g. Clark 2019, *Demography* 56(3), doi:10.1007/s13524-019-00785-3).
@@ -334,126 +438,56 @@ numbers.
   - Those survivors migrate with factor exp(n·nN0/2).
 """),
     Topic("pf-forecast", "The forecast", """
-The same arithmetic, done person by person, with chance. One pass through the steps is a
-**forecast run**; the runs differ only in their random draws.
+The same rates, followed person by person, with chance, in continuous time. One pass through
+the steps is a **forecast run**; the runs differ only in their random draws.
 
-- *Survival* is a coin flip with the same survival ratio.
-- *Migration:*
-  - If the migration factor is below 1, a survivor stays with that probability and otherwise
-    emigrates.
-  - If it is above 1, the survivor stays and brings a Poisson number of immigrants of the same
-    sex and age.
-- *Births:* each woman has Poisson numbers of births with means (n/2)·nFx at her current age
-  and, if she is still there at the end of the step, (n/2)·nFx+n at the next age.
+Over each step, everyone present takes part from the step's start, or from their birth or
+arrival in it:
 
-**The projection is exactly the expected value of the forecast.** The mean of many forecast
-runs converges to it, and single runs wander around it. Small populations wander more and can
-die out.
+- *Death* comes at a time drawn from the death rates of their exact age.
+- *Moving out:* where the net migration rate is negative, they move out at a time drawn from
+  that rate, unless they die first.
+- *Immigrants:* where it is positive, they bring immigrants at that rate while they are there,
+  each a person of the same sex and exact age who arrives then.
+- *Births:* a woman has births at the fertility rate of her exact age while she is there, each
+  a girl or a boy by the sex ratio at birth.
 
-**A limit of the forecast: birth spacing.** A woman's births are independent Poisson
-draws, step by step, and nothing happens to her after a birth: no pregnancy, no time to
-recover. So the totals and the rates are right, but her births can fall weeks apart: at the
-default settings about 14% of the gaps between one woman's births are under nine months, and
-about 2% under a month. Do not use the forecast for birth intervals or the timing of parity.
+A person meets the next age group's rates from their birthday into it, and those born or
+arriving in a step take part from then on in the same way. People alive at the start have
+exact ages spread within their age group as in a life table: a little denser at the young end,
+noticeably so only where the death rate is high (in the open group, 100+, the years above 100
+are drawn from its death rate, at most 30).
+
+**The projection is the forecast's expected value, up to the projection's own approximation.**
+The projection spreads a step's births over it from the women at its start and its end, and
+treats the ages within each age group as a life table spreads them; a run follows each
+person's exact age. After 100 years with 5-year steps, the mean of many runs is 0.2% below the
+projection at the default fertility (total fertility rate 3.5) and 1.5% below at a total
+fertility rate of 8; with 1-year steps it is within 0.1% at either. So the mean of many forecast
+runs comes close to the projection, and single runs wander around it. Small populations wander
+more and can die out.
+
+**A limit of the forecast: birth spacing.** A woman's births come at random, at the rate of
+her age, and nothing happens to her after a birth: no pregnancy, no time to recover. So the
+totals and the rates are right, but her births can fall weeks apart: at the default settings
+about 15% of the gaps between a woman's successive births are under nine months, and about 2%
+under one month. Do not use the forecast for birth intervals or the timing of parity.
 **SPEHS** does not let this happen: there a woman is pregnant for nine months and recovers
 after each birth before she can conceive again, and has no twins, so its births to one woman
 are never less than nine months apart.
 """),
-    Topic("pf-results", "Results", """
-The page has nine views. The first five draw one measure over time, all the same way: the
-projection, the forecast's runs, their mean and their band. A run that stopped early (more
-than {max_alive} people alive) ends there, and the mean and the band then describe the
-remaining runs.
+    Topic("pf-dates", "Exact times of the forecast's events", """
+A forecast run knows when everything in it happens: it draws an exact time for every birth,
+death, arrival and departure as it goes ([The forecast](#gd-pf-forecast)). These times are what
+the Observation page's HDSS observes, and what the microdata downloads hold.
 
-**The measures.**
-
-| Measure | Definition |
-|---|---|
-| Growth rate | ln(P(t+n)/P(t))/n per step, in % per year |
-| Sex ratio | Males per 100 females |
-| Dependency ratio | 100·(ages 0–14 + 65+)/(ages 15–64), split into child and old-age parts |
-| CBR, CDR, net migration rate | Events in the step per 1,000 person-years, with person-years = n·(P(t)+P(t+n))/2 |
-| TFR | n·Σ births by mother's age group / woman-years in that group. For the projection this is the input TFR exactly once every childbearing age group has women (an age group with no women counts as zero, so with the Young start it rises to the input over the first steps); it wanders around it in forecast runs |
-
-The projection is the forecast's expected value for the numbers of people, births, deaths and
-migrants. A rate is a ratio of such numbers, so the mean of the runs' rates is close to the
-projection's rate, not equal to it; in a very small population it can be visibly lower.
-
-**The views.**
-
-{views:res_tabs}
-""", page="res"),
-    Topic("pf-dates", "Exact dates of the forecast's events", """
-The steps are n years long, so the projection and the forecast say only in which step a
-birth, death or move happens. For the forecast runs the app also draws an exact date for every
-event, consistent with what happened in the step. These dates are what the Observation page's
-HDSS observes, and what the microdata downloads hold.
-
-The dates are the ones that the same rates would give if time ran smoothly, **given what the
-run says happened to each person**. A baby who died in the step it was born in was more likely
-born early in that step, with more time to die in it. A woman who had a birth in the step she
-moved in was more likely to have arrived early in it. So each date is first drawn without
-regard to what happened, and then kept or drawn again, in proportion to the chance of what
-happened given that date.
-
-- People alive at the start have exact ages spread within their age group as in a life
-  table: a little denser at the young end, noticeably so only where the death rate is high. In
-  the open group (100+) the years above 100 are drawn from its death rate, at most 30.
-- A birth date is kept in proportion to the chance, given that date, of what happened to the
-  person: of dying or moving out in the step of birth, of surviving to a later step, of dying
-  in that step.
-- A death falls at a time drawn from the death rates by exact age, given that the person
-  died in that step.
-- Moves fall evenly within the step. A baby who moves out in the step of its birth, or
-  arrives in it, moves after it is born.
-- A birth falls in the part of the step when the mother was there, before or after her
-  birthday into the next age group, in proportion to her time in each group times its
-  fertility rate. Her own dates (her birth, and her arrival and departure if she moved or
-  died) are kept in proportion to the chance of her births in each step: with fertility
-  rising with age, a woman with a birth is more likely to have been older within her group.
-  Each birth's date is drawn on its own, so two births of one woman can be close together
-  (see [The forecast](#gd-pf-forecast)).
-
-Within a step, events fall as they would if time ran smoothly: deaths and births do not pile
-up at the start or the end of a step. Counting people by exact age at each step boundary gives back the run's numbers exactly, and
-rates computed from the exact dates recover the input rates (up to chance). The dates use
-their own random numbers, so they never change the runs.
-"""),
-    Topic("pf-export", "Export", """
-The **Export** page downloads the projection's and the forecast's results, the forecast runs'
-microdata, and what the Observation page's HDSS recorded. Every file carries the settings that
-made it and a dictionary of its columns
-([What every download carries](#gd-sr-downloads)). The page appears once the forecast has run.
-
-{controls:ex}
-
-**What to export** offers:
-
-- **Everything below except the one-run tables:** the six tables that follow, as one workbook
-  (Excel), one JSON file, or a zip of files (CSV, text).
-- **Summary by year**, for the projection and for the forecast runs: one row per step and one
-  for the end, with the population by sex, the sex ratio and the dependency ratios in that
-  year, and the births, deaths, migrants, growth rate, crude rates and TFR of the step that
-  starts then.
-- **Population by year, sex and age**, for the projection and for the forecast runs.
-- **Input schedules:** the fertility, mortality and migration rates by age, from the model or
-  file and after nudges, and the sex ratio at birth.
-- **Life tables** used in the projection and the forecast.
-- For one run (one of the first {keep}): **person records** (one row per person: sex, how and
-  when they entered, their mother, how and when they left, with exact dates); the **event
-  history** (every birth, death and move with its date and age); what the HDSS recorded
-  (**registered people and observed time**, **observation dates**, **fieldwork rounds**); and
-  three SPEHR tables (the observed event history, the observed intervals, and the complete
-  event history).
-
-The tables made from the inputs (the projection's, the schedules, the life tables) follow the
-inputs as they are now; the forecast's tables are those of its last run. With a mystery
-population hidden, the input schedules and the life tables are not offered. The columns of
-every table are in [Data dictionaries](#gd-dd-projection).
-
-**The download buttons of this section.**
-
-{downloads:pf}
+- Counting people by exact age at each step boundary gives back the run's numbers exactly.
+- Within a step, events fall as the rates spread them: deaths and births do not pile up at the
+  start or the end of a step.
+- Rates by exact age computed from a run recover the input rates, up to chance: births by the
+  mother's age, deaths and moves at every age, with 1-year and 5-year steps alike.
+- Each birth comes at its own time, so two births of one woman can be close together (see
+  [The forecast](#gd-pf-forecast)).
 """),
 )
 
@@ -475,68 +509,13 @@ three ways:
 | | What it is | Why it differs from the one above |
 |---|---|---|
 | **Input** | The rate you set (forecast), or the model's parameter (SPEHS) | |
-| **Truth** | The rate in the complete history of this run | Chance: this run is one draw |
-| **Record** | The rate from what the HDSS recorded, counting only observed time and events | Observation: who was missed, and what was learned late or never |
+| **Complete history** | The rate in this run's complete history | Chance: this run is one draw |
+| **Record** | The rate from the HDSS record, counting only observed time and events | Observation: who was missed, and what was learned late or never |
 
 There are two HDSSs in the app. They follow the same rules, with one difference: the
-Observation page's visits **people**; SPEHS's visits **households**.
-"""),
-    Topic("ob-page", "The Observation page: an HDSS that visits people", """
-**The rules of the fieldwork.**
-
-- **Rounds.** Round 0 starts on day 0 and is the initial census. A new round starts every
-  1/(rounds per year) years, and its fieldwork lasts the set number of months.
-- **Visits.** The team follows the same route every round, so each person is visited on the
-  same day of each round's fieldwork. A baby born here shares its mother's household and
-  visit day.
-- **Found or not.** Each round gets a found rate, drawn evenly between the two limits you
-  set. At each visit, a person living here is found with that probability, independently of
-  other visits. People not found may be found next round.
-- **Enrollment.** A person is enrolled the first time they are found alive, whether at the
-  census, after being born here, or after moving in. What they report about their past,
-  including their date of birth and when they moved in, is taken as fact.
-- **Births.** A baby born while its mother is under observation is registered from birth,
-  because the mother reports the birth at her next visit. If the baby has died by then, the
-  death is reported too.
-- **Deaths.** The death of a registered person is recorded, with its date, at the first
-  later visit that finds the household, up to 24 rounds later.
-- **Moving out.** A registered person's departure is recorded the same way: the household
-  reports it, with its date, at the first later visit that finds it, up to 24 rounds later.
-
-- **A census.** Round 0 is the initial census. A repeated census is this fieldwork with
-  one round a year, the fewest the page offers.
-
-{controls:ob}
-
-**The views.**
-
-{views:ob_tabs}
-
-In the browser version only, a run of more than 10 million person-years is too large to
-observe, and the page says so.
-""", page="ob"),
-    Topic("ob-spehs", "The HDSS of SPEHS: visits to households", """
-SPEHS's HDSS visits households on a route, as the Observation page's visits people. Its
-settings are in the sidebar of SPEHS › One run.
-
-- **Households,** not people, are found or missed in a round: everyone in a household that is
-  found is seen, and nobody in one that is missed. A new household takes the route place of the
-  one it split from. An emptied household is still visited for up to 24 rounds, so a death
-  there can be reported.
-- **A serosurvey:** in every k-th round, residents 15–49 who are found are offered an HIV test
-  and accept with the consent probability.
-- **Verbal autopsy (VA):** each recorded death gets a VA with the completion probability; it
-  calls an AIDS death AIDS with the sensitivity, and another death "other" with the
-  specificity.
-- **Marriages** are recorded at the first observation of either spouse while the marriage
-  lasts, with its date; a recorded marriage's separation at the first observation of either
-  spouse after it. A marriage's end by a death is recorded only if that death was recorded.
-- **Not recorded at all:** affairs, conceptions, pregnancy losses and HIV infections.
-
-The fieldwork has its own random numbers, and changing a setting here observes the same
-simulated population again at once, without a new run.
-
-{controls:ps_hdss}
+Observation page's visits **people**; SPEHS's visits **households**. Each is described with its
+page, [Observation](#gd-ob-page) on Guide › Projection & forecast and
+[One run's HDSS](#gd-ob-spehs) on Guide › SPEHS; this page holds what they share.
 """),
     Topic("ob-time", "Observed time", """
 **Observed time** runs from enrollment to the last date the person was found alive (for a
@@ -554,10 +533,10 @@ out-migration (its reported date) or the last observation.
 
 A rate from the record is events inside the observed intervals, divided by the observed
 person-years. Both the events and the time are counted the same way from the complete history
-(everyone, all the time they were in the area), which is what makes truth and record comparable.
+(everyone, all the time they were in the area), which is what makes the two comparable.
 """),
     Topic("ob-effects", "How observation changes the results", """
-The record differs from the truth in four ways. Knowing which is which says what an HDSS
+The record differs from the complete history in four ways. Knowing which is which says what an HDSS
 can be trusted for. Every statement here can be seen in the app: the views that set the
 complete history beside the record are named with each.
 
@@ -565,16 +544,16 @@ complete history beside the record are named with each.
 
 Time before a person is enrolled is not observed, and nor are the events in it; people who
 die or leave before the team finds them never appear at all. So the record has fewer people,
-fewer person-years and fewer events than the truth. But time and events are lost *together*,
-so birth and death rates from the record are unbiased: they differ from the truth only by
+fewer person-years and fewer events than the complete history. But time and events are lost *together*,
+so birth and death rates from the record are unbiased: they differ from the complete history's only by
 chance, with a little more of it because there is less data. (Observation › Coverage, Death
 rates and Fertility rates; SPEHS › One run › Rates.)
 
 - **A missed visit in the middle of a record costs nothing.** Observed time runs from the
   first observation to the last, and what happened in between is reported at the next visit
-  that finds the household, with its true date. So a lower found rate costs much less than it
-  seems it should. Fewer rounds cost more: they lengthen the wait before enrollment and the
-  unobserved time at the end.
+  that finds the household, with its true date. So a lower chance of being found costs much
+  less than it seems it should. Fewer rounds cost more: they lengthen the wait before
+  enrollment and the unobserved time at the end.
 - **A baby who is born and dies between two visits is recorded,** because the mother reports
   both. So infant mortality is not too low here. In a real HDSS such babies are easily left
   out, and it often is; in this respect the simulated HDSS is better than a real one.
@@ -591,7 +570,7 @@ rates and Fertility rates; SPEHS › One run › Rates.)
 | The population on a date | A person counts only between their first and last observation. At the start the HDSS has seen nobody (its first round takes months), so its first 1 January is empty and the next can be low; near the end, people not found in the last rounds have already dropped out. In between the two agree closely. (One run › Structure) |
 | Moves (SPEHS) | An arrival is seen at the next visit that finds the household, and counts from then. Someone who leaves and comes back between two visits was never seen to be away: the two stays are recorded as one, and neither move is. Migration rates from the record are too low, more so with fewer rounds. (One run › Rates, "Rate of") |
 | Marriages and separations (SPEHS) | A marriage that begins and ends between two observations is never recorded, and a separation is recorded only for a recorded marriage. Both rates are too low, separation more than marriage. (One run › Rates, "Rate of") |
-| The formerly married (SPEHS) | The HDSS learns of a marriage only by seeing a spouse while it lasts. People widowed or separated before it first saw them count as never married, and a marriage ended by a death that was not recorded still counts as current. The share married is close to the truth; the share formerly married starts far too low and catches up slowly. (One run › Partnerships) |
+| The formerly married (SPEHS) | The HDSS learns of a marriage only by seeing a spouse while it lasts. People widowed or separated before it first saw them count as never married, and a marriage ended by a death that was not recorded still counts as current. The share married is close to the complete history's; the share formerly married starts far too low and catches up slowly. (One run › Partnerships) |
 | Household members (SPEHS) | The record knows where someone lives only between the visits that saw them there. A baby not yet seen, or someone who has moved house since the last visit, is counted in the population but in no household on that date, so recorded households are a little too small and a few children count as not living with their mother. (One run › Structure) |
 
 **3. What is never seen.**
@@ -613,7 +592,7 @@ conceptions, pregnancy losses or HIV infections. So:
   midpoint; a person who refuses or is missed lengthens the gap; and time at risk runs only
   from the first negative test after age 15 to the last test before 50, so the youngest and
   oldest adults, who have the lowest incidence, are under-represented. Age by age it is close
-  to the truth; overall it is a little high, more so with rarer serosurveys or lower consent.
+  to the complete history's; overall it is a little high, more so with rarer serosurveys or lower consent.
 - **Causes of death by verbal autopsy.** If the true share of deaths from AIDS is π, the
   share the VAs call AIDS is sensitivity × π + (1 − specificity) × (1 − π). With the starting
   values (80% and 90%) that is 0.8π + 0.1(1 − π): too high when π is below one third, too
@@ -623,7 +602,7 @@ conceptions, pregnancy losses or HIV infections. So:
 **The two ends of the record.** A record starts empty and ends ragged. A death or a move
 after the household's last found visit is never reported, because there is no later visit to
 report it at; the 24-round limit on late reports almost never matters, but the end of the
-record always does. Few rounds and a low found rate widen both ends; a short record
+record always does. Few rounds and a low chance of being found widen both ends; a short record
 loses the same time, which is a larger share of it.
 (Observation › Coverage shows the two lines parting at each end.)
 
@@ -641,12 +620,13 @@ observation does to the results" has the full table and the reasons):
 | HIV prevalence from the tests | 101.5% | 99.5% | 100% |
 | HIV incidence from the serosurvey | 104% | 102% | 101% |
 
-- **The time lost is at the two ends, and is about (time between rounds) × (2 ÷ found rate − 1)**
-  for a person who lives in the area throughout: 0.56 years with the starting fieldwork (two
-  rounds a year, 94% found on average), 2.6 years with the sparse one. It is an amount of time,
+- **The time lost is at the two ends, and is about (time between rounds) × (2 ÷ p − 1)**, p
+  the mean chance of being found, for a person who lives in the area throughout: 0.56 years
+  with the starting fieldwork (two rounds a year, 94% found on average), 2.6 years with the
+  sparse one. It is an amount of time,
   not a share: a record twice as long loses half the share.
 - **The formerly married are short whatever the fieldwork:** after one year the record has 5%
-  of people aged 15 and over formerly married where the truth has 18.5%, after five years 10%
+  of people aged 15 and over formerly married where the complete history has 18.5%, after five years 10%
   against 20%, and dense fieldwork changes this very little. What is missing is the history
   before the record.
 - **The verbal autopsy** called 29.3% of deaths AIDS where the true share was 27.7% (the
@@ -663,106 +643,63 @@ population, only what is recorded.
 
 _PS = (
     Topic("ps-what", "What SPEHS is", """
-The SPEHS model of the Gwembe Tonga of southern Zambia (Clark 2001), with households, migration
-and a simulated HDSS, in monthly steps. It was built to study how HIV changes a population.
+SPEHS, the Structured Population Event History Simulator, is a model of the Gwembe Tonga of
+southern Zambia (Clark 2001), with households, migration and a simulated HDSS, in monthly
+steps. It was built to study how HIV changes a population.
 Marriage uses hazards estimated from the Gwembe data, adjusted to Gwembe's proportions married;
 affairs follow the survey literature.
 
 Unlike the projection and the forecast, SPEHS does not take fertility, marriage or HIV as
 inputs. It simulates the behaviour that produces them (unions, coital acts, conception,
 infection), person by person, and their rates come out of that behaviour. Its only input
-schedules are background mortality and migration.
+schedules are background mortality and migration, on its own page, SPEHS › Mortality &
+migration inputs: SPEHS reads nothing of Projection & forecast.
 """),
     Topic("ps-run", "One run", """
-**The run** (the top of the sidebar). These settings take effect when you press **Run SPEHS**.
+The sidebar has three groups, titled by when their settings take effect.
+
+**This run (press Run SPEHS)** (open at the start). These settings take effect when you press
+**Run SPEHS**.
 
 {controls:ps}
 
-Under them the sidebar says what the run would take from Projection & forecast (its
-mortality's life expectancy, its migration's rates), and after a run how long it took, the
-people at the start and the end, and the numbers of births, deaths, marriages, affairs and HIV
-infections.
+Under them the sidebar says what the run takes from SPEHS › Mortality & migration inputs
+(where its background mortality comes from, with its life expectancy, and its migration, with
+its rates), with a link there; after a run the top of the sidebar says how long it took and
+the people at the start and the end, and that its events are on Overview.
 
-**Fieldwork** (the middle of the sidebar) sets the simulated HDSS: see
-[The HDSS of SPEHS](#gd-ob-spehs). **Analysis periods and ages** (its foot) sets how the
-rates are grouped. Both take effect at once, without a new run.
+**The HDSS's fieldwork (re-observes this run at once)** (folded) sets the simulated HDSS: see
+[One run's HDSS](#gd-ob-spehs), the next topic. **Rates: periods and age groups (at once)**
+(folded) sets how the rates are grouped. Both act on the run you have, without a new run: the same
+population, observed or counted again.
 
 {controls:ps_analysis}
 """, page="ps"),
-    Topic("ps-month", "What happens each month", """
-**Each month:** migration, deaths, marriages, affairs, separations, coital acts and
-conceptions, births, HIV transmission, infection from outside. Every event gets an exact time
-within its month. Fertility comes from the model, not from Projection & forecast › Fertility. A
-woman is pregnant for nine months and recovers after a birth before she can conceive again,
-so her births are realistically spaced (unlike the forecast's).
-"""),
-    Topic("ps-model", "The model, process by process", """
-VL is viral load (0 to 1), SD sex drive (1 to 5, drawn at birth).
+    Topic("ob-spehs", "One run's HDSS: visits to households", """
+One run's HDSS visits households on a route, as Projection & forecast's Observation visits
+people ([Observation](#gd-ob-page)). Its settings are the sidebar's second group, **The HDSS's
+fieldwork (re-observes this run at once)**. What the two HDSSs share is on Guide › Observation
+& HDSS ([Observed time](#gd-ob-time),
+[How observation changes the results](#gd-ob-effects)).
 
-- **Marriage:** cells of woman's age × man's age × his wives (0, 1, 2+), 437 cells to age 79;
-  the Gwembe probabilities × an odds multiplier by age group (no boy under 15 marries) ×
-  (1 − VL^0.75) for each partner. No unions between close kin. A man's first wife and he form
-  a household; later wives join it.
-- **Affairs:** each month a person is eligible with probability 0.2·L·((SD − 1)/4)^k (women
-  L 2.6, k 5.5; men L 5, k 2.5), rising from 0 at age 13 to full at 20, × 0.01 for a married
-  woman and 0.55 for a married man, and falling after 25 (women) or 22 (men). Affair cells
-  (ages 10–69) pair eligible people, most likely with the man 4 years older and similar sex
-  drives. A couple's affair becomes their marriage if they marry.
-- **Separation:** marriages by the Sx tables (children 0, 1–2, 3+, and duration); 60% of
-  affairs are casual and last a month, the rest end at 0.055 a month (mean 18 months); more
-  when a partner is infected. A wife who leaves takes her children under 15 and forms a
-  household.
-- **Coital acts:** 26 days a month at a daily probability by both ages (higher in affairs with
-  high sex drives, lower with HIV).
-- **Fertility:** conception from the month's acts in all her unions (0.3 at 26 acts), × a ramp
-  from 0 at age 13 to 1 at 21, a Coale–Trussell age factor (m = 0.6) and (1 − VL^0.5); the
-  father drawn by acts. A quarter of pregnancies miscarry (more with HIV). Births 9 months and
-  miscarriages 2 months after conception; fecundity then returns with a monthly probability
-  that reaches one half 12 months after a birth, 4 after a miscarriage.
-- **HIV:** viral load by months since infection (about 0.05 in the first year, rising to 1 at
-  12.5 years; a faster curve for children under 5). Per-act transmission VL × 0.09 (man to
-  woman) or 0.06 (woman to man); mother-to-child at birth 0.2 + 0.8·VL^0.75; death probability
-  1 − (1 − background)(1 − VL³); infection from outside the population 0.00015 a month at ages
-  15–48 (the slider's 1.5 per 10,000).
-- **Background mortality:** the Gwembe table, or the rates of Projection & forecast ›
-  Mortality by single years of age.
+- **Households,** not people, are found or missed in a round: everyone in a household that is
+  found is seen, and nobody in one that is missed. A new household takes the route place of the
+  one it split from. An emptied household is still visited for up to 24 rounds, so a death
+  there can be reported.
+- **A serosurvey:** in every k-th round, residents 15–49 who are found are offered an HIV test
+  and accept with the consent probability.
+- **Verbal autopsy (VA):** each recorded death gets a VA with the completion probability; it
+  calls an AIDS death AIDS with the sensitivity, and another death "other" with the
+  specificity.
+- **Marriages** are recorded at the first observation of either spouse while the marriage
+  lasts, with its date; a recorded marriage's separation at the first observation of either
+  spouse after it. A marriage's end by a death is recorded only if that death was recorded.
+- **Not recorded at all:** affairs, conceptions, pregnancy losses and HIV infections.
 
-The paper gives each of these as equations, with the parameter tables.
-"""),
-    Topic("ps-households", "Households and migration", """
-**Households at the start** are those the household rules above would have made over the base
-population's recorded history (its weddings, separations, deaths and births, replayed in
-order): 546 households, 4.6 people on average. With no HIV and no migration that size holds;
-with the default migration it settles near 4.3, because some people are then away and adult
-newcomers start households of one. At the default settings it falls, to about 3.4 after 15
-years. Most of that is a result of HIV, not of the start: HIV breaks up marriages (each separation forms a
-household), lowers births and raises deaths.
+The fieldwork has its own random numbers, and changing a setting here observes the same
+simulated population again at once, without a new run.
 
-**Migration,** if on, uses the out- and in-rates of Projection & forecast › Migration, by
-single years of age (so the peak is the slider's, not a 5-year group's mean). A
-migrant leaves alone and keeps their unions. Arrivals are former residents of the same sex and
-year of age first (someone who is away), then newcomers: about two arrivals in three are
-returners at the default rates. People away age, can die and be infected at random, and their
-unions can end, but they form no unions and have no coital acts.
-
-**Causes of death.** Each death is AIDS or other, by the share of its risk that came from HIV
-(a death that either cause could have brought counts as AIDS half the time).
-"""),
-    Topic("ps-start", "The start", """
-A simulation starts from whole copies of the SPEHS base population (2,524 people, 437
-marriages, 98 affairs); then HIV in the chosen share of residents 15–49, when the record
-starts.
-
-- The base population was grown by this model from 30 founders, with no HIV and no migration,
-  and is the most typical of those of about this size among a thousand grown this way.
-- So a simulation with no HIV and no migration starts in the model's steady state, and nothing
-  in it settles first: 9% of women and 12% of men aged 15–49 are in an affair at the start, as
-  in the long run.
-- With the default migration a little does settle, since nobody is away at the start: over 20
-  to 30 years about 4% of people come to be away and household size falls by about 0.3.
-- With HIV the first years do change, because HIV arrives all at once: in the first year many
-  marriages with an infected partner break up, and the share married, fertility and household
-  size fall. That is the model's result.
+{controls:ps_hdss}
 """),
     Topic("ps-views", "The views of One run", """
 All ten views are empty until the first run. Most set the complete history beside what the
@@ -803,7 +740,8 @@ The numbers come from each run's complete history, through the same SPEHR analys
 SPEHS › One run (1-year periods).
 
 No HDSS is run here: Scenarios compares what happened, not what was observed. Background
-mortality is always SPEHS's Gwembe table, and the calendar starts on 1 January 2025.
+mortality and migration are those of SPEHS › Mortality & migration inputs, the same as One
+run's, and the calendar starts on 1 January 2025.
 
 **The sidebar.**
 
@@ -818,16 +756,146 @@ infection from outside has no HIV: its prevalence and incidence are 0.
 
 {views:sc_tabs}
 """, page="sc"),
+    Topic("ps-inputs", "Mortality & migration inputs", """
+- **The same models as Projection & forecast's,** with the same labels, ranges and starting
+  values ([Where the schedules come from](#gd-pf-sources)): an SVD model of the UN's death
+  rates, and a Rogers–Castro migration schedule; a file of your own has the same columns. The
+  sliders are this page's own: moving them changes nothing there, and nothing there changes
+  them (a nudge or a mystery population included).
+- **A settings file from an earlier version** sets this page too. Those versions took SPEHS's
+  rates from Projection & forecast's Mortality and Migration pages, with One run and Scenarios
+  each choosing whether to; loading such a file sets this page from those choices and sliders.
+
+**Mortality.**
+
+{controls:sm}
+
+**Migration.**
+
+{controls:sn}
+""", page="sm"),
+    Topic("ps-month", "What happens each month", """
+**Each month:** migration, deaths, marriages, affairs, separations, coital acts and
+conceptions, births, HIV transmission, infection from outside. Every event gets an exact time
+within its month. Fertility comes from the model, not from an input schedule. A
+woman is pregnant for nine months and recovers after a birth before she can conceive again,
+so her births are realistically spaced (unlike the forecast's).
+"""),
+    Topic("ps-model", "The model, process by process", """
+VL is viral load (0 to 1), SD sex drive (1 to 5, drawn at birth).
+
+- **Marriage:** cells of woman's age × man's age × his wives (0, 1, 2+), 437 cells to age 79;
+  the Gwembe probabilities × an odds multiplier by age group (no boy under 15 marries) ×
+  (1 − VL^0.75) for each partner. No unions between close kin. A man's first wife and he form
+  a household; later wives join it.
+- **Affairs:** each month a person is eligible with probability 0.2·L·((SD − 1)/4)^k (women
+  L 2.6, k 5.5; men L 5, k 2.5), rising from 0 at age 13 to full at 20, × 0.01 for a married
+  woman and 0.55 for a married man, and falling after 25 (women) or 22 (men). Affair cells
+  (ages 10–69) pair eligible people, most likely with the man 4 years older and similar sex
+  drives. A couple's affair becomes their marriage if they marry.
+- **Separation:** marriages by the Sx tables (children 0, 1–2, 3+, and duration); 60% of
+  affairs are casual and last a month, the rest end at 0.055 a month (mean 18 months); more
+  when a partner is infected. A wife who leaves takes her children under 15 and forms a
+  household.
+- **Coital acts:** 26 days a month at a daily probability by both ages (higher in affairs with
+  high sex drives, lower with HIV).
+- **Fertility:** conception from the month's acts in all her unions (0.3 at 26 acts), × a ramp
+  from 0 at age 13 to 1 at 21, a Coale–Trussell age factor (m = 0.6) and (1 − VL^0.5); the
+  father drawn by acts. A quarter of pregnancies miscarry (more with HIV). Births 9 months and
+  miscarriages 2 months after conception; fecundity then returns with a monthly probability
+  that reaches one half 12 months after a birth, 4 after a miscarriage.
+- **HIV:** viral load by months since infection (about 0.05 in the first year, rising to 1 at
+  12.5 years; a faster curve for children under 5). Per-act transmission VL × 0.09 (man to
+  woman) or 0.06 (woman to man); mother-to-child at birth 0.2 + 0.8·VL^0.75; death probability
+  1 − (1 − background)(1 − VL³); infection from outside the population 0.00015 a month at ages
+  15–48 (the slider's 1.5 per 10,000).
+- **Background mortality:** the Gwembe table (the default), or the rates of SPEHS ›
+  Mortality & migration inputs by single years of age.
+
+The paper gives each of these as equations, with the parameter tables.
+"""),
+    Topic("ps-households", "Households and migration", """
+**Households at the start** are those the household rules above would have made over the base
+population's recorded history (its weddings, separations, deaths and births, replayed in
+order): 546 households, 4.6 people on average. With no HIV and no migration that size holds;
+with the default migration it settles near 4.3, because some people are then away and adult
+newcomers start households of one. At the default settings it falls, to about 3.4 after 15
+years. Most of that is a result of HIV, not of the start: HIV breaks up marriages (each separation forms a
+household), lowers births and raises deaths.
+
+**Migration,** unless SPEHS › Mortality & migration inputs has none, uses that page's out-
+and in-rates, by single years of age (so the peak is the slider's, not a 5-year group's
+mean). A
+migrant leaves alone and keeps their unions. Arrivals are former residents of the same sex and
+year of age first (someone who is away), then newcomers: about two arrivals in three are
+returners at the default rates. People away age, can die and be infected at random, and their
+unions can end, but they form no unions and have no coital acts.
+
+**Causes of death.** Each death is AIDS or other, by the share of its risk that came from HIV
+(a death that either cause could have brought counts as AIDS half the time).
+"""),
+    Topic("ps-start", "The start", """
+A simulation starts from whole copies of the SPEHS base population (2,524 people, 437
+marriages, 98 affairs); then HIV in the chosen share of residents 15–49, when the record
+starts.
+
+- The base population was grown by this model from 30 founders, with no HIV and no migration,
+  and is the most typical of those of about this size among a thousand grown this way.
+- So a simulation with no HIV and no migration starts in the model's steady state, and nothing
+  in it settles first: 9% of women and 12% of men aged 15–49 are in an affair at the start, as
+  in the long run.
+- With the default migration a little does settle, since nobody is away at the start: over 20
+  to 30 years about 4% of people come to be away and household size falls by about 0.3.
+- With HIV the first years do change, because HIV arrives all at once: in the first year many
+  marriages with an infected partner break up, and the share married, fertility and household
+  size fall. That is the model's result.
+"""),
 )
 
 
 # ----------------------------------------------------------------------------- SPEHR & downloads
 
 _SR = (
+    Topic("sr-downloads", "Every download", """
+Every download button of the app, by section. File names start with `popsims_` (SPEHS's with
+`popsims_spehs_`).
+
+**Projection & forecast.**
+
+{downloads:pf}
+
+**SPEHS.**
+
+{downloads:ps}
+
+**Save & load.**
+
+{downloads:settings}
+
+**Every download says what made it and what its columns mean.** It records the app's version,
+the date, the seed and every setting that decides its content, and carries its own copy of the
+data dictionaries, for the tables in it. (The one exception: the three schedule files of the
+Fertility, Mortality and Migration pages are plain CSV, made to be uploaded again.)
+
+- An Excel workbook, a JSON file and a DuckDB database hold them as two tables:
+  **Run_Settings** (Group, Setting, Value) and **Data_Dictionary** (Table, Column, Meaning).
+- Every other download (a CSV or text table, the SPEHS year-by-year table, a SPEHS table on its
+  own, the network, the Scenarios table) is a zip: the data file, unchanged, and a
+  **README.txt** with the same settings and dictionary. A CSV file gets no comment lines,
+  because Excel and R would read them as data.
+- The forecast's tables record the settings the forecast last ran with, which can differ
+  from those on screen. A mystery population's record gives its code; its fertility and
+  mortality are written only once they are revealed.
+- A database is refused when building it would take more than {db_limit} GB of memory
+  (0.25 GB plus 5 GB for each million person-years of the run: about 750,000 person-years in
+  the desktop program, 300,000 in the browser), with a note saying how to make the run smaller.
+
+The same seed always gives the same runs, so a class can share results.
+"""),
     Topic("sr-two", "Two databases for every run", """
-SPEHS writes two databases in the SPEHR schema of the SPEHR 2.0 example databases (Clark 2006,
-*Demographic Research* 15(7)): the **complete history** (a perfect register: affairs,
-pregnancies, infections, true causes of death) and **what the HDSS recorded** (households,
+SPEHS writes two databases in the schema of SPEHR, the Structured Population Event History
+Register, as in the SPEHR 2.0 example databases (Clark 2006, *Demographic Research* 15(7)): the **complete history** (a perfect register: affairs,
+pregnancies, infections, true causes of death) and the **HDSS record** (households,
 marriages and separations, births, deaths with the VA cause, moves, HIV tests). A forecast run
 watched by the Observation page is written the same way.
 
@@ -848,7 +916,7 @@ person-time, but the events seen then count. Person-time is counted to the secon
 death.
 
 From the complete history the same analyses count everyone for all the time they were in the
-area, so a table from the truth and the same table from the record differ only by what the HDSS
+area, so a table from the complete history and the same table from the record differ only by what the HDSS
 missed.
 """),
     Topic("sr-tables", "The event-history tables and the rates", """
@@ -862,7 +930,7 @@ missed.
   person-time. Exposure by age and time is the pieces' time split by age and calendar period;
   events by age and time are the pieces counted by Stop_Event, at Stop and Age_Stop, plus
   the in-migrations that begin an interval (the first piece's Start_Event), at Start and
-  Age_Start. From the complete history (truth) it is each person's whole life in the area. From the forecast,
+  Age_Start. From the complete history it is each person's whole life in the area. From the forecast,
   a woman's births can be unrealistically close together (see
   [The forecast](#gd-pf-forecast)); from SPEHS they cannot.
 - **A_Observed_Intervals:** one row per interval, with how it began and ended.
@@ -888,7 +956,7 @@ missed.
 """),
     Topic("sr-counts", "Counts on 1 January: population, households, mothers, marital status", """
 Three tables count the population on 1 January of each year (each period's first instant; a
-fourth, on marital status, follows). In what the HDSS recorded, the first period starts
+fourth, on marital status, follows). In the HDSS record, the first period starts
 before the first visit, so its count is empty: nobody is observed yet.
 
 - **A_Time_Sex_Age_Population:** everyone alive and observed then (in the complete history,
@@ -936,7 +1004,7 @@ read it as one:
 - **A_Partner_Networks:** the network each person with a partner belongs to (partners,
   partners' partners and so on, over the whole record) and its size.
 
-The **Networks** view draws them, the complete history beside what the HDSS recorded: the
+The **Networks** view draws them, the complete history beside the HDSS record: the
 partner networks by size (one network holds most people in the complete history; the HDSS,
 which sees marriages but not affairs, records small pieces of it), and one person's family
 tree, partners and transmission chain. The Export view downloads the whole network as
@@ -947,33 +1015,6 @@ AD_Time_Intervals and AD_Age_Groups set the periods and age groups: calendar per
 start of the record to its end. Five-year periods start in years divisible by 5 (2025-2029,
 2030-2034, …). A record of 15 years of 365.25 days ends at 18:00 on 1 January; those hours
 belong to the last year.
-"""),
-    Topic("sr-downloads", "What every download carries", """
-**Every download says what made it and what its columns mean.** It records the app's version,
-the date, the seed and every setting that decides its content, and carries its own copy of the
-data dictionaries, for the tables in it. (The one exception: the three schedule files of the
-Fertility, Mortality and Migration pages are plain CSV, made to be uploaded again.)
-
-- An Excel workbook, a JSON file and a DuckDB database hold them as two tables:
-  **Run_Settings** (Group, Setting, Value) and **Data_Dictionary** (Table, Column, Meaning).
-- Every other download (a CSV or text table, the SPEHS year-by-year table, a SPEHS table on its
-  own, the network, the Scenarios table) is a zip: the data file, unchanged, and a
-  **README.txt** with the same settings and dictionary. A CSV file gets no comment lines,
-  because Excel and R would read them as data.
-- The forecast's tables record the settings the forecast last ran with, which can differ
-  from those on screen. A mystery population's record gives its code; its fertility and
-  mortality are written only once they are revealed.
-- A database is refused when building it would take more than {db_limit} GB of memory
-  (0.25 GB plus 5 GB for each million person-years of the run: about 750,000 person-years in
-  the desktop program, 300,000 in the browser), with a note saying how to make the run smaller.
-
-**The download buttons of SPEHS.**
-
-{downloads:ps}
-
-Those of Projection & forecast are listed with its [Export](#gd-pf-export) page. File names
-start with `popsim_` (the projection and the forecast) or `spehs_`. The same seed always gives
-the same runs, so a class can share results.
 """),
 )
 
@@ -991,18 +1032,22 @@ _DD = (
     Topic("dd-projection", "The projection and the forecast (Results, Export)", """
 {dict_projection}
 
-**SPEHR: observed event history**, **observed intervals** and **complete event history
-(truth)**: one forecast run as a SPEHR database, the same tables SPEHS gives (see
-[SPEHR & downloads](#gd-sr-tables)): A_Observed_Episodes from what the HDSS recorded and from
-the complete history, and A_Observed_Intervals. The button below the list on the Export page
-gives the whole SPEHR database of the run (truth, observed or both) as DuckDB, CSV or JSON,
-with every analysis table.
+**SPEHR, HDSS record: event history** and **observed intervals**, and **SPEHR, complete
+history: event history**: one forecast run as a SPEHR database, the same tables SPEHS gives (see
+[SPEHR & downloads](#gd-sr-tables)): A_Observed_Episodes from the HDSS record and from
+the complete history, and A_Observed_Intervals. Export's **One forecast run** card gives the
+whole SPEHR database of the run (the complete history, the HDSS record or both) as DuckDB, CSV
+or JSON, with every analysis table.
 """),
     Topic("dd-spehr", "SPEHS and the SPEHR databases", "{dict_spehr}"),
     Topic("dd-other", "SPEHS year by year, and Scenarios", "{dict_other}"),
 )
 
 GUIDE = dict(zip(PAGES[PG][1], (_START, _PF, _OB, _PS, _SR, _DD)))
+#: the topics that begin a section's second part, "How it works": what is behind the pages
+#: that the first part takes in the app's order (Sam's decision 7, 2026-12-09)
+HOW = ("pf-sources", "ps-month")
+HOW_TITLE = "How it works"
 #: where each of the app's pages is described: its guide key (guides.TABS) -> (Guide page, topic)
 WHERE = {t.page: (name, t) for name, topics in GUIDE.items() for t in topics if t.page}
 
@@ -1021,7 +1066,7 @@ def paper_link():
             class_="paper-link")
     return ui.div(ui.strong(PAPER_TITLE), ui.div(
         "This copy of the app does not carry the paper. It is in the repository: ",
-        ui.tags.a(REPOSITORY, href=REPOSITORY, target="_blank", rel="noopener"),
+        ui.tags.a(PAPER_URL, href=PAPER_URL, target="_blank", rel="noopener"),
         class_="small text-muted"), class_="paper-link")
 
 
@@ -1029,11 +1074,13 @@ def values(page_inputs):
     """What the texts' `{name}` stand for: the app's constants (as help.py's), the tables drawn
     from the app's inputs and views, and the dictionaries."""
     import about
+    import settings
 
     out = dict(help.values())
     out |= {
         "guides": "\n".join(f"- **{where(*guides.TABS[k][0])}:** {g.title} ({len(g.steps)} "
                             "steps)" for k, g in guides.GUIDES.items()),
+        "settings_what": settings.WHAT.strip(),
         "this_copy": "the browser version" if IN_BROWSER else "the desktop program, or a copy "
                      "run from the source (the desktop program's limits)",
         "max_alive": f"{MAX_ALIVE:,}", "keep": str(MAX_KEEP_MICRO),
@@ -1077,14 +1124,23 @@ def _topic(t, vals):
     parts = [ui.h3(t.title)]
     if t.page:
         g = guides.GUIDES[t.page]
-        parts += [
-            ui.div(ui.input_action_link(f"gd_open_{t.page}",
-                                        f"Open {where(*guides.TABS[t.page][0])}"),
-                   f" · guided example: {g.title} ({len(g.steps)} steps)", class_="guide-open"),
-            ui.markdown(page_help(t.page))]
+        parts.append(ui.div(ui.input_action_link(f"gd_open_{t.page}",
+                                                 f"Open {where(*guides.TABS[t.page][0])}"),
+                            f" · guided example: {g.title} ({len(g.steps)} steps)",
+                            class_="guide-open"))
+    if t.help_key:
+        parts.append(ui.markdown(page_help(t.help_key)))
     if t.key == "paper":
         before, after = t.text.split("{paper}")
         parts += [ui.markdown(fill(before, vals)), paper_link(), ui.markdown(fill(after, vals))]
+    elif t.key == "first":
+        # the guided examples as links that open each page and start its example (the UI
+        # audit, X-4: they were listed, not linked)
+        before, after = t.text.split("{guides}")
+        parts += [ui.markdown(fill(before, vals)), ui.tags.ul(*[
+            ui.tags.li(ui.input_action_link(f"gd_try_{k}", where(*guides.TABS[k][0])),
+                       f": {g.title} ({len(g.steps)} steps)")
+            for k, g in guides.GUIDES.items()]), ui.markdown(fill(after, vals))]
     else:
         parts.append(ui.markdown(fill(t.text, vals)))
     return ui.tags.section(*parts, id=f"gd-{t.key}")
@@ -1093,17 +1149,24 @@ def _topic(t, vals):
 def markdown(name, page_inputs):
     """A page of the Guide as Markdown (the tests read it; the link to the paper is left out)."""
     vals = values(page_inputs) | {"paper": ""}
-    return "\n\n".join(f"### {t.title}\n\n" + (page_help(t.page) if t.page else "")
-                       + fill(t.text, vals) for t in GUIDE[name])
+    return "\n\n".join((f"## {HOW_TITLE}\n\n" if t.key in HOW else "") + f"### {t.title}\n\n"
+                       + (page_help(t.help_key) if t.help_key else "") + fill(t.text, vals)
+                       for t in GUIDE[name])
 
 
 def page(name, page_inputs):
-    """One page of the Guide: the list of its topics, then the topics."""
+    """One page of the Guide: the topics, with the list of them beside them, which stays in view
+    (above them on a narrow screen: the UI audit, X-10)."""
     vals = values(page_inputs)
-    topics = GUIDE[name]
-    toc = ui.tags.nav(*[ui.tags.a(t.title, href=f"#gd-{t.key}") for t in topics],
-                      class_="guide-toc", **{"aria-label": "On this page"})
-    return ui.div(toc, *[_topic(t, vals) for t in topics], class_="guide-text")
+    text, links = [], [ui.div("On this page", class_="guide-toc-head")]
+    for t in GUIDE[name]:
+        if t.key in HOW:
+            text.append(ui.h2(HOW_TITLE, class_="guide-part"))
+            links.append(ui.div(HOW_TITLE, class_="guide-toc-part"))
+        text.append(_topic(t, vals))
+        links.append(ui.tags.a(t.title, href=f"#gd-{t.key}"))
+    toc = ui.tags.nav(*links, class_="guide-toc", **{"aria-label": "On this page"})
+    return ui.div(ui.div(*text, class_="guide-text"), toc, class_="guide-page")
 
 
 def panels(page_inputs):
@@ -1111,8 +1174,10 @@ def panels(page_inputs):
     return [ui.nav_panel(name, page(name, page_inputs)) for name in GUIDE]
 
 
-def server(input):
-    """The Guide's links to the app's pages, and each page's link from its Help to the Guide."""
+def server(input, session):
+    """The Guide's links to the app's pages, and Start here's links that also start a page's
+    guided example. (Each page's link from its Help to the Guide is a plain link to the topic,
+    `#gd-...`, which common.NAV_JS follows.)"""
     def _open(k):
         @reactive.effect
         @reactive.event(input[f"gd_open_{k}"])
@@ -1120,12 +1185,15 @@ def server(input):
             goto(*guides.TABS[k][0])
 
         @reactive.effect
-        @reactive.event(input[f"h_{k}_guide"])
-        def _():
-            goto(PG, WHERE[k][0])
+        @reactive.event(input[f"gd_try_{k}"])
+        async def _():
+            goto(*guides.TABS[k][0])
+            # the browser presses the page's ▶ Guided example (guides.GUIDE_JS)
+            await session.send_custom_message("guide-click",
+                                              {"id": f"g_{k}_start", "delay": 300})
 
     for k in WHERE:
         _open(k)
 
 
-__all__ = ["GUIDE", "WHERE", "PF", "PS", "page", "panels", "server"]
+__all__ = ["GUIDE", "HOW", "WHERE", "PF", "PS", "page", "panels", "server"]

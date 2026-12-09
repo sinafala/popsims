@@ -87,7 +87,7 @@ def test_projection_same_code_and_seed_same_files(runs):
 
 def test_projection_observed_event_history(runs):
     fname, data = runs[("student42", 7)]["spehr_episodes"]
-    assert fname == "popsim_spehr_episodes_run1.csv"
+    assert fname == "popsims_spehr_episodes_run1.csv"
     r = rows(data)
     assert r[0] == EPISODE_COLUMNS and len(r) > 100
     starts = {x[8] for x in r[1:]}
@@ -101,7 +101,7 @@ def test_projection_observed_event_history(runs):
 
 def test_projection_spehr_database_has_the_same_episodes(runs):
     fname, data = runs[("student42", 7)]["duckdb"]
-    assert fname == "popsim_spehr_run1_observed.duckdb"
+    assert fname == "popsims_spehr_run1_observed.duckdb"
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "x.duckdb"
         path.write_bytes(data)
@@ -133,9 +133,9 @@ def test_spehs_observed_event_history_and_intervals():
     a, b, c = spehs(7), spehs(7), spehs(8)
     assert a == b
     fname, data = a["episodes"]
-    assert fname == "spehs_observed_episodes.csv"
+    assert fname == "popsims_spehs_observed_episodes.csv"
     r = rows(data)
     assert r[0] == EPISODE_COLUMNS and len(r) > 100
     assert {"Birth", "Marriage", "Death"} <= {x[10] for x in r[1:]}
-    assert a["intervals"][0] == "spehs_observed_intervals.csv"
+    assert a["intervals"][0] == "popsims_spehs_observed_intervals.csv"
     assert c["episodes"][1] != data

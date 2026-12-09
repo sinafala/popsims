@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use popsims, please cite the dissertation and this repository.  Developed with the assistance of Claude (Anthropic) as a research assistant; every scientific and software development decision is the author's, and the author reviewed everything it produced."
-title: "popsims: population simulations for teaching"
+title: "popsims (Population Simulators)"
 type: software
 authors:
   - family-names: Clark

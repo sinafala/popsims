@@ -30,8 +30,9 @@ import scenarios as SC
 import spehs_spehr
 import structure_view
 import yearly
-from common import (PF, PS_SCALE_MAX, constrained, database_refused, goto, grid, guarded,
-                    legend_cols, link, narrow, num, number, schedules_used, where)
+import spehs_inputs
+from common import (PS, PS_SCALE_MAX, calendar_axis, constrained, database_refused,
+                    decimal_year, goto, grid, guarded, legend_cols, link, narrow, num, number)
 from scenarios_tab import lever_slider
 
 # the model the tab runs: the latest (Sam, 2026-12-04: no choice of version in the app)
@@ -40,15 +41,21 @@ MODEL = "v0.3"
 # legends inside the axes: a light frame without a border, so lines do not run through the text
 LEGEND = dict(framealpha=0.85, edgecolor="none")
 # the sources of infection (spec 4.17) in the order drawn, and their colours
-SOURCES = (("spouse", "Spouse", "#2563eb"), ("affair partner", "Affair partner", "#c2410c"),
-           ("mother", "Mother (at birth)", "#7c3aed"), ("outside", "Outside", "#6b7280"),
+# off the sexes' orange and blue (the UI audit's decision 3, 2026-12-09: the affair partner had
+# exactly the women's colour)
+# Outside is a light grey: the darker #6b7280 was within ΔE 4.9 of the spouse's teal for
+# deuteranopes (the dataviz validator, 2026-12-09). Every pair of the five now passes its
+# separation checks (ΔE ≥ 8.4 in colour blindness, ≥ 15 in normal vision); the greys are neutral
+SOURCES = (("spouse", "Spouse", "#0d9488"), ("affair partner", "Affair partner", "#a16207"),
+           ("mother", "Mother (at birth)", "#7c3aed"), ("outside", "Outside", "#9ca3af"),
            ("other", "Other", "#d1d5db"))
 
 COL_F, COL_M = "#c2410c", "#1d4ed8"
 COL_DET, COL_STO, GREY = "#111827", "#2563eb", "#6b7280"
 COL_TRUE = "#9ca3af"
 FEMALE, MALE = 0, 1
-TABLES = {"episodes": "Observed event history (A_Observed_Episodes)",
+# from either database (the choice above them on Export): no database in their names
+TABLES = {"episodes": "Event history (A_Observed_Episodes)",
           "intervals": "Observed intervals (A_Observed_Intervals)",
           "histories": "Event histories (A_Observed_Event_Histories)",
           "rates": "Fertility and mortality (A_Time_Sex_Age_Rates)",
@@ -90,21 +97,28 @@ def event_counts(pop):
     return ev
 
 
-def fertility_title(label, projection, truth, observed):
-    """The title of the Rates view's fertility panel. `projection`: the projection's TFR, or
-    None when it is a hidden mystery population's, which no part of the app gives away (until
-    2026-12-08 this title did)."""
-    own = "" if projection is None else f"the projection's {projection:.2f}, "
-    return (f"Fertility rates, {label}. TFR: {own}complete history {truth:.2f}, "
-            f"observed {observed:.2f}")
+def fertility_title(label, truth, observed):
+    """The title of the Rates view's fertility panel. It names no input TFR: SPEHS has none,
+    and reads nothing of Projection & forecast (until 2026-12-09 the panel drew that
+    section's fertility for comparison, and this title gave its TFR)."""
+    return (f"Fertility rates, {label}. TFR: complete history {truth:.2f}, "
+            f"recorded {observed:.2f}")
+
+
+#: One run's sidebar groups, titled by when their settings take effect
+GROUPS = ("This run (press Run SPEHS)", "The HDSS's fieldwork (re-observes this run at once)",
+          "Rates: periods and age groups (at once)")
+
+
+def after_run(*tags):
+    """A view's controls, shown once there is a run (the UI audit, SP-20: before one, the views
+    showed controls that did nothing)."""
+    return ui.panel_conditional("input.ps_run > 0", *tags)
 
 
 def page(head=None):
-    # the settings in a sidebar: open beside the results on a desktop, folded away on a phone
-    # (where they would otherwise come before every result)
-    controls = ui.sidebar(
-        ui.input_action_button("ps_run", "Run SPEHS", class_="btn-primary"),
-        ui.output_ui("ps_status"),
+    # the run: these settings wait for Run SPEHS
+    run = (
         ui.input_slider("ps_scale", "Starting population (copies of the 2,524 people of the "
                         "SPEHS Gwembe base population)", 1, PS_SCALE_MAX, 1, step=1),
         number("ps_years", "Years recorded"),
@@ -114,22 +128,15 @@ def page(head=None):
         # here, "0.00015 a month", and a slider there, "per 10,000 a month")
         lever_slider("ps_seedprev", "start"),
         lever_slider("ps_outside", "outside"),
-        # the two settings that read another section's pages: named by where those are, with
-        # a link there and a line on what they now hold
-        ui.input_radio_buttons("ps_mort", "Background mortality",
-                               {"gwembe": "Gwembe (SPEHS's own)",
-                                "tab": where(PF, "Mortality")}),
-        ui.input_checkbox("ps_mig", f"Migration from {where(PF, 'Migration')}", True),
-        ui.output_ui("ps_uses"),
-        ui.div(ui.input_action_link("ps_open_mx", "Open Mortality"), " · ",
-               ui.input_action_link("ps_open_nu", "Open Migration"), class_="cross-link"),
-        ui.hr(),
-        ui.h6("Fieldwork"),
+        # what the run takes from SPEHS's inputs page, which decides for One run and Scenarios
+        # alike (spehs_inputs.py; until 2026-12-09 a radio and a tick box here chose)
+        *spehs_inputs.sidebar_block("ps"))
+    # the HDSS: observes the run again at once
+    hdss = (
         number("ps_rpy", "Rounds per year"),
-        ui.input_slider("ps_months", "Fieldwork per round (months; at most the time "
-                        "between rounds)", 0.5, 12.0, 3.0, step=0.5),
-        ui.input_slider("ps_found", "Share of households found in a round", 50, 100, (90, 98),
-                        step=1, post="%"),
+        ui.input_slider("ps_months", "Fieldwork per round (months)", 0.5, 12.0, 3.0, step=0.5),
+        ui.input_slider("ps_found", "Chance a household is found in a round (a range)", 50,
+                        100, (90, 98), step=1, post="%"),
         ui.input_date("ps_start", "Calendar date of year 0", value="2025-01-01"),
         number("ps_sero", "Serosurvey every … rounds (0 = none)"),
         # a setting that does nothing is not shown: consent without a serosurvey, the verbal
@@ -144,21 +151,30 @@ def page(head=None):
             ui.input_slider("ps_va_sens", "VA sensitivity for AIDS", 50, 100, 80, step=1,
                             post="%"),
             ui.input_slider("ps_va_spec", "VA specificity for AIDS", 50, 100, 90, step=1,
-                            post="%")),
-        ui.hr(),
-        ui.h6("Analysis periods and ages"),
-        ui.input_radio_buttons("ps_period", "Periods (AD_Time_Intervals)",
+                            post="%")))
+    # the rates: counted again at once. Plain names: the SPEHR tables they set
+    # (AD_Time_Intervals, AD_Age_Groups) are in the Guide (the UI audit, SP-6)
+    rates = (
+        ui.input_radio_buttons("ps_period", "Periods",
                                {"0": "Whole HDSS", "5": "5 years", "1": "1 year"}),
-        ui.input_radio_buttons("ps_ages", "Age groups (AD_Age_Groups)",
+        ui.input_radio_buttons("ps_ages", "Age groups",
                                {"standard": "0, 1–4, 5–9, …", "five": "5-year",
                                 "single": "Single years"}),
-        ui.output_ui("ps_period_ui"),
-        ui.help_text("Fertility comes from coital acts and fecundability (Gwembe parameters); "
-                     "it is compared with Projection & forecast › Fertility, not set by it. The "
-                     "base population "
-                     "was grown by this model with no HIV, so partnerships are settled from "
-                     "the start. With HIV the first years change because HIV arrives all at "
-                     "once: marriages break up, and fertility and household size fall."),
+        ui.output_ui("ps_period_ui"))
+    # the settings in a sidebar: open beside the results on a desktop, folded away on a phone
+    # (where they would otherwise come before every result). Three groups, titled by when they
+    # take effect (the UI audit's decision 2, 2026-12-09): the run's settings wait for Run; the
+    # fieldwork and the rates' grouping observe and count the same run again at once (the same
+    # population seen again is a teaching point). Until then one column 2,961 px tall, with
+    # nothing to say which settings needed Run. (A note on fertility and the start stood at its
+    # foot; Help's Limits says it: SP-13.)
+    controls = ui.sidebar(
+        ui.input_action_button("ps_run", "Run SPEHS", class_="btn-primary"),
+        ui.output_ui("ps_status"),
+        ui.accordion(*(ui.accordion_panel(title, *group, value=key)
+                       for title, group, key in zip(GROUPS, (run, hdss, rates),
+                                                    ("run", "hdss", "rates"))),
+                     open="run", multiple=True, class_="ps-groups"),
         title="One run", id="ps_sidebar", width=340, open="desktop")
     tabs = ui.navset_card_tab(
         ui.nav_panel(
@@ -166,17 +182,13 @@ def page(head=None):
             ui.div(ui.output_plot("ps_overview", height="720px"),
                    ui.output_ui("ps_summary"),
                    ui.h6("Year by year", class_="mt-3"),
-                   ui.layout_columns(
+                   after_run(ui.layout_columns(
                        ui.input_radio_buttons("ps_ytab", None,
                                               {"truth": "Complete history",
-                                               "observed": "What the HDSS recorded"},
+                                               "observed": "HDSS record"},
                                               inline=True),
-                       # nothing to download before a run
-                       ui.panel_conditional(
-                           "input.ps_run > 0",
-                           ui.download_button("ps_ydl", "Download (CSV, in a zip)",
-                                              class_="btn-sm")),
-                       col_widths=(9, 3), fill=False),
+                       ui.download_button("ps_ydl", "Download (CSV, in a zip)", class_="btn-sm"),
+                       col_widths=(9, 3), fill=False)),
                    ui.output_ui("ps_year_table"))),
         ui.nav_panel(
             "Structure",
@@ -198,12 +210,12 @@ def page(head=None):
         ui.nav_panel(
             "Lexis diagram",
             ui.div(
-                ui.layout_columns(
+                after_run(ui.layout_columns(
                     number("ps_npeople", "People shown"),
                     ui.output_ui("ps_window_ui"),
                     number("ps_draw", "Sample"),
-                    ui.input_checkbox("ps_movers", "Only people who left", True),
-                    col_widths=(2, 5, 2, 3), fill=False),
+                    ui.input_checkbox("ps_movers", "Only people who left", False),
+                    col_widths=(2, 5, 2, 3), fill=False)),
                 ui.output_plot("ps_lexis", height="620px"))),
         ui.nav_panel("Rates", ui.div(ui.output_plot("ps_rates", height="760px"),
                                      ui.output_ui("ps_rates_note"),
@@ -214,16 +226,16 @@ def page(head=None):
                                      ui.output_ui("ps_kind_ui"),
                                      ui.output_plot("ps_event_rates", height="420px"))),
         ui.nav_panel("One person",
-                     ui.div(number("ps_pid", "Person (simulation key; the same person as on "
-                                   "Networks)"),
+                     ui.div(after_run(number("ps_pid", "Person (simulation key; the same "
+                                             "person as on Networks)")),
                             ui.output_ui("ps_person"))),
         ui.nav_panel(
             "Networks",
             ui.div(ui.output_plot("ps_networks", height="330px"),
                    ui.output_ui("ps_networks_note"),
                    ui.hr(),
-                   number("ps_gpid", "Person (simulation key; the same person as on One "
-                          "person)"),
+                   after_run(number("ps_gpid", "Person (simulation key; the same person as "
+                                    "on One person)")),
                    ui.output_plot("ps_family", height="360px"),
                    ui.output_plot("ps_partner_graph", height="380px"),
                    ui.output_plot("ps_chain", height="260px"),
@@ -231,67 +243,63 @@ def page(head=None):
         ui.nav_panel("Rounds", ui.div(ui.output_ui("ps_rounds"))),
         ui.nav_panel(
             "Export",
-            ui.div(
+            # the UI audit, SP-11 and D6 (2026-12-09): what to know first; one database choice
+            # above the four downloads it serves; the network apart (it was a "format" of the
+            # database); the year-by-year table here too (it was on Overview only); the
+            # database's inner workings folded (about 300 words of them came first)
+            ui.div(after_run(
+                ui.output_ui("ps_export_know"),
+                ui.input_radio_buttons("ps_db", "Database, for every download below",
+                                       {"observed": "HDSS record", "truth": "Complete history",
+                                        "both": "Both"}, inline=True),
                 ui.layout_columns(
-                    ui.input_radio_buttons("ps_db", "Database",
-                                           {"observed": "Observed (what the HDSS recorded)",
-                                            "truth": "Complete history (truth)",
-                                            "both": "Both"}),
-                    ui.input_radio_buttons("ps_fmt", "Format",
-                                           {"duckdb": "DuckDB database", "json": "JSON",
-                                            "csv": "CSV (a zip of tables)",
-                                            "graphml": "Network (GraphML, for Gephi)"}),
-                    col_widths=(6, 6), fill=False),
-                # the button, or a note when the run is too large for a database (common.py)
-                ui.output_ui("ps_dl_ui"),
-                ui.hr(),
-                ui.layout_columns(
-                    ui.input_radio_buttons("ps_tab", "Table on its own", TABLES),
-                    ui.input_radio_buttons("ps_tfmt", "Format",
-                                           {"csv": "CSV", "json": "JSON (an array of rows)"}),
-                    col_widths=(7, 5), fill=False),
-                ui.panel_conditional(
-                    "input.ps_run > 0",
-                    ui.download_button("ps_tdl", "Download table", class_="btn-primary")),
+                    ui.card(ui.card_header("The whole database"),
+                            ui.input_radio_buttons("ps_fmt", "Format",
+                                                   {"duckdb": "DuckDB database", "json": "JSON",
+                                                    "csv": "CSV (a zip of tables)"}),
+                            # the button, or a note when the run is too large (common.py)
+                            ui.output_ui("ps_dl_ui")),
+                    ui.card(ui.card_header("One table"),
+                            ui.input_radio_buttons("ps_tab", "Table", TABLES),
+                            ui.input_radio_buttons("ps_tfmt", "Format",
+                                                   {"csv": "CSV",
+                                                    "json": "JSON (an array of rows)"},
+                                                   inline=True),
+                            ui.download_button("ps_tdl", "Download table", class_="btn-primary")),
+                    ui.card(ui.card_header("The year-by-year table"),
+                            ui.p("Overview's table, as CSV.", class_="small"),
+                            ui.download_button("ps_ydb", "Download year by year (CSV, in a zip)",
+                                               class_="btn-primary")),
+                    ui.card(ui.card_header("The network"),
+                            ui.p("The people and their relations and partnerships, as GraphML "
+                                 "for Gephi or Cytoscape.", class_="small"),
+                            ui.output_ui("ps_net_ui")),
+                    col_widths={"sm": (12, 12, 12, 12), "lg": (6, 6, 6, 6)}, fill=False)),
                 ui.output_ui("ps_export_note"))),
         id="ps_tabs",
     )
     return ui.layout_sidebar(controls, ui.div(head, ui.output_ui("ps_placeholder"), tabs))
 
 
-def server(input, params, hidden, hidden_fig, schedules):
-    """Register the page's outputs, and return the reactives the guide reads. params: the
-    projection's parameters (only its fertility, drawn for comparison on Rates); hidden: whether
-    rates are hidden (mystery population); schedules: what SPEHS takes from Projection &
-    forecast's pages, mortality and migration by single years of age
-    (`srv_core.spehs_schedules`)."""
+def server(input, take):
+    """Register the page's outputs, and return the reactives the guide reads. take: SPEHS's own
+    input schedules, `take()` (spehs_inputs.server). Nothing here reads Projection &
+    forecast."""
 
-    # ---------------------------------------------------------------- links to the schedules
+    # ---------------------------------------------------------------- the input schedules
     @reactive.effect
-    @reactive.event(input.ps_open_mx)
+    @reactive.event(input.ps_open)
     def _():
-        goto(PF, "Mortality")
-
-    @reactive.effect
-    @reactive.event(input.ps_open_nu)
-    def _():
-        goto(PF, "Migration")
+        goto(PS, spehs_inputs.PAGE)
 
     @render.ui
     def ps_uses():
-        return schedules_used(schedules, hidden(), input.ps_mort() == "tab",
-                              bool(input.ps_mig()))
+        return spehs_inputs.block(take)
 
     def outside():
         """Infection from outside, per 10,000 a month (the slider's unit)."""
         v = input.ps_outside()
         return SC.DEFAULTS["outside"] if v is None else float(v)
-
-    def used():
-        """The schedules the run takes from Projection & forecast's pages, or None when it
-        takes neither: then nothing of those pages is read, and a fault there cannot stop a
-        run."""
-        return schedules() if input.ps_mort() == "tab" or input.ps_mig() else None
 
     def start_date():
         d = input.ps_start()
@@ -300,22 +308,17 @@ def server(input, params, hidden, hidden_fig, schedules):
     def run_settings():
         """Everything the simulation depends on, as it is set now (to say when the results
         are out of date). The HDSS's settings are not here: they apply at once."""
-        p = used()
         return (num(input, "ps_years"), num(input, "ps_seed"),
                 int(input.ps_scale() or 1), float(input.ps_seedprev() or 0), outside(),
-                np.asarray(p["mx"], float).tobytes() if input.ps_mort() == "tab" else None,
-                (np.asarray(p["out"], float).tobytes(), np.asarray(p["inr"], float).tobytes())
-                if input.ps_mig() else None)
+                *spehs_inputs.fingerprint(take()))
 
     @reactive.calc
     @reactive.event(input.ps_run)
     def sim():
-        p = used()
+        p = take()
         # by single years of age, so that infant mortality is not averaged over ages 0-4, nor
-        # a migration peak over its 5-year group
-        background = (1, np.asarray(p["mx"], float)) if input.ps_mort() == "tab" else None
-        migration = ((1, np.asarray(p["out"], float), np.asarray(p["inr"], float))
-                     if input.ps_mig() else None)
+        # a migration peak over its 5-year group; None: the Gwembe table, no migration
+        background, migration = spehs_inputs.engine(p)
         # infection from outside is a parameter of the model: the tables with the slider's
         # value, as a scenario's are made (the model's own tables at its own value)
         tables = None if outside() == SC.DEFAULTS["outside"] else \
@@ -432,6 +435,18 @@ def server(input, params, hidden, hidden_fig, schedules):
         return ui.download_button("ps_dl", "Download database", class_="btn-primary")
 
     @render.ui
+    def ps_net_ui():
+        if not input.ps_run():
+            return None
+        note = database_refused(
+            person_years(sim()),
+            "Use fewer copies of the starting population or fewer years, and run again.")
+        if note is not None:
+            return note
+        return ui.download_button("ps_net", "Download the network (GraphML, in a zip)",
+                                  class_="btn-primary")
+
+    @render.ui
     def ps_placeholder():
         if input.ps_run():
             return None
@@ -440,8 +455,8 @@ def server(input, params, hidden, hidden_fig, schedules):
                  "left and press ", ui.strong("Run SPEHS"), ". The run simulates the population "
                  "month by month (marriage, affairs, births, deaths, migration and HIV); a "
                  "simulated HDSS then visits its households, with a serosurvey and verbal "
-                 "autopsies, and the views below compare what the HDSS observed with what "
-                 "happened."),
+                 "autopsies, and the views compare the HDSS record with the complete history "
+                 "of what happened."),
             class_="alert alert-info", style="font-size:0.9rem")
 
     @render.ui
@@ -451,16 +466,16 @@ def server(input, params, hidden, hidden_fig, schedules):
                         "the browser version).", class_="text-muted mt-2",
                         style="font-size:0.85rem")
         pop = sim()
-        ev = yearly.totals(yearly_a()["truth"])
-        # the line starts "Done": the smoke and explore tools wait for that word
-        done = ui.p(f"Done. The simulation took {pop.wall:.1f} s (the HDSS and the analyses "
-                    f"below take longer for large runs): {pop.series[0]['residents']:,} people "
-                    f"at the start, {pop.series[-1]['residents']:,} at the end. In the area over the "
-                    f"record: {ev['births']:,} births, {ev['deaths']:,} deaths, "
-                    f"{ev['marriages']:,} marriages, {ev['affairs']:,} affairs, "
-                    f"{ev['infections']:,} HIV infections.",
-                    class_="text-muted mt-2", style="font-size:0.85rem")
-        if pop.ran_with != run_settings():
+        # the line starts "Done": the smoke and explore tools wait for that word. The run's
+        # events are Overview's (the line repeated them: the UI audit, SP-13)
+        done = ui.p(f"Done in {pop.wall:.1f} s: {pop.series[0]['residents']:,} people at the "
+                    f"start, {pop.series[-1]['residents']:,} at the end. Its events are on "
+                    "Overview.", class_="text-muted mt-2", style="font-size:0.85rem")
+        try:
+            changed = pop.ran_with != run_settings()
+        except Exception:  # noqa: BLE001 - a file with a fault on the schedules' page: the line
+            changed = True  # under the settings says what it is, and the run cannot be repeated
+        if changed:
             return ui.TagList(done, ui.div("Settings changed since this run: the results below are for the earlier "
                               "settings. Press Run SPEHS to update them.",
                               class_="alert alert-warning mt-2", style="font-size:0.8rem"))
@@ -471,6 +486,9 @@ def server(input, params, hidden, hidden_fig, schedules):
         if not input.ps_run():
             return None
         labels = list(obs_a()["AD_Time_Intervals"]["Time_Interval"])
+        # a choice of one is no choice: the whole record is one period (the UI audit, SP-6)
+        if len(labels) < 2:
+            return None
         return ui.input_select("ps_tsel", "Period shown", labels, selected=labels[0])
 
     @render.plot(alt="SPEHS overview: people, households, partnerships, polygyny, HIV prevalence and events per year over the record")
@@ -515,7 +533,7 @@ def server(input, params, hidden, hidden_fig, schedules):
             k = tested > 0
             ax.plot(np.arange(R)[k] * o["cycle"] + o["fieldwork"] / 2,
                     100 * pos[k] / tested[k], color=COL_STO, lw=1.6, marker="o", ms=3,
-                    label="Serosurvey (tested)")
+                    label="Recorded (serosurvey)")
         ax.set_title("HIV prevalence, ages 15–49 (%)")
         ax.legend(**LEGEND)
         ax = axes[2, 1]
@@ -528,9 +546,10 @@ def server(input, params, hidden, hidden_fig, schedules):
         ax.set_title("Events per year in the area (complete history)")
         ax.set_ylim(0, ax.get_ylim()[1] * 1.35)        # room for the legend above the lines
         ax.legend(**LEGEND, loc="upper center", ncol=legend_cols(3))
+        y0 = decimal_year(start_date())
         for a in axes.ravel():
             a.grid(alpha=0.25)
-            a.set_xlabel("Years since the HDSS started")
+            calendar_axis(a, y0, 0.0, float(t[-1]))
         return fig
 
     @render.ui
@@ -594,15 +613,21 @@ def server(input, params, hidden, hidden_fig, schedules):
         if len(nw):
             k = np.bincount(nw)[1:]
             ax.bar(np.arange(1, len(k) + 1), k, color=COL_M, alpha=0.7)
+            # whole wives only (the UI audit, SP-9: the axis had half-integer ticks)
+            ax.set_xticks(np.arange(1, len(k) + 1))
         ax.set_title("Married men by number of wives, at the end")
         ax.set_xlabel("Wives")
+        ax.set_ylabel("Men")
         ax = axes[1, 0]
         sz = H.view("size")[H.view("size") > 0]
         if len(sz):
             k = np.bincount(sz)
             ax.bar(np.arange(len(k)), k, color=COL_DET, alpha=0.6)
-            ax.set_title(f"Household size at the end (mean {sz.mean():.1f})")
-        ax.set_xlabel("People")
+            # it counts households (Structure's panel counts people, by their household's size:
+            # the UI audit, SP-9)
+            ax.set_title(f"Households by size at the end (mean {sz.mean():.1f})")
+        ax.set_xlabel("People in the household")
+        ax.set_ylabel("Households")
         ax = axes[1, 1]
         rec = U.view("start_ev") >= 0
         ended = rec & ~np.isnan(U.view("end")) & (U.view("end_type") == S.SEPARATED)
@@ -612,6 +637,9 @@ def server(input, params, hidden, hidden_fig, schedules):
             if len(d):
                 ax.hist(np.minimum(d, 60), bins=np.arange(0, 62, 2), histtype="step", lw=1.6,
                         color=col, label=f"{lab} ({k.sum():,} ended)", density=True)
+        # the last bar holds every length of 60 months or more, and says so (the UI audit, SP-9)
+        ax.set_xticks([0, 12, 24, 36, 48, 61], ["0", "12", "24", "36", "48", "60+"])
+        ax.set_xlabel("Months")
         ax.set_title("Ended by separation: length (months)")
         ax.legend(**LEGEND)
         for a in axes.ravel():
@@ -672,7 +700,7 @@ def server(input, params, hidden, hidden_fig, schedules):
         ov = [eo["Events"][eo["Event_Kind"] == f"Death (VA): {c}"].sum() for c in cats]
         nv = eo["Events"][eo["Event_Kind"] == "Death (VA): no VA"].sum()
         xx = np.arange(2)
-        ax.bar(xx - 0.2, tv, 0.4, color=COL_TRUE, label="Complete history (true cause)")
+        ax.bar(xx - 0.2, tv, 0.4, color=COL_TRUE, label="Complete history")
         # with no verbal autopsy there is no bar, and no death "without one" to count
         va = (f"Verbal autopsy ({int(nv):,} recorded deaths without one)"
               if fw.va.enabled else "Verbal autopsy: none done (set to 0%)")
@@ -706,15 +734,20 @@ def server(input, params, hidden, hidden_fig, schedules):
 
     @render.ui
     def ps_window_ui():
-        H_ = float(sim().horizon)
-        return ui.input_slider("ps_window", "Years shown", 0.0, H_, (0.0, H_), step=1.0)
+        # in calendar years, whole ones (decision 5); the diagram turns them back into years
+        # since the start
+        y0, H_ = decimal_year(start_date()), float(sim().horizon)
+        lo, hi = int(np.floor(y0)), int(np.ceil(y0 + H_))
+        return ui.input_slider("ps_window", "Years shown", lo, hi, (lo, hi), step=1, sep="")
 
     @render.plot(alt="Lexis diagram of sampled people: lives in the area, observed intervals, visits, tests, moves and deaths")
     def ps_lexis():
         pop, o = sim(), ob()
         P = pop.P
         Hz = pop.horizon
-        w0, w1 = input.ps_window() or (0.0, Hz)
+        y0 = decimal_year(start_date())
+        w0, w1 = ((float(np.clip(v - y0, 0.0, Hz)) for v in input.ps_window())
+                  if input.ps_window() else (0.0, Hz))
         ep = o["episodes"]
         e_end = np.where(np.isfinite(ep["end"]), ep["end"], Hz)
         inwin = (ep["start"] <= w1) & (e_end >= w0)
@@ -736,7 +769,8 @@ def server(input, params, hidden, hidden_fig, schedules):
             x0, x1 = ep["start"][i], e_end[i]
             ax.plot([x0, x1], [x0 - dob[p_], x1 - dob[p_]], color="#cbd5e1", lw=1.2, zorder=1)
             if ep["end_kind"][i] == S.EV_OUT:
-                ax.scatter([x1], [x1 - dob[p_]], marker=">", s=26, color="#9ca3af", zorder=4)
+                ax.scatter([x1], [x1 - dob[p_]], marker=">", s=26, zorder=4,
+                           color="#111827" if ep["out_rec"][i] else "#9ca3af")
             if ep["start_kind"][i] == S.EV_IN:
                 ax.scatter([x0], [x0 - dob[p_]], marker=">", s=26, color="#059669", zorder=4)
             if ep["end_kind"][i] == S.EV_DEATH:
@@ -762,7 +796,7 @@ def server(input, params, hidden, hidden_fig, schedules):
                    edgecolors=np.where(ts["result"][st] == 1, "#dc2626", "#059669"), lw=1,
                    zorder=4)
         handles = [
-            Line2D([], [], color="#cbd5e1", lw=1.2, label="Living in the area (truth)"),
+            Line2D([], [], color="#cbd5e1", lw=1.2, label="Living in the area (complete history)"),
             Line2D([], [], color=COL_STO, lw=2.6, label="Observed interval"),
             Line2D([], [], marker="o", ls="", color=COL_STO, ms=4, label="Visit: found"),
             Line2D([], [], marker="o", ls="", mfc="none", mec="#059669", ms=6,
@@ -770,42 +804,31 @@ def server(input, params, hidden, hidden_fig, schedules):
             Line2D([], [], marker="o", ls="", mfc="none", mec="#dc2626", ms=6,
                    label="HIV test: positive"),
             Line2D([], [], marker="*", ls="", color="#dc2626", ms=8, label="HIV infection"),
-            Line2D([], [], marker=">", ls="", color="#9ca3af", label="Left the area"),
-            Line2D([], [], marker=">", ls="", color="#059669", label="Arrived or came back"),
             Line2D([], [], marker="x", ls="", color="#111827", label="Death, recorded"),
             Line2D([], [], marker="x", ls="", color="#9ca3af", label="Death, not recorded"),
+            Line2D([], [], marker=">", ls="", color="#059669", label="Moved in"),
+            Line2D([], [], marker=">", ls="", color="#111827", label="Moved out, recorded"),
+            Line2D([], [], marker=">", ls="", color="#9ca3af", label="Moved out, not recorded"),
         ]
-        ax.legend(handles=handles, frameon=False, loc="upper center", ncol=legend_cols(5),
+        ax.legend(handles=handles, frameon=False, loc="upper center", ncol=legend_cols(4),
                   bbox_to_anchor=(0.5, -0.11))
         ax.set_xlim(w0, w1)
-        ax.set_xlabel("Years since the HDSS started" if narrow() else
-                      f"Years since the HDSS started ({start_date()})")
+        calendar_axis(ax, y0, w0, w1)
         ax.set_ylabel("Age")
-        ax.set_title(f"Lexis diagram: {k} people")
+        ax.set_title(f"Lexis diagram: {k} people"
+                     + (", only people who left" if input.ps_movers() else ""))
         ax.grid(alpha=0.2)
         return fig
 
     # ---------------------------------------------------------------- rates
 
-    @render.plot(alt="Death and fertility rates by age: input, complete history and observed")
+    @render.plot(alt="Death and fertility rates by age: input, complete history and HDSS record")
     def ps_rates():
         pop = sim()
         At, Ao = truth_a(), obs_a()
         kp, label = period()
         ag = Ao["AD_Age_Groups"]
         edges = np.append(ag["Start_Age"], min(float(ag["Stop_Age"][-1]), 105.0))
-        # The projection's fertility, for comparison only (SPEHS does not use it): as its
-        # page has it now, not as it was when SPEHS ran. A fault on that page (a bad file)
-        # leaves the line out and does not stop this view.
-        fx_in = None
-        if not hidden():        # a hidden mystery population's fertility is not drawn
-            try:
-                p = params()
-                ages = np.asarray(p["ages"], float)
-                fx_in = (np.asarray(p["fx"], float), np.append(ages, ages[-1] + p["n"]),
-                         float(p["n"] * np.sum(p["fx"])))
-            except Exception:  # noqa: BLE001 - the Fertility page says what is wrong with it
-                fx_in = None
         rt, ro = rows(At, "A_Time_Sex_Age_Rates", kp), rows(Ao, "A_Time_Sex_Age_Rates", kp)
         order = {g: i for i, g in enumerate(ag["Age_Group"])}
 
@@ -818,24 +841,24 @@ def server(input, params, hidden, hidden_fig, schedules):
 
         fig, axes = plt.subplots(3, 1, figsize=(10, 9.5), layout=constrained())
         bg = pop.p.background_mx
+        made = ((getattr(pop, "app_params", None) or {}).get("made_from") or {}).get("mortality")
+        src = spehs_inputs.source(made) if made else "from the inputs page"
         for s_, sex, ax, col in ((FEMALE, "Female", axes[0], COL_F),
                                  (MALE, "Male", axes[1], COL_M)):
-            if bg is not None and hidden():
-                pass        # a hidden mystery population's death rates: not drawn as the input
-            elif bg is not None:
+            if bg is not None:
                 # the background's own groups (single years), the last one open
                 w = pop.p.background_width
                 e_bg = np.r_[np.arange(len(bg[s_])) * w, 120.0]
                 ax.stairs(np.where(bg[s_] > 0, bg[s_], np.nan), e_bg, baseline=None,
-                          color=COL_DET, lw=2.6, label="The projection's mortality (background)")
+                          color=COL_DET, lw=2.6, label=f"Background mortality: {src}")
             else:
                 g = np.r_[0, 1, np.arange(5, 120, 5)]
                 q = -np.log1p(-pop.p.mx[s_]) * 12
                 ax.stairs(q[:len(g) - 1], g, baseline=None, color=COL_DET, lw=2.6,
-                          label="Gwembe background (SPEHS)")
+                          label="Background mortality: Gwembe table")
             for r, kw in ((rt, dict(color=COL_TRUE, lw=1.3, ls="--",
-                                    label="Complete history (truth)")),
-                          (ro, dict(color=col, lw=1.4, label="Observed (HDSS)"))):
+                                    label="Complete history")),
+                          (ro, dict(color=col, lw=1.4, label="Recorded"))):
                 y = by_age(r, sex, "Mx_per_1000")
                 ax.stairs(np.where(y > 0, y, np.nan), edges, baseline=None, **kw)
             ax.set_yscale("log")
@@ -845,22 +868,18 @@ def server(input, params, hidden, hidden_fig, schedules):
             ax.legend(**LEGEND, loc="upper left")
             ax.grid(alpha=0.25)
         ax = axes[2]
-        if fx_in is not None:
-            ax.stairs(fx_in[0], fx_in[1], color=COL_DET, lw=2.6,
-                      label="The projection's fertility now (for comparison)")
         tfr = {}
         for name, r, kw in (("truth", rt, dict(color=COL_TRUE, lw=1.3, ls="--",
-                                                label="Complete history (truth)")),
-                            ("observed", ro, dict(color=COL_F, lw=1.4, label="Observed (HDSS)"))):
+                                                label="Complete history")),
+                            ("observed", ro, dict(color=COL_F, lw=1.4, label="Recorded"))):
             y = np.nan_to_num(by_age(r, "Female", "Fx_per_1000"))
             ax.stairs(y, edges, **kw)
             tfr[name] = float(np.sum(y * np.diff(edges)))
         # births count for each parent: men's fertility, from the fathers' births
         y = np.nan_to_num(by_age(ro, "Male", "Fx_per_1000"))
-        ax.stairs(y, edges, color=COL_M, lw=1.2, label="Men, observed (fathers' births)")
+        ax.stairs(y, edges, color=COL_M, lw=1.2, label="Men, recorded (fathers' births)")
         ax.set_xlim(10, 75)
-        ax.set_title(fertility_title(label, fx_in[2] if fx_in is not None else None,
-                                     tfr["truth"], tfr["observed"]))
+        ax.set_title(fertility_title(label, tfr["truth"], tfr["observed"]))
         ax.set_xlabel("Age")
         ax.set_ylabel("Births per woman-year")
         ax.legend(**LEGEND)
@@ -879,7 +898,7 @@ def server(input, params, hidden, hidden_fig, schedules):
         return ui.p(
             f"{label}. Complete history: {s(t, 'Deaths_Observed'):,.0f} deaths and "
             f"{b(t):,.0f} births in {te:,.0f} person-years lived in the "
-            f"area. Observed: {s(o, 'Deaths_Observed'):,.0f} deaths and "
+            f"area. HDSS record: {s(o, 'Deaths_Observed'):,.0f} deaths and "
             f"{b(o):,.0f} births in {oe:,.0f} observed person-years "
             f"({100 * oe / max(te, 1e-9):.1f}% of the time lived in the area). Births and "
             "deaths count when the person was observed; births count for both parents, so "
@@ -905,7 +924,7 @@ def server(input, params, hidden, hidden_fig, schedules):
         lab = list(ag["Age_Group"])
         x = np.arange(len(lab))
         fig, ax = plt.subplots(figsize=(10, 4.2), layout=constrained())
-        for A, ls, name in ((At, "--", "complete history"), (Ao, "-", "observed")):
+        for A, ls, name in ((At, "--", "complete history"), (Ao, "-", "recorded")):
             r = rows(A, "A_Time_Sex_Age_Event_Rates", kp)
             for s, col in (("Female", COL_F), ("Male", COL_M)):
                 m = (r["Sex"] == s) & (r["Event_Kind"] == kind)
@@ -1012,9 +1031,10 @@ def server(input, params, hidden, hidden_fig, schedules):
                             "started).", class_="text-muted"))
             return ui.div(*out)
         out.append(html_table(HEAD, ti))
+        # boxes tall enough to read a life in (the UI audit, SP-15: 300 px, about four rows)
         out.append(ui.div(html_table(HHEAD, history_rows(At, i, state_keys()["truth"])),
-                          class_="scroll-box", style="max-height:300px"))
-        out.append(ui.h6("What the HDSS recorded: observed intervals and event histories",
+                          class_="scroll-box", style="max-height:560px"))
+        out.append(ui.h6("HDSS record: observed intervals and event histories",
                          class_="mt-3"))
         oi = interval_rows(Ao, i)
         if not oi:
@@ -1022,7 +1042,7 @@ def server(input, params, hidden, hidden_fig, schedules):
             return ui.div(*out)
         out.append(html_table(HEAD, oi))
         out.append(ui.div(html_table(HHEAD, history_rows(Ao, i, state_keys()["observed"])),
-                          class_="scroll-box", style="max-height:340px"))
+                          class_="scroll-box", style="max-height:560px"))
         out.append(ui.p("Rows come from A_Observed_Intervals and A_Observed_Event_Histories: "
                         "every event of the person within each interval, which starts and "
                         "ends with a legal event. 'Other person' is the person on the other "
@@ -1043,8 +1063,8 @@ def server(input, params, hidden, hidden_fig, schedules):
             return {"truth": truth_a(), "observed": obs_a()}
         return {name: spehs_spehr.analyse(T, 1, "standard") for name, T in dbs().items()}
 
-    def year_table():
-        if (input.ps_ytab() or "truth") == "truth":
+    def year_table(db=None):
+        if (db or input.ps_ytab() or "truth") == "truth":
             return yearly.history(sim(), yearly_a()["truth"]), yearly.HISTORY
         return yearly.recorded(yearly_a()["observed"]), yearly.RECORDED
 
@@ -1065,8 +1085,13 @@ def server(input, params, hidden, hidden_fig, schedules):
                 "person-years.")
         once = ("Marriages, separations and affairs are" if truth else
                 "Marriages and separations are")
-        return ui.div(ui.div(html_table(head, body), class_="scroll-box year-table",
-                             style="max-height:480px"),
+        # it scrolls both ways, and says so: at 1,440 px five of its columns were out of sight
+        # with nothing to show it (the UI audit, SP-15)
+        return ui.div(ui.p(f"{len(head)} columns: the table scrolls sideways as well as down, "
+                           "the year kept in view.", class_="text-muted mb-1",
+                           style="font-size:0.8rem"),
+                      ui.div(html_table(head, body), class_="scroll-box year-table",
+                             style="max-height:640px"),
                       ui.p(f"{note} {once} counted for the woman, so once each.",
                            class_="text-muted", style="font-size:0.85rem"))
 
@@ -1074,7 +1099,7 @@ def server(input, params, hidden, hidden_fig, schedules):
         """What made a download of this run (provenance.py): the run's own settings, the
         fieldwork (its date only, for a download of the complete history alone) and the
         analyses' periods and age groups."""
-        rows = provenance.spehs_rows(sim(), hidden()) + \
+        rows = provenance.spehs_rows(sim()) + \
             provenance.fieldwork_rows(fieldwork(), observed)
         rows += provenance.analysis_rows(1, "standard", fixed=True) if yearly_periods else \
             provenance.analysis_rows(*ad_args())
@@ -1082,7 +1107,7 @@ def server(input, params, hidden, hidden_fig, schedules):
 
     def ydl_name():
         # a zip: the CSV and README.txt (the settings and what the columns mean)
-        return f"spehs_year_by_year_{input.ps_ytab() or 'truth'}_csv.zip"
+        return f"popsims_spehs_year_by_year_{input.ps_ytab() or 'truth'}_csv.zip"
 
     @render.download(filename=ydl_name)
     def ps_ydl():
@@ -1090,9 +1115,27 @@ def server(input, params, hidden, hidden_fig, schedules):
         db = input.ps_ytab() or "truth"
         rec = record("year by year, " + provenance.DATABASES[db], ydl_name(),
                      observed=db == "observed", yearly_periods=True)
-        name = f"spehs_year_by_year_{db}.csv"
+        name = f"popsims_spehs_year_by_year_{db}.csv"
         yield rec.zip({name: yearly.csv(t, cols)},
                       [(name, f"yearly_{db}", [h for _, h, _ in cols])])
+
+    def ydb_name():
+        return f"popsims_spehs_year_by_year_{input.ps_db() or 'observed'}_csv.zip"
+
+    @render.download(filename=ydb_name)
+    def ps_ydb():
+        """Export's year-by-year table: for the database chosen there (both: two CSVs)."""
+        chosen = input.ps_db() or "observed"
+        dbs_ = ("truth", "observed") if chosen == "both" else (chosen,)
+        rec = record("year by year, " + which_db()[1], ydb_name(), observed=chosen != "truth",
+                     yearly_periods=True)
+        files, described = {}, []
+        for db in dbs_:
+            t, cols = year_table(db)
+            name = f"popsims_spehs_year_by_year_{db}.csv"
+            files[name] = yearly.csv(t, cols)
+            described.append((name, f"yearly_{db}", [h for _, h, _ in cols]))
+        yield rec.zip(files, described)
 
     # ---------------------------------------------------------------- nuptiality
 
@@ -1129,8 +1172,8 @@ def server(input, params, hidden, hidden_fig, schedules):
         A = structure_a()
         fig, axes = grid(1, 2, figsize=(10, 3.4))
         nuptiality_view.draw_by_age(np.ravel(axes), (
-            (A["truth"], "Complete history", COL_DET, "-"),
-            (A["observed"], "Recorded", COL_STO, "--")), nyear())
+            (A["truth"], "Complete history", COL_DET, "--"),
+            (A["observed"], "Recorded", COL_STO, "-")), nyear())
         return fig
 
     @render.plot(alt="By year: women married, polygyny, the singulate mean age at marriage and "
@@ -1138,8 +1181,8 @@ def server(input, params, hidden, hidden_fig, schedules):
     def ps_nuptiality():
         A = structure_a()
         fig, axes = grid(2, 2, figsize=(10, 4.7))
-        nuptiality_view.draw_by_year(axes, ((A["truth"], "Complete history", COL_DET, "-"),
-                                            (A["observed"], "Recorded", COL_STO, "--")))
+        nuptiality_view.draw_by_year(axes, ((A["truth"], "Complete history", COL_DET, "--"),
+                                            (A["observed"], "Recorded", COL_STO, "-")))
         return fig
 
     @render.ui
@@ -1170,8 +1213,8 @@ def server(input, params, hidden, hidden_fig, schedules):
     def ps_fertility():
         A = structure_a()
         fig, axes = grid(1, 3, figsize=(10, 3.3))
-        fertility_view.draw(np.ravel(axes), ((A["truth"], "Complete history", COL_DET, "-"),
-                                             (A["observed"], "Recorded", COL_STO, "--")))
+        fertility_view.draw(np.ravel(axes), ((A["truth"], "Complete history", COL_DET, "--"),
+                                             (A["observed"], "Recorded", COL_STO, "-")))
         return fig
 
     @render.ui
@@ -1282,18 +1325,18 @@ def server(input, params, hidden, hidden_fig, schedules):
         return year_select("ps_syear", "Year (the counts are on 1 January)")
 
     @render.plot(alt="Age-sex pyramids on 1 January of the chosen year: the complete history "
-                     "and what the HDSS recorded")
+                     "and the HDSS record")
     def ps_pyramids():
         A, y = structure_a(), syear()
         fig, axes = grid(1, 2, figsize=(10, 4.2))
         lim = structure_view.draw_pyramid(axes[0], A["truth"], y, "Complete history")
-        structure_view.draw_pyramid(axes[1], A["observed"], y, "What the HDSS recorded",
+        structure_view.draw_pyramid(axes[1], A["observed"], y, "HDSS record",
                                     xmax=lim)
         np.ravel(axes)[0].legend(fontsize=8, frameon=False, loc="upper right")
         return fig
 
     @render.plot(alt="People by the size of their household on 1 January of the chosen year: "
-                     "the complete history and what the HDSS recorded")
+                     "the complete history and the HDSS record")
     def ps_households():
         A, y = structure_a(), syear()
         fig, ax = plt.subplots(figsize=(10, 3.2), layout=constrained())
@@ -1306,8 +1349,8 @@ def server(input, params, hidden, hidden_fig, schedules):
     def ps_structure():
         A = structure_a()
         fig, axes = grid(2, 2, figsize=(10, 4.7))
-        structure_view.draw_by_year(axes, ((A["truth"], "Complete history", COL_DET, "-"),
-                                           (A["observed"], "Recorded", COL_STO, "--")))
+        structure_view.draw_by_year(axes, ((A["truth"], "Complete history", COL_DET, "--"),
+                                           (A["observed"], "Recorded", COL_STO, "-")))
         return fig
 
     @render.ui
@@ -1327,11 +1370,11 @@ def server(input, params, hidden, hidden_fig, schedules):
     # ---------------------------------------------------------------- networks
 
     @render.plot(alt="Partner networks: the share of people with a partner by the size of "
-                     "their network, in the complete history and as the HDSS recorded it")
+                     "their network, in the complete history and the HDSS record")
     def ps_networks():
         fig, axes = grid(1, 2, figsize=(10, 3.3))
         for ax, (A, title) in zip(axes, ((truth_a(), "Complete history"),
-                                         (obs_a(), "What the HDSS recorded"))):
+                                         (obs_a(), "HDSS record"))):
             share, n, _ = networks.size_shares(A)
             x = np.arange(len(networks.SIZE_BINS))
             ax.bar(x, share, color=COL_STO, width=0.75)
@@ -1377,7 +1420,7 @@ def server(input, params, hidden, hidden_fig, schedules):
         networks.draw_family(axes[0], truth_a(), who["truth"], ids["truth"],
                              "Family: complete history")
         networks.draw_family(axes[1], obs_a(), who["observed"], ids["observed"],
-                             "Family: recorded")
+                             "Family: HDSS record")
         return fig
 
     @render.plot(alt="The chosen person's partners and their partners, in the complete "
@@ -1389,7 +1432,7 @@ def server(input, params, hidden, hidden_fig, schedules):
         networks.draw_partners(axes[0], truth_a(), who["truth"], ids["truth"],
                                "Partners: complete history")
         networks.draw_partners(axes[1], obs_a(), who["observed"], ids["observed"],
-                               "Partners: recorded")
+                               "Partners: HDSS record")
         return fig
 
     @render.plot(alt="The HIV transmission chain through the chosen person, in the complete "
@@ -1399,7 +1442,7 @@ def server(input, params, hidden, hidden_fig, schedules):
         fig, axes = grid(1, 2, figsize=(10, 2.6))
         who = graph_people()
         for ax, name, A, title in ((axes[0], "truth", truth_a(), "Infections: complete history"),
-                                   (axes[1], "observed", obs_a(), "Infections: recorded")):
+                                   (axes[1], "observed", obs_a(), "Infections: HDSS record")):
             networks.draw_chain(ax, A, who[name], ids[name],
                                 networks.infection_types(dbs()[name]), title)
         return fig
@@ -1421,15 +1464,38 @@ def server(input, params, hidden, hidden_fig, schedules):
         rs = spehs_spehr.rounds_table(ob())
         st = spehr.timestamps(rs["start"], start_date())
         en = spehr.timestamps(rs["end"], start_date())
+        # the chance set beside the share found (the UI audit, SP-17: "Found rate" was the
+        # chance, and read as the result)
         r_ = [[int(r), str(a)[:10], str(b)[:10], f"{100 * f:.1f}%", f"{v:,}", f"{fo:,}",
-               f"{po:,}", f"{to:,}", f"{td:,}"] for r, a, b, f, v, fo, po, to, td in
+               f"{100 * fo / v:.1f}%" if v else "–", f"{po:,}", f"{to:,}", f"{td:,}"]
+              for r, a, b, f, v, fo, po, to, td in
               zip(rs["round"], st, en, rs["found_rate"], rs["households_visited"],
                   rs["households_found"], rs["people_observed"], rs["tests_offered"],
                   rs["tests_done"])]
-        return ui.div(html_table(["Round", "Starts", "Fieldwork ends", "Found rate",
-                                  "Households visited", "Found", "People observed",
-                                  "Tests offered", "Tests done"], r_),
+        return ui.div(html_table(["Round", "Starts", "Fieldwork ends", "Chance of being found",
+                                  "Households visited", "Found", "Found (%)",
+                                  "People observed", "Tests offered", "Tests done"], r_),
                       class_="scroll-box", style="max-height:600px")
+
+    @render.ui
+    def ps_export_know():
+        """What a student must know before using the databases, first (the UI audit, SP-11: it
+        came last, after about 300 words on the database's inner workings)."""
+        return ui.div(
+            ui.p(ui.strong("Three things to know.")),
+            ui.tags.ul(
+                ui.tags.li("Link the complete history to the record by ", ui.code("Person_Key"),
+                           ", never by ", ui.code("Person_ID"), ": a person's Person_ID differs "
+                           "between the two databases (Mother_ID, Other_Person_ID and "
+                           "Partner_ID are Person_IDs)."),
+                ui.tags.li("In A_Time_Sex_Age_Rates a birth counts once for the mother (Female "
+                           "rows) and once for the father (Male rows): for births and birth rates "
+                           "use the Female rows."),
+                ui.tags.li("With the period 'Whole HDSS', the tables that count people at a "
+                           "period's start (population, household sizes, mothers, marital "
+                           "status) are empty in the HDSS record: its one period starts before "
+                           "the first visit. Choose 1-year or 5-year periods for them.")),
+            class_="small mb-2")
 
     @render.ui
     def ps_export_note():
@@ -1439,45 +1505,31 @@ def server(input, params, hidden, hidden_fig, schedules):
         nt, no = spehr.counts(T), spehr.counts(O)
         return ui.div(
             ui.p(f"Complete history: {nt['States']:,} states, {nt['Events']:,} events, "
-                 f"{nt['Influences']:,} influences. Observed: {no['States']:,} states, "
-                 f"{no['Events']:,} events, {no['Influences']:,} influences.",
+                 f"{nt['Influences']:,} influences. HDSS record: {no['States']:,} states, "
+                 f"{no['Events']:,} events, {no['Influences']:,} influences. The analysis "
+                 "tables use the periods and age groups of the sidebar's third group.",
                  class_="text-muted mt-3"),
-            ui.p("Both databases follow the SPEHR 2.0 example schema, with SPEHS's partnerships, "
-                 "pregnancies, infections and HIV tests added. Their meaning is in the metadata "
-                 "tables each one carries (the *_Types tables, the analysis concepts, "
-                 "Metadata_Version). They hold the results of the analyses for the periods and "
-                 "age groups chosen on the left. A_Observed_Event_Histories lists every event of "
-                 "each person within each observed interval; A_Observed_Intervals is enough to "
-                 "compute fertility and mortality rates.", class_="text-muted"),
-            ui.p("The app computes the analyses in Rust. The DuckDB file also holds them as SQL, "
-                 "kept equal to the Rust: the Select_ views and the tmp_ and A_ tables, and the "
-                 "views Check_Influences, Check_State_Lives and Check_During, which list any "
-                 "breach of the metadata's rules (they are empty). A_Dropped_Influences lists "
-                 "any influence row the analyses could not read (it is empty too). "
-                 "A_Partner_Networks is a view, computed when queried. GraphML holds the "
-                 "persons and the relations and partnerships between them, for Gephi or "
-                 "Cytoscape.",
-                 class_="text-muted"),
             ui.p(ui.strong("Every download says what made it and what its columns mean: "),
                  "the app's version, the date, the seed and every setting on the left, and "
-                 "the data dictionary (Guide › Data dictionaries). A DuckDB or a JSON file holds them as the "
-                 f"tables {provenance.SETTINGS_TABLE} and {provenance.DICTIONARY_TABLE}; every "
-                 f"other download is a zip with a {provenance.README} beside the data (a "
-                 "table on its own, the year-by-year table and the network too).",
-                 class_="text-muted"),
-            ui.p(ui.strong("Three things to know. "),
-                 "A person's Person_ID differs between the two databases; Person_Key is the "
-                 "same in both, so link the complete history to the record by Person_Key, "
-                 "never by Person_ID (Mother_ID, Other_Person_ID and Partner_ID are "
-                 "Person_IDs). In A_Time_Sex_Age_Rates a birth is counted once for the mother "
-                 "(Female rows) and once for the father (Male rows): for births and birth "
-                 "rates use the Female rows only. The tables that count people at each "
-                 "period's start (A_Time_Sex_Age_Population, A_Time_Household_Sizes, "
-                 "A_Time_Age_Mothers, A_Time_Sex_Age_Marital_Status) are empty in the "
-                 "observed database with the period 'Whole HDSS': its one period starts "
-                 "before the first visit, when the HDSS has seen no one. Choose 1-year or "
-                 "5-year periods for them.",
-                 class_="text-muted"))
+                 "the data dictionary (Guide › Data dictionaries). A DuckDB or a JSON file holds "
+                 f"them as the tables {provenance.SETTINGS_TABLE} and "
+                 f"{provenance.DICTIONARY_TABLE}; every other download is a zip with a "
+                 f"{provenance.README} beside the data.", class_="text-muted"),
+            ui.tags.details(
+                ui.tags.summary("What else the databases hold (for database users)"),
+                ui.p("Both follow the SPEHR 2.0 example schema, with SPEHS's partnerships, "
+                     "pregnancies, infections and HIV tests added. Their meaning is in the "
+                     "metadata tables each one carries (the *_Types tables, the analysis "
+                     "concepts, Metadata_Version). A_Observed_Event_Histories lists every event "
+                     "of each person within each observed interval; A_Observed_Intervals is "
+                     "enough to compute fertility and mortality rates."),
+                ui.p("The app computes the analyses in Rust. The DuckDB file also holds them as "
+                     "SQL, kept equal to the Rust: the Select_ views and the tmp_ and A_ tables, "
+                     "and the views Check_Influences, Check_State_Lives and Check_During, which "
+                     "list any breach of the metadata's rules (they are empty). "
+                     "A_Dropped_Influences lists any influence row the analyses could not read "
+                     "(it is empty too). A_Partner_Networks is a view, computed when queried."),
+                class_="text-muted small"))
 
     def db_choice():
         db = input.ps_db() or "observed"
@@ -1490,29 +1542,36 @@ def server(input, params, hidden, hidden_fig, schedules):
 
     def which_db():
         db = input.ps_db() or "observed"
-        return db, {"both": "the complete history and what the HDSS recorded"}.get(
+        return db, {"both": "the complete history and the HDSS record"}.get(
             db, provenance.DATABASES.get(db, db))
 
-    def dl_name():
+    def dl_name(f=None):
         # one DuckDB or JSON file holds its settings and dictionary as tables; anything else
         # is a zip with README.txt (provenance.py)
-        db, f = input.ps_db() or "observed", input.ps_fmt() or "duckdb"
-        return f"spehs_{db}_{f}.zip" if db == "both" or f in ("csv", "graphml") else \
-            f"spehs_{db}.{f}"
+        db, f = input.ps_db() or "observed", f or input.ps_fmt() or "duckdb"
+        return f"popsims_spehs_{db}_{f}.zip" if db == "both" or f in ("csv", "graphml") else \
+            f"popsims_spehs_{db}.{f}"
+
+    def db_download(f):
+        db, which = which_db()
+        rec = record(("the network of " if f == "graphml" else "the SPEHR database, ") + which,
+                     dl_name(f), observed=db != "truth")
+        return provenance.spehr_download(spehr, rec, db_choice(), f, "popsims_spehs", ad)
 
     @render.download(filename=dl_name)
     def ps_dl():
-        f = input.ps_fmt() or "duckdb"
-        db, which = which_db()
-        rec = record(("the network of " if f == "graphml" else "the SPEHR database, ") + which,
-                     dl_name(), observed=db != "truth")
-        yield provenance.spehr_download(spehr, rec, db_choice(), f, "spehs", ad)
+        yield db_download(input.ps_fmt() or "duckdb")
+
+    @render.download(filename=lambda: dl_name("graphml"))
+    def ps_net():
+        yield db_download("graphml")
 
     def tdl_name():
         # a zip: the table (from each database chosen) and README.txt
         db, t, f = input.ps_db() or "observed", input.ps_tab() or "episodes", \
             input.ps_tfmt() or "csv"
-        return f"spehs_{t}_{f}.zip" if db == "both" else f"spehs_{db}_{t}_{f}.zip"
+        return f"popsims_spehs_{t}_{f}.zip" if db == "both" else \
+            f"popsims_spehs_{db}_{t}_{f}.zip"
 
     @render.download(filename=tdl_name)
     def ps_tdl():
@@ -1523,7 +1582,7 @@ def server(input, params, hidden, hidden_fig, schedules):
         files, described, lines = {}, [], {}
         for name, (_tabs, analysis) in db_choice().items():
             tab = analysis()[table]
-            fname = f"spehs_{name}_{t}.{f}"
+            fname = f"popsims_spehs_{name}_{t}.{f}"
             files[fname] = spehr.table_csv(tab) if f == "csv" else spehr.table_json(tab)
             described.append((fname, table, list(tab)))
             lines[fname] = f"{table}, {provenance.DATABASES[name]}" + \

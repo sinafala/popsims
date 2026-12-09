@@ -19,8 +19,8 @@ def one_run(p, size=3000, years=60, seed=5, run=0):
     res = demog.run_replicates(p, K0, years // p["n"], run + 1, seed, keep=(run,))
     micro = res["micro"][run]
     H = O.horizon_years(res["counts"][run], p["n"])
-    r_t, r_o = O.seeds(seed, run)
-    return res, micro, H, O.event_times(micro, p, H, r_t), r_o
+    r_o = O.fieldwork_seed(seed, run)
+    return res, micro, H, O.event_times(micro), r_o
 
 
 @pytest.mark.parametrize("n", [1, 5])
@@ -209,8 +209,8 @@ def test_events_do_not_crowd_toward_the_ends_of_a_step():
 def test_same_seed_same_fieldwork_and_tables():
     p = params(5, 5.0)
     res, micro, H, t, _ = one_run(p, size=800, years=20, seed=3)
-    _, r1 = O.seeds(3, 0)
-    _, r2 = O.seeds(3, 0)
+    r1 = O.fieldwork_seed(3, 0)
+    r2 = O.fieldwork_seed(3, 0)
     a = O.observe(t, micro, H, r1)
     b = O.observe(t, micro, H, r2)
     assert np.array_equal(a["visits"]["day"], b["visits"]["day"])

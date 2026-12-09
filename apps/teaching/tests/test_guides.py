@@ -45,7 +45,7 @@ def test_page_reader():
 def test_the_layout():
     """Three levels (common.PAGES): the sections in the top bar, each section's pages, and the
     guided pages where the guides say they are."""
-    assert PAGE.navsets["main"] == [*PAGES, "Settings", "About"]
+    assert PAGE.navsets["main"] == [*PAGES, "Save & load", "About"]
     for section, (navset, pages) in PAGES.items():
         assert PAGE.navsets[navset] == list(pages), section
     for tab, ((section, page), navset, _run) in guides.TABS.items():
@@ -54,7 +54,8 @@ def test_the_layout():
 
 
 def test_every_page_has_help_and_every_text_fills():
-    assert set(help.HELP) == set(guides.GUIDES) == set(guides.TABS)
+    # every guided page has Help; a page may have Help alone (help.HELP_ONLY: Export)
+    assert set(help.HELP) - set(help.HELP_ONLY) == set(guides.GUIDES) == set(guides.TABS)
     for tab, h in help.HELP.items():
         for text in (h.what, h.read, h.limits, *h.how):
             filled = help.fill(text)
@@ -78,6 +79,15 @@ def test_every_step_is_valid():
             assert not s.run or run is not None, (tab, i)
             names = set(re.findall(r"\{(\w+)\}", s.text))
             assert names, (tab, i)                      # every step says something of the result
+
+
+def test_only_projection_guides_clear_the_nudges_and_the_first_step_says_so():
+    """SPEHS has no nudges; until 2026-12-09 its guides cleared Projection & forecast's."""
+    for tab, g in guides.GUIDES.items():
+        projection = guides.TABS[tab][0][0] == guides.PF
+        assert guides.clears_nudges(g) == projection, tab
+        assert ("nudges" in guides.started_note(tab)) == projection, tab
+    assert "other pages" not in guides.started_note("sm")
 
 
 def _browser_start():

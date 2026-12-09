@@ -2,6 +2,9 @@
 fixes"). Each test names the incoherence it keeps away."""
 
 import asyncio
+import io
+import re
+import zipfile
 
 import numpy as np
 from shiny import reactive
@@ -34,43 +37,121 @@ def test_one_run_and_a_scenario_set_hiv_in_one_form():
     assert "ps_incidence" not in i
 
 
-def test_spehs_takes_single_years_whatever_the_projections_age_groups():
-    """"Age groups and time step" is the projection's: it changed a SPEHS run, which took
-    migration in those groups (a 5-year group's mean in place of the peak)."""
+def test_spehs_sliders_are_the_projections():
+    """SPEHS › Mortality & migration inputs has the same model sliders as Projection &
+    forecast's Mortality and Migration: the same label, range, step and starting value. Its
+    sources differ: SPEHS also has the Gwembe table, and no migration."""
+    import spehs_inputs
+
+    i = PAGE.inputs
+    for mine, theirs in spehs_inputs.FROM_PF.items():
+        if mine.endswith("_src"):
+            assert set(i[theirs].choices) < set(i[mine].choices), mine
+            continue
+        a, b = i[mine], i[theirs]
+        assert (a.kind, a.label, a.lo, a.hi, a.step, a.value, a.choices) == \
+            (b.kind, b.label, b.lo, b.hi, b.step, b.value, b.choices), mine
+
+
+def test_spehs_reads_nothing_of_the_projection():
+    """SPEHS took its mortality and migration from Projection & forecast's pages, so "Age groups
+    and time step" (until 2026-12-08) and any slider there changed a SPEHS run. Since
+    2026-12-09 it has its own page (Sam: "fully separate"), by single years of age."""
     with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
         ts.set_inputs(**_browser_start())
-        ts.set_inputs(ps_mort="tab")
-        five, = show(ts, "ps_uses")
-        sc5, = show(ts, "sc_uses")
-        assert "by single years of age" in five and "15.0 out and 15.0 in" in five
-        assert "15.0 out and 15.0 in" in sc5
+        ts.set_inputs(sm_src="model")
+        was, = show(ts, "ps_uses")
+        sc, = show(ts, "sc_uses")
+        assert "model (sliders); e₀ 69.5 women" in was and "15.0 out and 15.0 in" in was
+        assert sc == was                                   # one page, the same for both
         ts.set_inputs(ps_years=2, ps_run=1)
         done, = show(ts, "ps_status")
         assert "Done" in done and "Settings changed" not in done
-        ts.set_inputs(width="1")
-        one, = show(ts, "ps_uses")
-        assert one == five
+        # nothing on Projection & forecast moves it: a slider, the age groups, the nudges, a
+        # mystery population, inputs that change over the projection
+        ts.set_inputs(width="1", g_out=20.0, s_zm1=2.0, mx_time="changes", e_zm1=-1.0,
+                      mystery=True)
+        ts.set_inputs(nu_up_5=1)
+        assert show(ts, "ps_uses", "sc_uses") == [was, sc]
         assert "Settings changed" not in show(ts, "ps_status")[0]
-        ts.set_inputs(g_out=20.0)                  # the Migration page's rates do change it
+        # its own page does
+        ts.set_inputs(sn_out=20.0)
         assert "Settings changed" in show(ts, "ps_status")[0]
+        assert "20.0 out and 15.0 in" in show(ts, "sc_uses")[0]
+        ts.set_inputs(sm_zm1=2.0)
+        assert show(ts, "ps_uses")[0] != was and "e₀ 69.5" not in show(ts, "sc_uses")[0]
         assert ts.is_ok, ts.error
 
 
-def test_a_fault_on_fertility_does_not_stop_spehs(tmp_path):
-    """SPEHS does not use the Fertility page: a file there that cannot be read stopped One run
-    and Scenarios, which read all three schedules to take two."""
-    bad = tmp_path / "bad.csv"
-    bad.write_text("this is not a schedule\n", encoding="utf-8")
+def test_the_page_draws_the_gwembe_table_a_run_uses():
+    """SPEHS › Mortality & migration inputs draws the Gwembe table, by its own age groups,
+    before any run: the table a run uses when it is given no background schedule."""
+    import spehs_inputs
+    import spehs_rust
+    pop = spehs_rust.simulate(model="v0.3", years=1, seed=1, scale=1, seed_prevalence=0.0,
+                              random_incidence=True, background=None, migration=None)
+    assert pop.p.background_mx is None
+    np.testing.assert_array_equal(spehs_inputs.GW_RATES, -np.log1p(-pop.p.mx) * 12)
+    assert spehs_inputs.GW_LABELS[:3] == ["0", "1-4", "5-9"]
+    assert spehs_inputs.GW_LABELS[-1] == "115+" and len(spehs_inputs.GW_LABELS) == 25
+
+
+def test_one_page_decides_for_one_run_and_scenarios(tmp_path):
+    """Until 2026-12-09 One run and Scenarios each chose what to take from SPEHS's inputs page
+    (a radio and a tick box, a tick box), Scenarios never its mortality, so the page showed by
+    default a mortality no run used. Now the page decides for both (Sam: "yes")."""
+    import spehs_inputs
+    assert not {"ps_mort", "ps_mig", "sc_mig"} & set(PAGE.inputs)
     with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
         ts.set_inputs(**_browser_start())
-        ts.set_inputs(fx_src="upload", fx_file=[{"name": "bad.csv", "datapath": str(bad)}])
+        gw, table_gw = show(ts, "ps_uses", "sm_table")
+        assert gw == show(ts, "sc_uses")[0] and "Gwembe table" in gw
+        assert table_gw.count("<tr>") == 1 + 25 and "<td>115+</td>" in table_gw
+        # the model's schedule, for both
+        ts.set_inputs(sm_src="model", sm_zm1=1.0, sc_years=5, sc_reps=1, sc_run=1)
+        assert "Done" in show(ts, "sc_status")[0]
+        assert show(ts, "sm_table")[0].count("<tr>") == 1 + len(spehs_inputs.AGES)
+        with zipfile.ZipFile(io.BytesIO(download(ts, "sc_dl")[1])) as z:
+            readme = z.read("README.txt").decode()
+        assert "from the inputs (below)" in readme and re.search(r"^\s+Level\s\s", readme, re.M)
+        ts.set_inputs(sm_zm1=1.5)
+        assert "Settings changed" in show(ts, "sc_status")[0]
+        # no migration, for both
+        ts.set_inputs(sn_src="none")
+        said, mig = show(ts, "sc_uses", "sn_table")
+        assert "none (a closed population)" in said and said == show(ts, "ps_uses")[0]
+        assert "No migration" in mig
+        assert ts.is_ok, ts.error
+
+
+def test_a_fault_elsewhere_does_not_stop_spehs(tmp_path):
+    """A file that cannot be read stopped One run and Scenarios when it was on a page they did
+    not use: Fertility, whose schedule they read with the two they took (until 2026-12-08).
+    Now a fault on Projection & forecast cannot reach SPEHS, and one in SPEHS's own mortality
+    file stops only a run that takes that mortality."""
+    bad = tmp_path / "bad.csv"
+    bad.write_text("this is not a schedule\n", encoding="utf-8")
+    file = [{"name": "bad.csv", "datapath": str(bad)}]
+    with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
+        ts.set_inputs(**_browser_start())
+        ts.set_inputs(fx_src="upload", fx_file=file, mx_src="upload", mx_file=file)
         readout, uses, sc = show(ts, "readout", "ps_uses", "sc_uses")
         assert "Input problem" in readout                 # the projection says so
         assert "Migration" in uses and "Migration" in sc
         ts.set_inputs(ps_years=2, ps_run=1)
         assert "Done" in show(ts, "ps_status")[0]
         ts.set_inputs(**{".clientdata_output_ps_rates_hidden": False})
-        assert ts.get_output("ps_rates").status == "ok"   # drawn, without the projection's line
+        assert ts.get_output("ps_rates").status == "ok"
+        # SPEHS's own mortality file: both runs take it, and say what is wrong with it; with
+        # the Gwembe table again, nothing reads it
+        ts.set_inputs(sm_src="upload", sm_file=file)
+        assert "Input problem" in show(ts, "sm_readout")[0]
+        for out in ("ps_uses", "sc_uses"):
+            said, = show(ts, out)
+            assert "Input problem on SPEHS › Mortality &amp; migration inputs" in said  # HTML
+            assert "no data rows" in said
+        ts.set_inputs(sm_src="gwembe")
+        assert "Gwembe table (the model's own); e₀ 52.4 women" in show(ts, "ps_uses")[0]
         ts.set_inputs(sc_years=5, sc_reps=1, sc_run=1)
         assert "Done" in show(ts, "sc_status")[0]
         assert ts.is_ok, ts.error
@@ -209,10 +290,12 @@ def test_linked_boxes_settle():
 
 
 def test_a_scenario_says_what_it_does_not_set():
-    """Background mortality and the date of year 0 can be set on One run only: Scenarios says
-    what it uses, on the page and in its download's record."""
+    """The date of year 0 can be set on One run only: Scenarios says what it uses, on the page
+    and in its download's record. (Until 2026-12-09 its background mortality was always the
+    Gwembe table too; now SPEHS › Mortality & migration inputs sets it, and the sidebar says
+    what it is: test_one_page_decides_for_one_run_and_scenarios.)"""
     import scenarios_tab
-    assert "Gwembe" in scenarios_tab.FIXED and "1 January 2025" in scenarios_tab.FIXED
+    assert "1 January 2025" in scenarios_tab.FIXED
     assert scenarios_tab.FIXED in str(App.app_ui)
 
 
@@ -247,3 +330,57 @@ def test_the_run_boxes_go_up_to_the_runs_made():
     assert set(srv_core.RUN_BOXES) == {i for i in PAGE.inputs
                                        if i in ("rep_show", "sf_run", "sp_run", "sr_run")}
     assert np.all([PAGE.inputs[i].kind == "numeric" for i in srv_core.RUN_BOXES])
+
+
+def test_results_views_share_one_forecast_run():
+    """Results' four run boxes are one value (the UI audit's decision 12, 2026-12-09): a run
+    chosen on Population (3D) is the run of Sex ratio by age too. Until then each view kept its
+    own number under three labels."""
+    import guide_parts
+    import srv_core
+    assert {PAGE.inputs[i].label for i in srv_core.RUN_BOXES} == {"Forecast run"}
+    # Observation's and Export's are drawn by the server: the Guide states their labels
+    assert {guide_parts.CONTROLS[i].label for i in ("ob_run", "ex_run")} == {"Forecast run"}
+    with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
+        ts.set_inputs(**_browser_start())
+        ts.set_inputs(sr_src="run")
+        first, = show(ts, "heat_sexratio")
+        ts.set_inputs(sf_run=3)
+        then, = show(ts, "heat_sexratio")
+        assert "forecast run 1" in first and "forecast run 3" in then
+
+
+def test_colours_axes_and_defaults_of_the_ui_audit():
+    """The UI audit's decisions 3, 5 and 6 (2026-12-09): orange and blue are the sexes only
+    (Scenarios' A and B and the infection sources were orange and blue too, the affair partner
+    exactly the women's colour); SPEHS's time axes are calendar years; One run's Lexis diagram
+    starts with everyone, as Observation's does."""
+    import matplotlib.pyplot as plt
+    import scenarios_tab
+    import spehs_tab
+    sexes = {c.lower() for c in (common.COL_F, common.COL_M, common.COL_STO)}
+    assert not sexes & {c.lower() for _, _, c in spehs_tab.SOURCES}
+    assert not sexes & {scenarios_tab.COL_A.lower(), scenarios_tab.COL_B.lower()}
+    assert PAGE.inputs["ps_movers"].value is False
+    assert common.decimal_year("2025-01-01") == 2025.0
+    fig, ax = plt.subplots()
+    common.calendar_axis(ax, 2025.0, 0.0, 20.0)
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["2025", "2030", "2035", "2040", "2045"]
+    assert ax.get_xlabel() == "Year"
+    plt.close(fig)
+
+
+def test_results_says_whether_the_forecast_is_up_to_date():
+    """The UI audit's PF-7 (2026-12-09): Results drew a new projection beside old forecast runs
+    with no notice on the page itself."""
+    with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
+        ts.set_inputs(**_browser_start())
+        now, = show(ts, "res_forecast")
+        assert "up to date" in now and "run again whenever" in now
+        ts.set_inputs(auto=False)
+        ts.set_inputs(s_tfr=5.0)
+        later, ob = show(ts, "res_forecast", "ob_forecast")
+        assert "Run the forecast" in later and "as they were" in later and ob == later
+        ts.set_inputs(**{"run:shiny.action": 1, "run": 1})
+        done, = show(ts, "res_forecast")
+        assert "up to date" in done and "press Run the forecast after" in done

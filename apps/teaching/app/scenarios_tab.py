@@ -11,10 +11,11 @@ import exporters
 import provenance
 import scenarios as SC
 import surfaces
-from common import (PF, goto, grid, guarded, html_table, num, number, schedules_used,
-                    where)
+import spehs_inputs
+from common import PS, calendar_axis, goto, grid, guarded, html_table, num, number
 
-COL_A, COL_B = "#2563eb", "#c2410c"
+# teal and violet, off the sexes' blue and orange (the UI audit's decision 3, 2026-12-09)
+COL_A, COL_B = "#0d9488", "#7c3aed"
 # B's starting values: half the affair activity, the rest as A (v0.3)
 B_START = {"affairs": 0.5}
 # the yearly lines drawn: (key, title, a stock on 1 January or the year's events)
@@ -43,9 +44,10 @@ def _sliders(side):
     return ui.layout_columns(*cols, col_widths=(6, 6))
 
 
-# what a scenario does not set, and One run can (2026-12-08: said nowhere on the page before)
-FIXED = ("Both scenarios use SPEHS's own background mortality (Gwembe), and year 0 is "
-         "1 January 2025. SPEHS › One run can change both.")
+# what a scenario does not set (2026-12-08: said nowhere on the page before). Until 2026-12-09
+# it added "SPEHS › One run can change it", which read as if One run's date reached Scenarios
+FIXED = ("In both scenarios year 0 is 1 January 2025; the calendar date on One run sets only "
+         "One run's.")
 
 
 def page(head=None):
@@ -57,9 +59,9 @@ def page(head=None):
                         1, step=1),
         ui.input_slider("sc_reps", "Runs of each scenario", 1, 8, 3, step=1),
         number("sc_seed", "First seed"),
-        ui.input_checkbox("sc_mig", f"Migration from {where(PF, 'Migration')}", True),
-        ui.output_ui("sc_uses"),
-        ui.div(ui.input_action_link("sc_open_nu", "Open Migration"), class_="cross-link"),
+        # what both scenarios take from SPEHS's inputs page (until 2026-12-09 a tick box here
+        # chose its migration, and the mortality was always the Gwembe table)
+        *spehs_inputs.sidebar_block("sc"),
         ui.help_text(FIXED),
         ui.help_text("A and B use the same seeds, "
                      "so the differences between them come from the settings, not from "
@@ -90,19 +92,19 @@ def page(head=None):
                                               tabs))
 
 
-def server(input, session, schedules):
-    """Register the page's outputs, and return the reactives the guide reads. schedules: what
-    SPEHS takes from Projection & forecast's pages (`srv_core.spehs_schedules`: here,
-    Migration's rates by single years of age)."""
+def server(input, session, take):
+    """Register the page's outputs, and return the reactives the guide reads. take: SPEHS's own
+    input schedules, `take()` (spehs_inputs.server): the background mortality and the
+    migration of both scenarios."""
 
     @reactive.effect
-    @reactive.event(input.sc_open_nu)
+    @reactive.event(input.sc_open)
     def _():
-        goto(PF, "Migration")
+        goto(PS, spehs_inputs.PAGE)
 
     @render.ui
     def sc_uses():
-        return schedules_used(schedules, False, False, bool(input.sc_mig()))
+        return spehs_inputs.block(take)
 
     def levers(side):
         return {k: float(input[f"sc_{side}_{k}"]()) for k, *_ in SC.LEVERS}
@@ -110,20 +112,16 @@ def server(input, session, schedules):
     def settings():
         """Everything a run depends on, as it is set now (to say when results are out of
         date)."""
-        mig = None
-        if input.sc_mig():
-            p = schedules()
-            mig = (np.asarray(p["out"], float).tobytes(), np.asarray(p["inr"], float).tobytes())
         return (tuple(sorted(levers("a").items())), tuple(sorted(levers("b").items())),
                 num(input, "sc_years"), int(input.sc_reps() or 3), num(input, "sc_seed"),
-                int(input.sc_scale() or 1), mig)
+                int(input.sc_scale() or 1), *spehs_inputs.fingerprint(take()))
 
     @reactive.calc
     @reactive.event(input.sc_run)
     def results():
-        # migration by single years of age; with it off, nothing is read from those pages
-        p = schedules() if input.sc_mig() else None
-        mig = (1, np.asarray(p["out"], float), np.asarray(p["inr"], float)) if p else None
+        # by single years of age; None: the Gwembe table, no migration
+        p = take()
+        background, mig = spehs_inputs.engine(p)
         ran_with = settings()
         years = max(5, min(num(input, "sc_years"), 40))
         reps = max(1, min(int(input.sc_reps() or 3), 8))
@@ -137,14 +135,15 @@ def server(input, session, schedules):
                 for r in range(reps):
                     bar.set(i * reps + r, message="Running the scenarios",
                             detail=f"{side.upper()}, run {r + 1} of {reps}")
-                    runs.append(SC.run_one(levers(side), years, seed + r, scale, mig))
+                    runs.append(SC.run_one(levers(side), years, seed + r, scale, mig,
+                                           background=background))
                 out[side] = SC.combine(runs)
         out["wall"], out["reps"], out["years"] = time.time() - t, reps, years
         out["settings"] = ran_with
         # what made these results, for the download's record (provenance.py)
         out["made"] = dict(levers={"a": levers("a"), "b": levers("b")}, years=years, reps=reps,
                            seed=seed, scale=scale, migration=mig is not None,
-                           made_from=(p or {}).get("made_from"))
+                           background=background is not None, made_from=p["made_from"])
         return out
 
     @render.ui
@@ -168,7 +167,11 @@ def server(input, session, schedules):
         R = results()
         done = ui.p(f"Done in {R['wall']:.1f} s: 2 scenarios × {R['reps']} runs of "
                     f"{R['years']} years.", class_="text-muted mt-2", style="font-size:0.85rem")
-        if R["settings"] != settings():
+        try:
+            changed = R["settings"] != settings()
+        except Exception:  # noqa: BLE001 - a file with a fault on the schedules' page: the line
+            changed = True  # under the settings says what it is
+        if changed:
             return ui.TagList(done, ui.div("Settings changed since this run: the results below are for the earlier "
                               "settings. Press Run scenarios to update them.",
                               class_="alert alert-warning mt-2", style="font-size:0.8rem"))
@@ -190,7 +193,7 @@ def server(input, session, schedules):
                 ax.plot(x, m[sl], color=col, lw=1.8, label=f"{side.upper()}: mean, and range "
                         f"of {R['reps']} runs" if R["reps"] > 1 else side.upper())
             ax.set_title(title, fontsize=10)
-            ax.set_xlabel("Years since the start")
+            calendar_axis(ax, 2025.0, 0.0, float(n))   # year 0 is 1 January 2025 (FIXED)
             ax.grid(alpha=0.25)
             ax.set_ylim(bottom=0)
         np.ravel(axes)[0].legend(loc="lower right", fontsize=8, framealpha=0.85,
@@ -237,7 +240,7 @@ def server(input, session, schedules):
                  "settings of these results and what each column means.",
                  class_="text-muted mt-2", style="font-size:0.85rem"))
 
-    DL_NAME = "spehs_scenarios_by_year"
+    DL_NAME = "popsims_spehs_scenarios_by_year"
 
     @render.download(filename=f"{DL_NAME}_csv.zip")
     def sc_dl():
@@ -249,14 +252,14 @@ def server(input, session, schedules):
             ("Runs of each scenario", m["reps"]),
             ("Seeds (the same for A and B)",
              ", ".join(str(m["seed"] + r) for r in range(m["reps"]))),
-            ("Background mortality", "Gwembe (SPEHS)"),
-            ("Calendar date of year 0", "2025-01-01"),
-            ("Migration", "from Projection & forecast (below)" if m["migration"] else "off"))]
+            *provenance.spehs_schedule_settings(m["background"], m["migration"]),
+            ("Calendar date of year 0", "2025-01-01"))]
         for side in ("a", "b"):
             rows += [(f"Scenario {side.upper()}: levers", label, m["levers"][side][k])
                      for k, label, *_ in SC.LEVERS]
-        if m["migration"]:
-            rows += provenance.schedule_rows(m["made_from"], True, ("migration",))
+        rows += provenance.schedule_rows(
+            m["made_from"], True, (("mortality",) if m["background"] else ())
+            + (("migration",) if m["migration"] else ()))
         rec = provenance.Record("Scenarios: A and B by year, the mean and range over the runs",
                                 f"{DL_NAME}_csv.zip", rows)
         table = SC.by_year_table(R["a"], R["b"], m["levers"])

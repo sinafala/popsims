@@ -175,6 +175,40 @@ pub fn project(sch: &Schedules, k0: &BySex, steps: usize) -> Projection {
     Projection { k, flows }
 }
 
+/// The components of each step of a path (`path[t]`: the schedules of step t). A step whose
+/// schedules are those of the step before takes its components, so a path that does not change
+/// costs one set.
+pub fn components_path(path: &[Schedules]) -> Vec<Components> {
+    let mut out: Vec<Components> = Vec::with_capacity(path.len());
+    for (t, sch) in path.iter().enumerate() {
+        let c = if t > 0 && path[t - 1] == *sch {
+            out[t - 1].clone()
+        } else {
+            components(sch, true)
+        };
+        out.push(c);
+    }
+    out
+}
+
+/// Projects `k0` with schedules that may change between steps: step t (years tn to (t+1)n) uses
+/// `path[t]`, and the equations of [`step`] with that step's quantities. With one set of
+/// schedules repeated this is [`project`], to the last bit.
+///
+/// Every step's schedules must have the same width and number of groups.
+pub fn project_path(path: &[Schedules], k0: &BySex) -> Projection {
+    let cs = components_path(path);
+    let mut k = Vec::with_capacity(path.len() + 1);
+    let mut flows = Vec::with_capacity(path.len());
+    k.push(k0.clone());
+    for (t, sch) in path.iter().enumerate() {
+        let (next, f) = step(&k[t], &sch.fx, &cs[t], sch.n);
+        k.push(next);
+        flows.push(f);
+    }
+    Projection { k, flows }
+}
+
 /// Births per woman in each age group over a step, by the end of the step:
 /// (n/2) (F[g] + S_f[g] m_f[g] F[g+1]).
 fn fertility_row(sch: &Schedules, c: &Components) -> Vec<f64> {

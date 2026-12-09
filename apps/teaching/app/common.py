@@ -1,5 +1,6 @@
 """Constants and helpers shared by the app's UI and server modules."""
 
+import datetime
 import functools
 import inspect
 import itertools
@@ -12,12 +13,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.layout_engine import ConstrainedLayoutEngine  # noqa: E402
+from matplotlib.ticker import MaxNLocator  # noqa: E402
 import numpy as np
 import warnings
 from shiny import reactive, ui
 from shiny.session import get_current_session
 
-from rust import demog
 
 # render.download still works in every Shiny version we target; silence its deprecation note
 warnings.filterwarnings("ignore", message=".*render.download is deprecated.*")
@@ -53,6 +54,32 @@ CSS = """
                   width:92%; min-width:0; margin:1px 0 !important;}
 .nudge-lab {font-size:10px; color:#4b5563; white-space:nowrap; overflow:hidden;}
 .readout {font-size:0.85rem;}
+/* Projection & forecast's sidebar: its rules and group heading sat in 60-100 px of space,
+   pushing "Implied by the inputs" below the fold (the UI audit, PF-8) */
+.ps-groups .accordion-button {padding:.5rem .6rem; font-size:.9rem; font-weight:600;}
+.ps-groups .accordion-body {padding:.5rem .6rem;}
+#pf_sidebar hr {margin:0;}
+#pf_sidebar h6 {margin:0 0 -.5rem;}
+/* a schedule page's plot card stays in view while the controls beside it scroll (when they
+   are the longer, as under Changes with its curves: the audit's decision 11, 2026-12-09).
+   While the page is set to Changes the card is no taller than the window, its table scrolling
+   inside it: a taller card slid up to its foot as the curves came into view, taking the plot
+   out of sight again */
+/* (no align-self: the card's parent is a flex column, where "start" shrank the card's width
+   to its plot's, leaving a fifth of the row empty, 2026-12-09) */
+.plot-card {position:sticky; top:.5rem;}
+.bslib-grid:has(input[type=radio][value=changes]:checked) > .bslib-grid-item > .plot-card {
+  max-height:calc(100vh - 1rem); overflow-y:auto;}
+/* the card scrolls whole: its body and plot keep their heights (they are flex items, and
+   shrank, the plot to a strip, when the card was capped) */
+.plot-card > .card-body, .plot-card .shiny-plot-output {flex-shrink:0;}
+/* sticky needs no scrolling box between it and the window: the sidebar layout's main area is
+   one (overflow:auto) that never scrolls, since the page does. clip cuts what overflows without
+   making a scrolling box; a browser without it keeps auto, and the plot simply scrolls */
+.main.pf-layout {overflow:clip;}
+/* the two tabs of a schedule page that changes over the projection: in a narrow card */
+.sub-tabs .nav-link {padding:.25rem .45rem; font-size:.78rem;}
+.sub-tabs .cross-link {margin:0 0 .4rem;}
 .card .nav-tabs .nav-link {padding:.45rem .6rem;}   /* sub-tabs fit one row at 1,440 px */
 /* a section's pages (the second level, under the top bar): a row of pills above the page */
 .section-pages > .nav-pills {margin-bottom:.75rem; gap:.25rem; flex-wrap:wrap;
@@ -71,7 +98,20 @@ CSS = """
 .guide-text h3 {font-size:1.25rem; margin-top:0; padding-top:.6rem; border-top:1px solid #dee2e6;}
 .about-text h3 {font-size:1.25rem; margin-top:1.4rem;}
 .guide-text h4 {font-size:1.02rem; margin-top:1.1rem;}
-.guide-toc {font-size:0.9rem; margin-bottom:1rem; columns:16rem 3; column-gap:2rem;}
+/* the Guide's list of topics beside them, in view as the page scrolls (decision 7, X-10: it was
+   at the top only, with a third of the page empty on the right); above them on a narrow screen */
+.guide-page {display:grid; grid-template-columns:minmax(0,56rem) minmax(12rem,17rem);
+             column-gap:2.5rem; align-items:start;}
+.guide-toc {position:sticky; top:.5rem; max-height:calc(100vh - 1rem); overflow-y:auto;
+            font-size:.85rem; border-left:1px solid #dee2e6; padding:.1rem 0 .1rem 1rem;}
+.guide-toc-head {font-weight:600; margin-bottom:.25rem;}
+.guide-toc-part {font-weight:600; color:#4b5563; margin:.7rem 0 .15rem;}
+.guide-text h2.guide-part {font-size:1.5rem; margin:2.2rem 0 1rem;}
+@media (max-width: 1100px) {
+  .guide-page {grid-template-columns:minmax(0,1fr);}
+  .guide-toc {position:static; order:-1; max-height:none; border-left:0; padding-left:0;
+              margin-bottom:1rem; columns:16rem 3; column-gap:2rem;}
+}
 .guide-toc a {display:block; padding:.1rem 0; text-decoration:none;}
 .guide-toc a:hover {text-decoration:underline;}
 .guide-open {font-size:0.9rem; margin:-.2rem 0 .6rem;}
@@ -113,27 +153,28 @@ document.addEventListener('click', function (e) {
     window.bootstrap.Collapse.getOrCreateInstance(c).hide();
   }
 });
-/* a link to a topic of the Guide (href "#gd-..."): show the Guide page that holds it, then
-   scroll to it (a plain anchor cannot reach a topic on a page that is not shown) */
+/* a link to a topic of the Guide (href "#gd-..."), from the Guide or from a page's Help: show
+   the section and the Guide page that hold it, then scroll to it (a plain anchor cannot reach
+   a topic on a page that is not shown; until 2026-12-09 Help's link opened the top of the
+   Guide page, up to 17,800 px above the topic: the UI audit, X-3) */
 document.addEventListener('click', function (e) {
   var a = e.target.closest('a[href^="#gd-"]');
   if (!a) return;
   var t = document.getElementById(a.getAttribute('href').slice(1));
   if (!t) return;
   e.preventDefault();
-  var pane = t.closest('.tab-pane');
-  var show = function () { t.scrollIntoView({behavior: 'smooth', block: 'start'}); };
-  if (pane && !pane.classList.contains('active')) {
-    var links = document.querySelectorAll('#pg_pages .nav-link');
-    for (var i = 0; i < links.length; i++) {
-      if (links[i].getAttribute('data-value') === pane.getAttribute('data-value')) {
-        links[i].click();
-        setTimeout(show, 200);
-        return;
-      }
-    }
+  var hidden = [];
+  for (var p = t.closest('.tab-pane'); p; p = p.parentElement.closest('.tab-pane')) {
+    if (!p.classList.contains('active')) hidden.unshift(p);
   }
-  show();
+  /* by the pane's id: a section and a Guide page can share a name */
+  hidden.forEach(function (pane) {
+    var link = document.querySelector('.nav-link[href="#' + pane.id + '"], ' +
+                                      '.nav-link[data-bs-target="#' + pane.id + '"]');
+    if (link) link.click();
+  });
+  setTimeout(function () { t.scrollIntoView({behavior: 'smooth', block: 'start'}); },
+             hidden.length ? 250 : 0);
 });
 """
 
@@ -142,21 +183,28 @@ document.addEventListener('click', function (e) {
 # Three levels (Sam, 2026-12-08): the top bar has a section for each simulator, a section has
 # a row of pages, and a page has its views (card tabs). A sidebar belongs to the Run button at
 # its top and is shown only on the pages that button serves. The navsets' ids:
-#   main      the sections: Projection & forecast | SPEHS | Guide | About
+#   main      the sections: Projection & forecast | SPEHS | Guide | Save & load | About
 #   pf_pages  Projection & forecast's pages: Fertility | Mortality | Migration | Results |
 #             Observation | Export (one sidebar for all of them)
-#   ps_pages  SPEHS's pages: One run | Scenarios (each with its own sidebar)
+#   ps_pages  SPEHS's pages: One run | Scenarios (each with its own sidebar) | Mortality &
+#             migration inputs (SPEHS's own input schedules, no sidebar: spehs_inputs.py)
 #   pg_pages  the Guide's pages (guide.py): how to use the app and how its simulators work
-# and, within pages, the views: res_tabs, ob_tabs, ps_tabs, sc_tabs. About (about.py) is a
-# section without pages: who made the app, its licences and what this copy runs on.
+# and, within pages, the views: res_tabs, ob_tabs, ps_tabs, sc_tabs. Save & load (settings.py)
+# and About (about.py) are sections without pages: saving and loading every setting, and who
+# made the app, its licences and what this copy runs on.
 PF, PS, PG = "Projection & forecast", "SPEHS", "Guide"
 PAGES = {PF: ("pf_pages", ("Fertility", "Mortality", "Migration", "Results", "Observation",
                            "Export")),
-         PS: ("ps_pages", ("One run", "Scenarios")),
+         PS: ("ps_pages", ("One run", "Scenarios", "Mortality & migration inputs")),
          PG: ("pg_pages", ("Start here", "Projection & forecast", "Observation & HDSS", "SPEHS",
                            "SPEHR & downloads", "Data dictionaries"))}
-# the paper on the simulators (docs/simulators, built by `make paper`), if this copy carries it
+# the paper on the simulators (docs/simulators, built by `make paper`), if this copy carries it;
+# the public repository carries it at its top (tools/build_popsims.py), where PAPER_URL shows it
 PAPER_FILE = "popsims-simulators.pdf"
+PAPER_TITLE = ("The popsims simulators: the cohort-component projection, the stochastic "
+               "forecast, and SPEHS")
+REPOSITORY = "https://github.com/sinafala/popsims"
+PAPER_URL = f"{REPOSITORY}/blob/main/{PAPER_FILE}"
 
 
 def where(section, page):
@@ -173,29 +221,6 @@ def goto(section, page):
 def section_pages(section, *panels):
     """A section's row of pages."""
     return ui.div(ui.navset_pill(*panels, id=PAGES[section][0]), class_="section-pages")
-
-
-def schedules_used(schedules, hidden, mortality, migration):
-    """What a SPEHS run takes from Projection & forecast's pages, in a line: life expectancy
-    from its Mortality, and from its Migration men's rates at their peak age. `schedules`: the
-    reactive that gives them by single years of age (`srv_core.spehs_schedules`), read only if
-    one of the two is used."""
-    if not (mortality or migration):
-        return None
-    p, out = schedules(), []
-    if mortality:
-        if hidden:
-            out.append("Mortality: a mystery population's (hidden).")
-        else:
-            # no fertility is needed for a life expectancy
-            s = demog.summary(dict(p, fx=np.zeros(len(p["ages"])), srb=1.05, nu=p["inr"] - p["out"]))
-            out.append(f"Mortality, by single years of age: e₀ {s['e0_f']:.1f} women, "
-                       f"{s['e0_m']:.1f} men.")
-    if migration:
-        out.append(f"Migration, by single years of age: {1000 * float(np.max(p['out'][1])):.1f} "
-                   f"out and {1000 * float(np.max(p['inr'][1])):.1f} in per 1,000 a year at "
-                   "men's peak age.")
-    return ui.div(" ".join(out), class_="cross-link")
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -223,8 +248,8 @@ IN_BROWSER = sys.platform == "emscripten"
 N0_MAX = 20_000 if IN_BROWSER else 200_000        # starting population of a projection
 PS_YEARS_MAX = 30 if IN_BROWSER else 60           # years of a SPEHS record
 PS_SCALE_MAX = 4 if IN_BROWSER else 8             # copies of the SPEHS base population
-# The Observation tab's share found in a round (%, each round drawn between). With one round a
-# year (`ob_rpy` below) this leaves a gap between the record and the complete history that the
+# The Observation tab's chance of being found in a round (%, each round's drawn from it). With
+# one round a year (`ob_rpy` below) this leaves a gap between the record and the complete history that the
 # first view shows (2026-12-07; until then 90 to 98% in two rounds a year, which observed 99.1%
 # of the default run's person-years). SPEHS's HDSS keeps its own defaults.
 OB_FOUND = (70, 90)
@@ -355,6 +380,24 @@ def link(input, shown, ids, read, update):
             send(i, v)
 
     return put
+
+
+def decimal_year(iso):
+    """A date ("2025-07-01") as a calendar year with its fraction (2025.496)."""
+    d = datetime.date.fromisoformat(str(iso)[:10])
+    start = datetime.date(d.year, 1, 1)
+    return d.year + (d - start).days / (datetime.date(d.year + 1, 1, 1) - start).days
+
+
+def calendar_axis(ax, y0, lo, hi):
+    """Label a time axis drawn in years since the start (`lo` to `hi`) with whole calendar
+    years, the start being calendar year `y0` (decimal_year). SPEHS's figures are in calendar
+    years everywhere (the UI audit's decision 5, 2026-12-09); the data stay in years since the
+    start, so nothing drawn moves."""
+    ticks = [v for v in MaxNLocator(nbins=8, integer=True, steps=[1, 2, 5, 10])
+             .tick_values(y0 + lo, y0 + hi) if y0 + lo - 1e-9 <= v <= y0 + hi + 1e-9]
+    ax.set_xticks([v - y0 for v in ticks], [f"{v:.0f}" for v in ticks])
+    ax.set_xlabel("Year")
 
 
 def number(id, label):

@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 import provenance
-from common import IN_BROWSER, PLOTLY_FILE
+from common import IN_BROWSER, PAPER_TITLE, PAPER_URL, PLOTLY_FILE, REPOSITORY
 
 NAME = "Samuel J. Clark"
 ROLES = "author, maintainer, copyright holder"
@@ -23,7 +23,6 @@ SITE = "https://samclark.net"
 AI = ("Developed with the assistance of Claude (Anthropic) as a research assistant; every "
       "scientific and software development decision is the author's, and the author reviewed "
       "everything it produced.")
-REPOSITORY = "https://github.com/sinafala/popsims"
 WEB = "https://sinafala.github.io/popsims/"
 DISSERTATION = ("Clark, Samuel J. (2001). *An investigation into the impact of HIV on population "
                 "dynamics in Africa.* PhD dissertation, University of Pennsylvania.")
@@ -87,10 +86,11 @@ ABOUT = f"""
 *popsims {provenance.VERSION}*
 
 **popsims** (Population Simulators) is an app for learning how populations change and how we
-observe them: a cohort-component projection, its stochastic forecast, and SPEHS, an
-individual-level simulation of households, unions, births, deaths, migration and HIV, each
-watched by a simulated health and demographic surveillance system. How to use it, and how each
-simulator works, is in **Guide**.
+observe them: a cohort-component projection, its stochastic forecast, and SPEHS (the
+Structured Population Event History Simulator), an individual-level simulation of households,
+unions, births, deaths, migration and HIV. A simulated health and demographic surveillance
+system (HDSS) can watch a forecast run or a SPEHS run, as a field team would. How to use the app, and how each simulator works, is in the
+[Guide](#gd-what); the equations and algorithms are in [the paper](#gd-paper).
 
 ### Authors and contributors
 
@@ -106,8 +106,11 @@ The roles are R's (`aut`, `cre`, `cph`). Sources of data are cited, not listed a
 
 {DISSERTATION}
 
-{NAME} (2026). *popsims: population simulations for teaching*, version {provenance.VERSION}.
+{NAME} (2026). *popsims (Population Simulators)*, version {provenance.VERSION}.
 <{REPOSITORY}>
+
+For the simulators' equations: {NAME} (2026). *{PAPER_TITLE}.* Draft, distributed with
+popsims. <{PAPER_URL}>
 
 ### Licence
 

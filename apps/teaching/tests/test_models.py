@@ -170,19 +170,27 @@ def test_read_schedule_csv():
 
 @pytest.mark.parametrize("level", [-15.0, 12.0])
 @pytest.mark.parametrize("n", [1, 5])
-def test_stochastic_mean_equals_ccpm_with_migration(n, level):
+def test_stochastic_mean_is_the_ccpm_with_migration(n, level):
+    """The mean of 300 runs is the projection, within its own approximation: the counts and the
+    births within chance (z-scores under 4). The projection counts moves among survivors, as if
+    death came first and the move second; in a run they compete, so the run has a little more
+    migration and correspondingly fewer or more deaths. Over 4,000 runs the net migrants were 2.4%
+    more with 5-year steps and 0.4% with 1-year steps, the deaths 0.3% and 0.1% off, with 15 per
+    1,000 leaving or 12 arriving (docs/design/scripts/exact-dates/flows-2026-12-09.txt); here
+    chance plus 4% and 1% is allowed."""
     p = with_migration(base_params(n), level=level, ratio=0.8)
     K0 = demog.initial_population(p, 2000, "rect")
     steps = 30 // n
     det = demog.project(p, K0.astype(float), steps)
     res = demog.run_replicates(p, K0, steps, reps=300, seed=2024, keep=())
-    for key, dkey in (("counts", "K"), ("netmig", "netmig"), ("births", "births"),
-                      ("deaths", "deaths")):
+    for key, dkey, share in (("counts", "K", 0.0), ("netmig", "netmig", 0.04),
+                             ("births", "births", 0.0), ("deaths", "deaths", 0.01)):
         s_tot = res[key].reshape(300, res[key].shape[1], -1).sum(-1)
         d_tot = det[dkey].reshape(det[dkey].shape[0], -1).sum(-1)
         se = s_tot.std(0, ddof=1) / np.sqrt(300) + 1e-12
-        z = (s_tot.mean(0) - d_tot) / se
-        assert np.all(np.abs(z[se > 1e-9]) < 4.0), (key, z)
+        off = np.maximum(np.abs(s_tot.mean(0) - d_tot) - share * np.abs(d_tot), 0.0)
+        z = off / se
+        assert np.all(z[se > 1e-9] < 4.0), (key, z)
 
 
 def test_ccpm_accounting_and_measures():

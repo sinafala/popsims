@@ -31,8 +31,8 @@ log = logging.getLogger("popsims")
 
 
 def _parser():
-    p = argparse.ArgumentParser(prog="popsims", description="popsims: population simulations "
-                                "for teaching.")
+    p = argparse.ArgumentParser(prog="popsims", description="popsims (Population Simulators): "
+                                "population simulations for teaching.")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--browser", action="store_true",
                       help="open the app in the default browser, not a window")
@@ -218,13 +218,13 @@ def _self_test():
             with urllib.request.urlopen(server.url, timeout=10) as r:
                 page = r.read().decode("utf-8")
             # every section of the top bar and every page (the app's common.PAGES, with the
-            # sections that are a page themselves: Settings, About)
+            # sections that are a page themselves: Save & load, About)
             report["page_has_tabs"] = all(f'data-value="{html.escape(x)}"' in page for x in (
                 "Projection & forecast", "Fertility", "Mortality", "Migration", "Results",
-                "Observation", "Export", "SPEHS", "One run", "Scenarios", "Guide", "Start here",
-                "Observation & HDSS", "SPEHR & downloads", "Data dictionaries", "Settings",
-                "About"))
-            report["page_has_guides"] = len(set(re.findall(r'id="g_(\w+)_start"', page))) == 7
+                "Observation", "Export", "SPEHS", "One run", "Scenarios",
+                "Mortality & migration inputs", "Guide", "Start here", "Observation & HDSS",
+                "SPEHR & downloads", "Data dictionaries", "Save & load", "About"))
+            report["page_has_guides"] = len(set(re.findall(r'id="g_(\w+)_start"', page))) == 8
             # the 3D views: the frozen program serves its own Plotly (no internet needed)
             report["plotly_local"] = False
             if 'src="www/plotly-' in page:
@@ -255,8 +255,8 @@ def _self_test():
         res = demog.run_replicates(p, demog.initial_population(p, 500, "stable"), 4, 1, 1,
                                    keep=(0,))
         years = observation.horizon_years(res["counts"][0], 5)
-        r_dates, r_fieldwork = observation.seeds(1, 0)
-        times = observation.event_times(res["micro"][0], p, years, r_dates)
+        r_fieldwork = observation.fieldwork_seed(1, 0)
+        times = observation.event_times(res["micro"][0])
         obs = observation.observe(times, res["micro"][0], years, r_fieldwork)
         report["forecast_people"] = len(times["birth"])
         rows = observation.observed_people_table(times, obs, res["micro"][0])[1]

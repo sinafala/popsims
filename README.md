@@ -1,17 +1,21 @@
-# popsims: population simulations for teaching
+# popsims (Population Simulators)
 
 An app for learning how populations change and how we observe them. Set fertility, mortality and
 migration, and the app moves the population forward two ways: a projection (the cohort-component
 method, with no chance) and a forecast (the same model run person by person, with chance). A
 simulated health and demographic surveillance system (HDSS) then watches the population, so you
-can compare what it recorded with what happened. SPEHS, the second simulator, is a full
-individual-level simulation of the Gwembe Tonga of Zambia: households, marriage and affairs,
+can compare what it recorded with what happened. SPEHS (the Structured Population Event
+History Simulator), the second simulator, is a full individual-level simulation of the Gwembe Tonga of Zambia: households, marriage and affairs,
 births, deaths, migration and HIV, month by month, observed the same way.
 
 The app has a section for each simulator (**Projection & forecast**, **SPEHS**), a **Guide**
-(how to use every page and how the simulators work, with a link to the paper that gives the
-equations) and **About** (authors, licences, versions). Most pages have a **guided example** and
-their own **help**. Start with the guided example on Projection & forecast › Fertility.
+(how to use every page and how the simulators work), **Save & load** (every setting, to a file
+and back) and **About** (authors, licences, versions). Most pages have a **guided example** and
+their own **help**. New to it? The Guide's **Start here** is a first session, step by step,
+beginning with the guided example on Projection & forecast › Fertility.
+
+**The paper:** [*The popsims simulators*](popsims-simulators.pdf) (PDF) gives each simulator's
+equations and algorithms, and checks what they produce. The app's Guide links to the same file.
 
 ## Use it
 
@@ -27,6 +31,7 @@ The one-page [student guide](STUDENT-GUIDE.md) says how to install and start it 
 
 | Folder | What |
 |---|---|
+| `popsims-simulators.pdf` | The paper on the simulators (its LaTeX source is in the development repository) |
 | `apps/teaching/app/` | The app (Shiny for Python). `app.py` builds the page (sections, their pages and the pages' views); a module per page or group of views; `guides.py` and `help.py` hold the guided examples and the help, `guide.py` the Guide, `about.py` the authors and licences; `www/popsims-simulators.pdf` is the paper the Guide links to |
 | `engines/rust/` | The computation, in Rust: the projection and the forecast (`crates/demog`), the HDSS (`crates/hdss`), the SPEHS engine (the root crate) with its households and migration, the SPEHR databases and their analyses (`crates/spehr`), and the Python extension `spehs_rs` (`crates/py`) |
 | `apps/teaching/app/engine_data/` | The SPEHS parameters (Gwembe Tonga, Clark 2001) and its base populations (the one the app starts from, grown by the current model, and the original one) |
@@ -66,7 +71,10 @@ Developed with the assistance of Claude (Anthropic) as a research assistant; eve
 
 Clark, Samuel J. (2001). *An investigation into the impact of HIV on population dynamics in
 Africa.* PhD dissertation, University of Pennsylvania. And this repository:
-<https://github.com/sinafala/popsims> (see [`CITATION.cff`](CITATION.cff)).
+<https://github.com/sinafala/popsims> (see [`CITATION.cff`](CITATION.cff)). For the simulators'
+equations, the paper: Clark, Samuel J. (2026). *The popsims simulators: the cohort-component
+projection, the stochastic forecast, and SPEHS.* Draft, distributed with popsims
+([`popsims-simulators.pdf`](popsims-simulators.pdf)).
 
 ## Licence
 

@@ -153,16 +153,14 @@ def test_a_mystery_population_is_named_only_when_revealed():
         assert ts.is_ok, ts.error
 
 
-def test_a_hidden_mystery_populations_tfr_is_not_in_the_rates_title():
-    """SPEHS › One run › Rates draws the projection's fertility for comparison. Hidden, it was
-    not drawn, but the panel's title still gave its TFR (the audit of inputs, 2026-12-08)."""
+def test_the_rates_title_names_no_input_tfr():
+    """SPEHS › One run › Rates drew the projection's fertility for comparison, and its title gave
+    that TFR: a hidden mystery population's, until the audit of inputs (2026-12-08). SPEHS now
+    reads nothing of Projection & forecast (2026-12-09), so the title gives SPEHS's own TFRs."""
     import spehs_tab
 
-    shown = spehs_tab.fertility_title("2025-2039", 3.5, 5.9, 5.8)
-    hidden = spehs_tab.fertility_title("2025-2039", None, 5.9, 5.8)
-    assert "the projection's 3.50" in shown
-    assert "projection" not in hidden and "3.5" not in hidden
-    assert "complete history 5.90, observed 5.80" in hidden
+    title = spehs_tab.fertility_title("2025-2039", 5.9, 5.8)
+    assert title == "Fertility rates, 2025-2039. TFR: complete history 5.90, recorded 5.80"
 
 
 def test_the_record_gives_the_fieldwork_used():

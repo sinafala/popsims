@@ -92,6 +92,7 @@ TABS = (
     (("SPEHS", "One run"), ["Overview", "Structure", "Partnerships", "HIV", "Lexis diagram",
                             "Rates", "One person", "Networks", "Rounds", "Export"]),
     (("SPEHS", "Scenarios"), ["By year", "Surfaces"]),
+    (("SPEHS", "Mortality & migration inputs"), []),
     (("Guide", "Start here"), []), (("Guide", "Projection & forecast"), []),
     (("Guide", "Observation & HDSS"), []), (("Guide", "SPEHS"), []),
     (("Guide", "SPEHR & downloads"), []), (("Guide", "Data dictionaries"), []),

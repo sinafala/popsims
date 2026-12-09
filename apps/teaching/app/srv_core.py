@@ -3,15 +3,18 @@
 import hashlib
 
 import inputs
+import knots
 import numpy as np
+import paths
 import provenance
 from mystery import mystery_pick
 from rust import demog
 from shiny import reactive, render, req, ui
-from common import MAX_ALIVE, MAX_KEEP_MICRO, RUN_TOKENS, guarded, num, plural
+from common import MAX_ALIVE, MAX_KEEP_MICRO, RUN_TOKENS, guarded, link, num, plural
 
 
-# the number boxes that pick one of the forecast's runs (Results)
+# the number boxes that pick one of the forecast's runs (Results); one value, shown in all four
+# (the UI audit's decision 12, 2026-12-09: until then each view kept its own)
 RUN_BOXES = ("rep_show", "sf_run", "sp_run", "sr_run")
 
 
@@ -81,9 +84,13 @@ def register(input, output, session, ctx):
 
     # ---------------------------------------------------------------- model schedules
 
-    @reactive.calc
-    def fert_model():
-        n = n_width()
+    def slider(i, over=None):
+        """A model slider's value: the page's, or `over`'s (a step's value of a parameter that
+        changes over the projection)."""
+        return float(over[i]) if over and i in over else float(input[i]())
+
+    def fert_at(n, over=None):
+        """The fertility schedule in n-year groups and the sex ratio at birth, before nudges."""
         ms = mystery_spec()
         if ms:
             sp = ms[0]
@@ -91,10 +98,14 @@ def register(input, output, session, ctx):
         if from_file("fx"):
             up = inputs.read_upload(upload_text("fx"), "fertility", n)
             return up["fx"], up.get("srb", float(input.srb()))
-        return (demog.svd_fx(float(input.s_tfr()), float(input.s_zf2()),
-                              float(input.s_zf3()), n), float(input.srb()))
+        return (demog.svd_fx(slider("s_tfr", over), slider("s_zf2", over),
+                              slider("s_zf3", over), n), float(input.srb()))
 
-    def mort_at(n):
+    @reactive.calc
+    def fert_model():
+        return fert_at(n_width())
+
+    def mort_at(n, over=None):
         """The mortality schedule (2, groups) in n-year groups, before nudges."""
         ms = mystery_spec()
         if ms:
@@ -103,21 +114,21 @@ def register(input, output, session, ctx):
         if from_file("mx"):
             up = inputs.read_upload(upload_text("mx"), "mortality", n)
             return np.vstack([up["mx_female"], up["mx_male"]])
-        z = [float(input.s_zm1()), float(input.s_zm2()), float(input.s_zm3())]
+        z = [slider("s_zm1", over), slider("s_zm2", over), slider("s_zm3", over)]
         return demog.svd_mx(z, n)
 
     @reactive.calc
     def mort_model():
         return mort_at(n_width())
 
-    def mig_at(n):
+    def mig_at(n, over=None):
         """The out- and in-migration schedules, (2, groups) each, in n-year groups, before
         nudges."""
         if from_file("nu"):
             up = inputs.read_upload(upload_text("nu"), "migration", n)
             return (np.vstack([up["out_female"], up["out_male"]]),
                     np.vstack([up["in_female"], up["in_male"]]))
-        return demog.migration_rates(float(input.g_out()), float(input.g_in()),
+        return demog.migration_rates(slider("g_out", over), slider("g_in", over),
                                      float(input.g_peak()), float(input.g_child()),
                                      float(input.g_ratio()), n)
 
@@ -125,55 +136,186 @@ def register(input, output, session, ctx):
     def mig_model():
         return mig_at(n_width())
 
-    @reactive.calc
-    def params_model():
-        n = n_width()
-        fx, srb = fert_model()
-        o, i = mig_model()
-        return dict(n=n, ages=demog.age_groups(n), mx=mort_model(), fx=fx, out=o, inr=i, nu=i - o,
-                    srb=float(srb), label="model")
+    def model_params(n, over=None):
+        """The three model schedules together (before nudges), at the page's sliders or at a
+        step's values `over`."""
+        fx, srb = fert_at(n, over)
+        o, i = mig_at(n, over)
+        return dict(n=n, ages=demog.age_groups(n), mx=mort_at(n, over), fx=fx, out=o, inr=i,
+                    nu=i - o, srb=float(srb), label="model")
+
+    # ------------------------------------------------- inputs that change over the projection
 
     @reactive.calc
-    def params():
-        p = params_model()
-        k_mx, k_fx = nudges["mx"](), nudges["fx"]()
-        if mystery_spec():
-            k_mx, k_fx = np.zeros_like(k_mx), np.zeros_like(k_fx)
-        out = inputs.apply_nudges(p, k_mx, k_fx, nudges["nu"](), nudges["nu_in"]())
-        # what made these schedules (sources, sliders, files, nudges): it goes with them, so
-        # every run and download keeps the record of its own inputs (provenance.py)
-        out["made_from"] = provenance.schedule_inputs(
-            input, mystery_spec(), {"mx": k_mx, "fx": k_fx, "nu": nudges["nu"](),
-                                    "nu_in": nudges["nu_in"]()}, out["srb"], out["n"])
+    def steps():
+        n = n_width()
+        return max(1, int(round(num(input, "years") / n)))
+
+    def changing(prefix):
+        """Whether the page's parameters change over the projection: "Changes" is chosen and
+        the model's sliders make the schedule (a file's or a mystery population's schedule
+        has no sliders to change, and stays the same)."""
+        if input[f"{prefix}_time"]() != "changes" or from_file(prefix):
+            return False
+        return prefix == "nu" or not mystery_spec()
+
+    for prefix in paths.SERIES:
+        says(f"{prefix}_changes", lambda prefix=prefix: "yes" if changing(prefix) else "no")
+
+    def values_file(prefix):
+        """The text of the page's values file ("Values for each step, from a file"), or None
+        while none is chosen: the page's values then stay the start's."""
+        files = input[f"{prefix}_values"]()
+        if not files:
+            return None
+        with open(files[0]["datapath"], encoding="utf-8") as fh:
+            return fh.read()
+
+    def knots_of(i):
+        """The knots of parameter i's curve (knots.py), made safe: () if none."""
+        k = paths.knots_id(i)
+        if k not in input:
+            return ()
+        return knots.read(input[k](), ctx.page.inputs[i].lo, ctx.page.inputs[i].hi)
+
+    @reactive.calc
+    def series():
+        """{page: {slider id: its value at each step}} for the pages that change (paths.py):
+        a line or a curve from the page's sliders to its "At the end" sliders, or a file's
+        values. Empty when nothing changes."""
+        n, st = n_width(), steps()
+        out = {}
+        for prefix, cols in paths.SERIES.items():
+            if not changing(prefix):
+                continue
+            start = {i: float(input[i]()) for i, _ in cols}
+            form = input[f"{prefix}_form"]()
+            if form == "file":
+                vals = {i: np.full(st, v) for i, v in start.items()}
+                text = values_file(prefix)
+                if text is not None:
+                    ranges = {i: (ctx.page.inputs[i].lo, ctx.page.inputs[i].hi) for i in start}
+                    vals.update(paths.read_values(text, prefix, n, st, ranges))
+            else:
+                a, b = (float(v) for v in input[f"{prefix}_span"]())
+                vals = {}
+                for i in start:
+                    lo, hi = ctx.page.inputs[i].lo, ctx.page.inputs[i].hi
+                    vals[i] = paths.series(form, start[i], float(input[paths.end_id(i)]()), a, b,
+                                           n, st, knots=knots_of(i), lo=lo, hi=hi)
+            out[prefix] = vals
         return out
 
     @reactive.calc
-    def spehs_schedules():
-        """What SPEHS (One run and Scenarios) takes from this section's pages: the Mortality
-        and Migration pages' schedules by single years of age (the model's, or the file's
-        rows), with their nudges, and the record of what made them.
+    def path_model():
+        """The model's schedules of each step (before nudges), or None when nothing changes.
+        Steps with the same values share one dict, so each schedule is made once."""
+        sr = series()
+        if not sr:
+            return None
+        n, made, out = n_width(), {}, []
+        for t in range(steps()):
+            over = {i: float(v[t]) for vals in sr.values() for i, v in vals.items()}
+            key = tuple(over.values())
+            if key not in made:
+                made[key] = model_params(n, over)
+            out.append(made[key])
+        return out
 
-        - By single years whatever "Age groups and time step" is: that setting is the
-          projection's, and SPEHS steps by months. In 5-year groups age 0 would take the 0-4
-          rate, a quarter of infant mortality, and a migration peak would be its group's mean
-          (until 2026-12-08 migration went in the projection's groups, so that setting
-          changed a SPEHS run).
-        - It reads nothing of Fertility, which SPEHS does not use, so a fault on that page
-          (a bad file) cannot stop a SPEHS run."""
-        ms = mystery_spec()
+    @reactive.calc
+    def params_model():
+        """The model's schedules at the start: of the first step when they change."""
+        pm = path_model()
+        return pm[0] if pm else model_params(n_width())
+
+    def clicks():
+        """The ▲▼ clicks in use (none on a mystery population's fertility and mortality)."""
         k = {key: nudges[key]() for key in nudges}
-        if ms:
-            k["mx"] = np.zeros_like(k["mx"])
-        ages = demog.age_groups(1)
-        o, i = mig_at(1)
-        # the projection's own rule for nudges, on single years (no fertility: zeros)
-        p = inputs.apply_nudges(
-            dict(n=1, ages=ages, mx=mort_at(1), fx=np.zeros(len(ages)), out=o, inr=i, nu=i - o,
-                 srb=1.05, label="model"),
-            k["mx"], np.zeros_like(k["fx"]), k["nu"], k["nu_in"])
-        return dict(n=1, ages=ages, mx=p["mx"], out=p["out"], inr=p["inr"],
-                    made_from=provenance.schedule_inputs(
-                        input, ms, k, None, 1, kinds=("mortality", "migration")))
+        if mystery_spec():
+            k["mx"], k["fx"] = np.zeros_like(k["mx"]), np.zeros_like(k["fx"])
+        return k
+
+    def nudged(p, k):
+        return inputs.apply_nudges(p, k["mx"], k["fx"], k["nu"], k["nu_in"])
+
+    @reactive.calc
+    def path():
+        """The schedules of each step, after nudges (the same clicks at every step), or None
+        when nothing changes: the projection and the forecast then take `params()` as they
+        always did."""
+        pm = path_model()
+        if pm is None:
+            return None
+        k, made, out = clicks(), {}, []
+        for p in pm:
+            if id(p) not in made:
+                made[id(p)] = nudged(p, k)
+            out.append(made[id(p)])
+        return out
+
+    def series_record():
+        """What makes each changing page's series, for the record of the inputs."""
+        out = {}
+        for prefix, vals in series().items():
+            form = input[f"{prefix}_form"]()
+            rows = [("Over the projection", "changes"),
+                    ("How it changes", paths.FORMS[form].lower())]
+            if form == "file":
+                files = input[f"{prefix}_values"]()
+                rows.append(("Values file", files[0]["name"] if files else
+                             "(no file: the values stay the start's)"))
+            else:
+                a, b = input[f"{prefix}_span"]()
+                rows.append(("Years of change (from, to)", f"{a:g}, {b:g}"))
+                if form == "curve":
+                    for i, _ in paths.SERIES[prefix]:
+                        ks = knots_of(i)
+                        rows.append((f"{ctx.page.inputs[i].label}: knots (year: value)",
+                                     "; ".join(f"{a + tau * (b - a):.4g}: {y:.6g}"
+                                               for tau, y in ks) if ks else "none (the line)"))
+            for i, _ in paths.SERIES[prefix]:
+                v = vals[i]
+                rows.append((f"{ctx.page.inputs[i].label}: first step, last step",
+                             f"{v[0]:.6g}, {v[-1]:.6g}"))
+            out[prefix] = rows
+        return out
+
+    @reactive.calc
+    def params():
+        """The schedules in use at the start (of the first step when they change), with the
+        record of what made them."""
+        k, pth = clicks(), path()
+        out = dict(pth[0]) if pth else nudged(params_model(), k)
+        # what made these schedules (sources, sliders, files, nudges): it goes with them, so
+        # every run and download keeps the record of its own inputs (provenance.py)
+        out["made_from"] = provenance.schedule_inputs(
+            input, mystery_spec(), k, out["srb"], out["n"], series=series_record())
+        return out
+
+    def run_inputs():
+        """What the projection and the forecast are run with: the schedules of each step when
+        they change, else the one set."""
+        return path() or params()
+
+    @reactive.calc
+    def path_summary():
+        """Of each step's own schedules, when they change: the TFR, and the long-run growth
+        rate without and with migration (arrays, one value a step). None when nothing
+        changes."""
+        pth = path()
+        if pth is None:
+            return None
+        made = {}
+        for p in pth:
+            if id(p) not in made:
+                made[id(p)] = demog.summary(p)
+        return {key: np.array([made[id(p)][key] for p in pth]) for key in ("tfr", "r", "r_mig")}
+
+    @reactive.calc
+    def summ_end():
+        """The summary of the last step's schedules, or None when nothing changes."""
+        pth = path()
+        return demog.summary(pth[-1]) if pth else None
 
     @reactive.calc
     def hidden():
@@ -231,17 +373,12 @@ def register(input, output, session, ctx):
     # ---------------------------------------------------------------- projection
 
     @reactive.calc
-    def steps():
-        n = n_width()
-        return max(1, int(round(num(input, "years") / n)))
-
-    @reactive.calc
     def K0():
         return demog.initial_population(params(), num(input, "n0"), input.init())
 
     @reactive.calc
     def det():
-        return demog.project(params(), K0().astype(float), steps())
+        return demog.project(run_inputs(), K0().astype(float), steps())
 
     @reactive.calc
     def summ():
@@ -259,6 +396,13 @@ def register(input, output, session, ctx):
         for key in ("n", "mx", "fx", "srb", "out", "inr", "nu"):
             h.update(key.encode())
             h.update(np.ascontiguousarray(np.asarray(p.get(key, 0), dtype=float)).tobytes())
+        seen = set()
+        for q in path() or ():             # every step's schedules, when they change
+            h.update(str(id(q) in seen).encode())
+            if id(q) not in seen:
+                seen.add(id(q))
+                for key in ("mx", "fx", "nu"):
+                    h.update(np.ascontiguousarray(np.asarray(q[key], dtype=float)).tobytes())
         h.update(np.ascontiguousarray(K0(), dtype=np.int64).tobytes())
         h.update(f"{steps()}|{num(input, 'reps')}|{num(input, 'seed')}".encode())
         return h.hexdigest()
@@ -267,16 +411,20 @@ def register(input, output, session, ctx):
     def stoch():
         input.run()
         if input.auto():
-            sig, p, k0, st = signature(), params(), K0(), steps()
+            sig, p, pth, k0, st = signature(), params(), path(), K0(), steps()
             reps, seed = num(input, "reps"), num(input, "seed")
         else:
             with reactive.isolate():
-                sig, p, k0, st = signature(), params(), K0(), steps()
+                sig, p, pth, k0, st = signature(), params(), path(), K0(), steps()
                 reps, seed = num(input, "reps"), num(input, "seed")
         reps = max(1, min(reps, 100))
         keep = tuple(range(min(reps, MAX_KEEP_MICRO)))
-        res = demog.run_replicates(p, k0, st, reps, seed, keep=keep, max_alive=MAX_ALIVE)
-        res.update(sig=sig, params=p, steps=st, reps=reps, seed=seed, token=next(RUN_TOKENS))
+        res = demog.run_replicates(pth or p, k0, st, reps, seed, keep=keep,
+                                   max_alive=MAX_ALIVE)
+        # `params`: the schedules at the start; `path`: of each step, or None (they do not
+        # change)
+        res.update(sig=sig, params=p, path=pth, steps=st, reps=reps, seed=seed,
+                   token=next(RUN_TOKENS))
         with reactive.isolate():     # what k0 was made from, for the downloads' record
             res["start"] = (num(input, "n0"), input.init())
         return res
@@ -295,10 +443,20 @@ def register(input, output, session, ctx):
         except Exception:  # noqa: BLE001 - no forecast (an input problem): the pages say so
             return
         for box in RUN_BOXES:
-            with reactive.isolate():
-                v = input[box]()
-            over = isinstance(v, (int, float)) and v > reps
-            ui.update_numeric(box, max=reps, **({"value": reps} if over else {}))
+            ui.update_numeric(box, max=reps)
+        with reactive.isolate():
+            over = run_shown() > reps
+        if over:
+            put_run(reps)
+
+    def _run_box(box):
+        """A run box's value, if it is a run's number (None while it is empty or mid-typing)."""
+        v = input[box]()
+        return int(v) if isinstance(v, (int, float)) and v >= 1 and v == int(v) else None
+
+    run_shown = reactive.value(1)
+    put_run = link(input, run_shown, RUN_BOXES, _run_box,
+                   lambda box, v: ui.update_numeric(box, value=v))
 
     @reactive.calc
     def meas_det():
@@ -330,6 +488,31 @@ def register(input, output, session, ctx):
                           f"{MAX_ALIVE:,} people alive.", class_="alert alert-warning mt-2")
         return None
 
+    def forecast_status():
+        """Which forecast the page draws, in one line (the UI audit, PF-7, 2026-12-09): with
+        "Re-run when inputs change" off, Results drew the new projection beside the old runs with
+        no notice there (only the sidebar said so); with it on, nothing said the runs were
+        current."""
+        res = stoch()
+        runs = plural(res["reps"], "forecast run")
+        if stale():
+            return ui.div("The projection follows the inputs, but the ", runs, " are from the "
+                          "inputs as they were when the forecast last ran. Press ",
+                          ui.strong("Run the forecast"), " in the sidebar.",
+                          class_="alert alert-warning py-1 px-2 mb-2 small")
+        how = ("they run again whenever an input changes" if input.auto() else
+               "press Run the forecast after changing an input")
+        return ui.p(f"The projection and {runs} (seed {res['seed']}), up to date with the "
+                    f"inputs: {how}.", class_="text-muted small mb-2")
+
+    @render.ui
+    def res_forecast():
+        return forecast_status()
+
+    @render.ui
+    def ob_forecast():
+        return forecast_status()
+
     @render.ui
     def readout():
         try:
@@ -340,15 +523,22 @@ def register(input, output, session, ctx):
             return ui.p("Mystery population: fertility and mortality are hidden.",
                         class_="text-muted readout")
         ms = mystery_spec()
+
+        def lines(s):
+            return [ui.p(f"TFR {s['tfr']:.2f}, NRR {s['nrr']:.2f}, mean age of childbearing "
+                         f"{s['mac']:.1f}"),
+                    ui.p(f"e0 {s['e0_f']:.1f} (F), {s['e0_m']:.1f} (M)"),
+                    ui.p(f"Intrinsic r {100 * s['r']:.2f}% per year; with migration "
+                         f"{100 * s['r_mig']:.2f}%")]
+
+        end = summ_end()
         return ui.div(
             # a mystery population, revealed: which country and year it is
             ui.p(f"Mystery population: {ms[1]}") if ms else None,
             ui.p(ui.strong("Implied by the inputs")),
-            ui.p(f"TFR {s['tfr']:.2f}, NRR {s['nrr']:.2f}, mean age of childbearing "
-                 f"{s['mac']:.1f}"),
-            ui.p(f"e0 {s['e0_f']:.1f} (F), {s['e0_m']:.1f} (M)"),
-            ui.p(f"Intrinsic r {100 * s['r']:.2f}% per year; with migration "
-                 f"{100 * s['r_mig']:.2f}%"),
+            *(lines(s) if end is None else
+              [ui.p(ui.em("In the first step")), *lines(s),
+               ui.p(ui.em("In the last step"), class_="mt-2"), *lines(end)]),
             class_="text-muted readout")
 
     ctx.K0 = K0
@@ -365,15 +555,21 @@ def register(input, output, session, ctx):
     ctx.nudges = nudges
     ctx.params = params
     ctx.params_model = params_model
+    ctx.path = path
+    ctx.path_model = path_model
+    ctx.path_summary = path_summary
+    ctx.series = series
+    ctx.changing = changing
+    ctx.summ_end = summ_end
     ctx.readout = readout
     ctx.register = register
     ctx.register_reset = register_reset
     ctx.signature = signature
-    ctx.spehs_schedules = spehs_schedules
     ctx.stale = stale
     ctx.stale_note = stale_note
     ctx.steps = steps
     ctx.stoch = stoch
+    ctx.run_shown = run_shown
     ctx.summ = summ
     ctx.summ_model = summ_model
     ctx.upload_text = upload_text

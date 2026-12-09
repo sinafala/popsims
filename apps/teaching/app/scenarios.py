@@ -137,14 +137,16 @@ def _grid(A, table, column, where=None):
     return Z
 
 
-def run_one(values, years, seed, scale=1, migration=None, start="2025-01-01"):
+def run_one(values, years, seed, scale=1, migration=None, start="2025-01-01", background=None):
     """One run of a scenario: its yearly lines and age × year grids, and the run's size.
     `values`: the levers (a missing one is at its default); "start" is the percentage of
-    residents aged 15 to 49 infected at the start."""
+    residents aged 15 to 49 infected at the start. `migration` and `background` (death rates
+    apart from HIV): the engine's (width, rates), or None for none and the Gwembe table."""
     prevalence = float(values.get("start", DEFAULTS["start"])) / 100.0
     pop = spehs_rust.simulate(model="v0.3", years=years, seed=seed, scale=scale,
                               seed_prevalence=prevalence, random_incidence=True,
-                              migration=migration, params_dir=params_dir(values))
+                              migration=migration, background=background,
+                              params_dir=params_dir(values))
     rec = spehs_spehr.record(pop)
     A = spehs_spehr.analyse(spehs_spehr.build_truth(pop, start, rec=rec)[0], 1, "five")
     h = yearly.history(pop, A)

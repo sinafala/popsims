@@ -15,7 +15,8 @@ class Input:
     date, text, file or action) and its `value` at the start; `lo`, `hi` and `step` for sliders
     and number boxes; `choices` for selects, radio buttons and checkbox groups. `label` is the
     text the page shows for it, `labels` the text of each choice, in the order of `choices`,
-    and `post` what a slider writes after its value ("%")."""
+    and `post` what a slider writes after its value ("%"). `accept`: the files a file input
+    takes (".csv")."""
 
     kind: str
     value: object = None
@@ -26,6 +27,7 @@ class Input:
     label: str = ""
     labels: list = field(default_factory=list)
     post: str = ""
+    accept: str = ""
 
 
 def _num(x):
@@ -84,7 +86,7 @@ class _Reader(HTMLParser):
         elif tag == "input" and "shiny-input-text" in cls:
             self.inputs[i] = Input("text", a.get("value", ""))
         elif tag == "input" and a.get("type") == "file" and i:
-            self.inputs[i] = Input("file")
+            self.inputs[i] = Input("file", accept=a.get("accept") or "")
         elif tag == "input" and a.get("type") in ("radio", "checkbox") and a.get("name") in \
                 self.inputs:
             group = self.inputs[a["name"]]

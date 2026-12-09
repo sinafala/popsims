@@ -33,7 +33,7 @@ class Table(NamedTuple):
 
 # said wherever a student meets Person_ID (the reviews of 2026-12-06)
 PERSON_ID = ("Person_ID is the person's State_ID in this database. The complete history "
-             "(truth) and what the HDSS recorded (observed) are two databases, and they number "
+             "and the HDSS record are two databases, and they number "
              "the same person differently. Person_Key is the simulation's key: the same person "
              "has the same Person_Key in both. So join the two databases on Person_Key, never "
              "on Person_ID. Mother_ID, Other_Person_ID, Ancestor_ID, Partner_ID and Network_ID "
@@ -116,7 +116,11 @@ TABLES = {
         "Population by year, sex and age: forecast runs",
         "one row per run, year (every n years), sex and age group", _COUNTS),
     "inputs": Table(
-        "Input schedules (model and after nudges)", "one row per age group", (
+        "Input schedules (model and after nudges)",
+        "one row per age group; with inputs that change over the projection, one block of "
+        "rows for each change", (
+            ("year", "the year from which the row's rates hold, until the next block's year "
+                     "(0 alone when the inputs do not change over the projection)"),
             ("age", "the age group's lower bound (groups are n years wide; 100 is 100 and "
                     "over)"),
             ("mx_female_model, mx_male_model",
@@ -135,7 +139,10 @@ TABLES = {
         )),
     "lifetables": Table(
         "Life tables used in the projection and the forecast",
-        "one row per sex and age group", (
+        "one row per sex and age group; with mortality that changes over the projection, one "
+        "block of rows for each change", (
+            ("year", "the year from which the block's life table holds, until the next block's "
+                     "year (0 alone when mortality does not change over the projection)"),
             ("sex", "F or M"),
             ("age", "the age group's lower bound, x"),
             ("n", "the age group's width in years (empty for the open group, 100 and over)"),
@@ -167,7 +174,7 @@ TABLES = {
              "exact dates (year 0 = the date set on the Observation page)"),
         )),
     "events": Table(
-        "Event history, complete (truth)", "one row per event, sorted by person and date", (
+        "Complete history: event history", "one row per event, sorted by person and date", (
             ("person_id, sex", "as in the person records"),
             ("event", "birth, present at start, in-migration, death, out-migration, or "
                       "present at end"),
@@ -177,7 +184,7 @@ TABLES = {
             ("mother_id", "the mother, on birth rows for babies born here (-1 otherwise)"),
         )),
     "obs_people": Table(
-        "Observed (HDSS): registered people",
+        "HDSS record: registered people",
         "one row per person the HDSS ever registered", (
             ("person_id, sex", "as in the person records"),
             ("birth_date", "date of birth, as reported"),
@@ -195,7 +202,7 @@ TABLES = {
             ("visits", "number of observation dates"),
         )),
     "obs_visits": Table(
-        "Observed (HDSS): observation dates",
+        "HDSS record: observation dates",
         "one row per date on which something was recorded about a person", (
             ("person_id", "as in the person records"),
             ("round", "the fieldwork round (0 is the initial census)"),
@@ -205,7 +212,7 @@ TABLES = {
                        "departure recorded"),
         )),
     "obs_rounds": Table(
-        "Observed (HDSS): fieldwork rounds", "one row per round", (
+        "HDSS record: fieldwork rounds", "one row per round", (
             ("round", "the fieldwork round (0 is the initial census)"),
             ("start_date, end_date", "the first and last day of the round's fieldwork"),
             ("found_rate", "the round's probability that a visit finds a person living here"),
@@ -257,7 +264,7 @@ TABLES.update({
          "split by age and period; events by age and time are the episodes counted by "
          "Stop_Event, at Stop and Age_Stop, plus the in-migrations that begin an interval "
          "(the first episode's Start_Event), at Start and Age_Start.",
-         "From the complete history (truth) it is each person's whole life in the area.",
+         "From the complete history it is each person's whole life in the area.",
          PERSON_ID)),
     "A_Observed_Intervals": Table(
         "A_Observed_Intervals: the observed intervals",
@@ -357,7 +364,7 @@ TABLES.update({
                                        "not know who is infected: it records no infection "
                                        "and does not say that it holds every one)"),
         ),
-        ("The complete history holds every infection and no tests; what the HDSS recorded has "
+        ("The complete history holds every infection and no tests; the HDSS record has "
          "tests (when the serosurvey is on) and no infections. So each database fills one of "
          "the two prevalences. In a run with no HIV the complete history's prevalence by "
          "person-time is 0, not empty.", UNITS)),
@@ -378,7 +385,7 @@ TABLES.update({
                                    "where there is no time at risk)"),
         ),
         ("In the complete history of a run with no HIV, everyone is at risk for all their "
-         "time and the incidence from infections is 0. In what the HDSS recorded, the source "
+         "time and the incidence from infections is 0. In the HDSS record, the source "
          "infections has no time at risk: the HDSS records tests, not infections.", UNITS)),
     "A_Relations": Table(
         "A_Relations: relations between persons",
@@ -692,7 +699,7 @@ MEASURES = {
     "out": "moves out of the area in the year",
     "marriages": "marriages in the year, counted for the woman, so once each",
     "separations": "separations in the year, counted for the woman, so once each",
-    "aids": "deaths from AIDS in the year (the true cause)",
+    "aids": "deaths from AIDS in the year (the cause in the complete history)",
     "affairs": "affairs begun in the year, counted for the woman, so once each",
     "infections": "HIV infections in the year, mother-to-child ones included",
     "mtct": "of them, infections from mother to child",
@@ -713,7 +720,7 @@ TABLES.update({
         (_YEARLY_NOTE, "The population at the start of each year comes from the run's "
                        "yearly snapshots.")),
     "yearly_observed": Table(
-        "SPEHS year by year: what the HDSS recorded", "one row per calendar year of the record",
+        "SPEHS year by year: the HDSS record", "one row per calendar year of the record",
         tuple(((yearly.plain_heading(h),), _RECORDED[k]) for k, h, _ in yearly.RECORDED),
         (_YEARLY_NOTE, "The HDSS does not count the population on a date: compare "
                        "person-years.")),

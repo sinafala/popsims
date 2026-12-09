@@ -83,6 +83,24 @@ def project(params, K0, steps):
     return out
 
 
+def project_path(path, K0):
+    """Project K0 (2, G) with schedules that may change between steps: step k uses `path[k]`
+    (a list of parameter dicts, one a step, all of one width). The reference for the Rust
+    `ccpm::project_path` (2026-12-09): `project` with each step's own components and
+    fertility. Returns what `project` returns."""
+    steps, G = len(path), K0.shape[1]
+    K = np.zeros((steps + 1,) + K0.shape)
+    K[0] = K0
+    out = dict(births=np.zeros((steps, 2)), births_age=np.zeros((steps, G)),
+               deaths=np.zeros((steps, 2)), netmig=np.zeros((steps, 2)))
+    for k, params in enumerate(path):
+        K[k + 1], fl = step(K[k], params["fx"], components(params), params["n"])
+        for key in out:
+            out[key][k] = fl[key]
+    out["K"] = K
+    return out
+
+
 def projection_matrix(params, migration=True):
     """Two-sex projection matrix A (2G x 2G): females in 0..G-1, males in G..2G-1."""
     c = components(params, migration)

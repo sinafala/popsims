@@ -23,6 +23,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("FX_STEP", demog::nudges::FX_STEP)?;
     m.add("NU_STEP", demog::nudges::NU_STEP)?;
     m.add("INITIAL", stochastic::INITIAL)?;
+    m.add("OPEN_EXTRA_CAP", stochastic::OPEN_EXTRA_CAP)?;
     m.add("BORN", stochastic::BORN)?;
     m.add("IMMIGRATED", stochastic::IMMIGRATED)?;
     m.add("ALIVE", stochastic::ALIVE)?;
@@ -334,20 +335,27 @@ fn components<'py>(
 
 /// `project(params, K0, steps)`: dict of `K` (steps+1, 2, G), `births` (steps, 2), `births_age`
 /// (steps, G), `deaths` (steps, 2), `netmig` (steps, 2) (was `ccpm.project`).
+///
+/// `params`: a parameter dict (the same schedules at every step), or a list of `steps` dicts,
+/// the schedules of each step (`ccpm::project_path`).
 #[pyfunction]
 #[pyo3(name = "project")]
 fn project<'py>(
     py: Python<'py>,
-    params: &Bound<'py, PyDict>,
+    params: &Bound<'py, PyAny>,
     k0: In2<'py>,
     steps: usize,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let sch = schedules(params)?;
+    let inp = inputs(params, steps)?;
+    let sch = inp.first().clone();
     let k0 = by_sex(&k0)?;
     if k0.iter().any(|r| r.len() != sch.groups()) {
         return Err(value_error("K0 must have one count per age group"));
     }
-    let pr = demog::ccpm::project(&sch, &k0, steps);
+    let pr = match &inp {
+        Inputs::Same(sch) => demog::ccpm::project(sch, &k0, steps),
+        Inputs::ByStep(path) => demog::ccpm::project_path(path, &k0),
+    };
     let col = |f: &dyn Fn(&demog::Flows) -> Vec<f64>| -> Vec<Vec<f64>> {
         pr.flows.iter().map(f).collect()
     };
@@ -542,12 +550,15 @@ const FLOW_KEYS: [&str; 6] = [
 /// 2) or, for `births_age`, (reps, steps, G); `micro`, person records (a dict of columns `sex,
 /// birth, mother, entry, entry_int, exit, exit_int, id`) by replicate for those in `keep`; and
 /// `truncated`, the replicates that stopped early. Counts and flows after a stop are NaN.
+///
+/// `params`: a parameter dict (the same schedules at every step), or a list of `steps` dicts,
+/// the schedules of each step (`stochastic::run_replicates_path`).
 #[pyfunction]
 #[pyo3(signature = (params, k0, steps, reps, seed, keep=vec![0], max_alive=400_000))]
 #[allow(clippy::too_many_arguments)]
 fn run_replicates<'py>(
     py: Python<'py>,
-    params: &Bound<'py, PyDict>,
+    params: &Bound<'py, PyAny>,
     k0: In2<'py>,
     steps: usize,
     reps: usize,
@@ -555,7 +566,8 @@ fn run_replicates<'py>(
     keep: Vec<usize>,
     max_alive: usize,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let sch = schedules(params)?;
+    let inp = inputs(params, steps)?;
+    let sch = inp.first().clone();
     let k0 = by_sex(&k0)?;
     if k0.iter().any(|r| r.len() != sch.groups()) {
         return Err(value_error("K0 must have one count per age group"));
@@ -568,8 +580,13 @@ fn run_replicates<'py>(
         return Err(value_error("K0 must hold whole, non-negative counts"));
     }
     let k0: [Vec<u64>; 2] = [FEMALE, MALE].map(|s| k0[s].iter().map(|&v| v as u64).collect());
-    let runs = py.allow_threads(|| {
-        stochastic::run_replicates(&sch, &k0, steps, reps, seed, &keep, max_alive)
+    let runs = py.allow_threads(|| match &inp {
+        Inputs::Same(sch) => {
+            stochastic::run_replicates(sch, &k0, steps, reps, seed, &keep, max_alive)
+        }
+        Inputs::ByStep(path) => {
+            stochastic::run_replicates_path(path, &k0, reps, seed, &keep, max_alive)
+        }
     });
 
     let g = sch.groups();
@@ -645,7 +662,8 @@ fn arr_nd<'py>(
     Ok(a.into_pyarray(py))
 }
 
-/// Person records as numpy columns, with the Python's dtypes.
+/// Person records as numpy columns, with the Python's dtypes; exact times in years since the
+/// start (`t_exit` NaN while present).
 fn micro_dict(py: Python<'_>, m: stochastic::Micro) -> PyResult<Bound<'_, PyDict>> {
     let d = PyDict::new(py);
     let n = m.len() as i64;
@@ -657,6 +675,9 @@ fn micro_dict(py: Python<'_>, m: stochastic::Micro) -> PyResult<Bound<'_, PyDict
     d.set_item("entry_int", m.entry_int.into_pyarray(py))?;
     d.set_item("exit", i8s(m.exit).into_pyarray(py))?;
     d.set_item("exit_int", m.exit_int.into_pyarray(py))?;
+    d.set_item("t_birth", m.t_birth.into_pyarray(py))?;
+    d.set_item("t_entry", m.t_entry.into_pyarray(py))?;
+    d.set_item("t_exit", m.t_exit.into_pyarray(py))?;
     d.set_item("id", (0..n).collect::<Vec<i64>>().into_pyarray(py))?;
     Ok(d)
 }

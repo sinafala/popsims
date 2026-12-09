@@ -25,7 +25,7 @@ import time
 
 log = logging.getLogger("popsims")
 
-TITLE = "popsims: population simulations for teaching"
+TITLE = "popsims (Population Simulators)"
 
 _PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>popsims</title>
@@ -52,7 +52,7 @@ _PAGE = """<!doctype html>
 BODY
 </main></body></html>"""
 
-_SPLASH = """<h1>Population Simulators</h1>
+_SPLASH = """<h1>popsims (Population Simulators)</h1>
   <p>Projection, stochastic forecast and the SPEHS microsimulation</p>
   <div class="bar" role="progressbar" aria-label="Starting"><i></i></div>
   <p id="status">Starting…</p>
@@ -172,9 +172,10 @@ SMOKE_JS = """
 })();
 """
 
-TABS = 16                      # the pages: Projection & forecast's six, SPEHS's two, the
-#                                Guide's six, Settings, About
-GUIDES = 7                     # the pages with a guided example: all of the simulators' but Export
+TABS = 17                      # the pages: Projection & forecast's six, SPEHS's three, the
+#                                Guide's six, Save & load, About (SPEHS › Mortality & migration
+#                                inputs made 17 on the branch, 2026-12-09)
+GUIDES = 8                     # the pages with a guided example: all of the simulators' but Export
 
 
 def _on_loaded(window):

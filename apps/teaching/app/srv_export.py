@@ -32,7 +32,7 @@ def register(input, output, session, ctx):
     # ---------------------------------------------------------------- export
 
     DATASETS = {
-        "all": "Everything below except the one-run tables",
+        "all": "Every table of the projection and the forecast, at once",
         "summary_projection": "Summary by year: the projection",
         "summary_runs": "Summary by year: forecast runs",
         "counts_projection": "Population by year, sex and age: projection",
@@ -40,13 +40,13 @@ def register(input, output, session, ctx):
         "inputs": "Input schedules (model and after nudges)",
         "lifetables": "Life tables used in the projection and the forecast",
         "micro": "Person records (microdata) for one run",
-        "events": "Event history, complete (truth) for one run",
-        "obs_people": "Observed (HDSS): registered people and observed time, one run",
-        "obs_visits": "Observed (HDSS): observation dates, one run",
-        "obs_rounds": "Observed (HDSS): fieldwork rounds, one run",
-        "spehr_episodes": "SPEHR: observed event history (A_Observed_Episodes), one run",
-        "spehr_intervals": "SPEHR: observed intervals (A_Observed_Intervals), one run",
-        "spehr_truth_episodes": "SPEHR: complete event history, truth (A_Observed_Episodes), "
+        "events": "Complete history: event history, one run",
+        "obs_people": "HDSS record: registered people and observed time, one run",
+        "obs_visits": "HDSS record: observation dates, one run",
+        "obs_rounds": "HDSS record: fieldwork rounds, one run",
+        "spehr_episodes": "SPEHR, HDSS record: event history (A_Observed_Episodes), one run",
+        "spehr_intervals": "SPEHR, HDSS record: observed intervals (A_Observed_Intervals), one run",
+        "spehr_truth_episodes": "SPEHR, complete history: event history (A_Observed_Episodes), "
                                 "one run",
     }
     PER_RUN = ("micro", "events", "obs_people", "obs_visits", "obs_rounds", "spehr_episodes",
@@ -67,55 +67,68 @@ def register(input, output, session, ctx):
 
     @render.ui
     def export_panel():
+        """Two cards (the UI audit, PF-11, 2026-12-09): the tables, their choices grouped, and
+        the forecast run that the one-run tables and the database take, chosen once with the
+        database beside it. Until then 15 choices in one list, a run box shown for all of
+        them, and 12 lines on the database above its buttons; what the files hold is folded."""
         res = stoch()
         kept = sorted(res["micro"].keys())
-        ds = dict(DATASETS)
-        if hidden():        # a mystery population's schedules and life tables: not offered
-            del ds["inputs"], ds["lifetables"]
-        return ui.div(
-            ui.layout_columns(
-                ui.input_select("ex_data", "What to export", ds),
-                ui.input_radio_buttons("ex_fmt", "Format", FORMATS),
-                run_select("ex_run", "Run (for one-run tables; the run observed)"),
-                col_widths=(5, 4, 3)),
+        ds = {k: v for k, v in DATASETS.items()
+              # a mystery population's schedules and life tables: not offered
+              if not (hidden() and k in ("inputs", "lifetables"))}
+        choices = {"The projection and the forecast": {k: v for k, v in ds.items()
+                                                       if k not in PER_RUN},
+                   "One forecast run (the run chosen on the right)": {
+                       k: v.removesuffix(", one run") for k, v in ds.items() if k in PER_RUN}}
+        tables = ui.card(
+            ui.card_header("Tables"),
+            ui.input_select("ex_data", "What to export", choices, width="100%"),
+            ui.input_radio_buttons("ex_fmt", "Format", FORMATS, inline=True),
             # the button, or a note when the run is too large for the table chosen (common.py)
             ui.output_ui("ex_dl_ui"),
-            ui.p("Summary tables have one row per step. Population, sex "
-                 "ratio and dependency ratios refer to that year; births, deaths, migrants and "
-                 "rates refer to the step that starts in that year. 'Everything' gives one "
-                 "workbook with a sheet per table (Excel), one JSON object, or a zip of files "
-                 "(CSV, text). One-run tables "
-                 f"are available for the first {plural(len(kept), 'run')}. The HDSS tables use the "
-                 "settings on the Observation page.", class_="text-muted mt-3"),
-            ui.p(ui.strong("Every download says what made it and what its columns mean: "),
-                 "the app's version, the date, the seed and the settings, and the data "
-                 "dictionary (Guide › Data dictionaries). CSV and text come as a zip, the data file beside a "
-                 f"{provenance.README}; an Excel workbook, a JSON file and a DuckDB database "
-                 f"hold them as the tables {provenance.SETTINGS_TABLE} and "
-                 f"{provenance.DICTIONARY_TABLE}. The forecast's tables record the settings "
-                 "the forecast last ran with, which can differ from those on screen.",
-                 class_="text-muted"),
-            ui.hr(),
-            ui.h6("The forecast run as a SPEHR database"),
-            ui.p("The same database and analyses as SPEHS › One run's: the complete history "
-                 "(truth) and what the HDSS recorded (observed), for the run chosen above. The "
-                 "observed event history, A_Observed_Episodes, has one row per episode: each "
-                 "observed interval cut at every birth, death or move in it, with the event that "
-                 "starts and the event that stops it, and the ages then. Exposure and events by "
-                 "age and time follow from it. The forecast has no pregnancy, so one woman's "
-                 "births can be weeks apart: use SPEHS for birth intervals. A person's "
-                 "Person_ID differs between the two databases; Person_Key is the same in "
-                 "both, so link them by Person_Key.",
-                 class_="text-muted"),
+            ui.p("Summary tables have one row per step. 'Every table' gives one workbook with "
+                 "a sheet per table (Excel), one JSON object, or a zip of files (CSV, text).",
+                 class_="text-muted small mb-0"))
+        run = ui.card(
+            ui.card_header("One forecast run"),
+            run_select("ex_run", "Forecast run"),
+            ui.p(f"The run of the one-run tables and of the database below: one of the first "
+                 f"{plural(len(kept), 'run')}, and the run the Observation page watches (the "
+                 "two pages share it). Its HDSS tables use Observation's settings.",
+                 class_="text-muted small"),
+            ui.h6("The run as a SPEHR database", class_="mt-2"),
             ui.layout_columns(
                 ui.input_radio_buttons("ex_spehr_db", "Database",
-                                       {"observed": "Observed (what the HDSS recorded)",
-                                        "truth": "Complete history (truth)",
+                                       {"observed": "HDSS record",
+                                        "truth": "Complete history",
                                         "both": "Both"}),
                 ui.input_radio_buttons("ex_spehr_fmt", "Format", SPEHR_FORMATS),
                 col_widths=(6, 6), fill=False),
             # the button, or a note when the run is too large for a database (common.py)
             ui.output_ui("ex_spehr_dl_ui"),
+            ui.p("The same database and analyses as SPEHS › One run's. Link the two databases "
+                 "by Person_Key, never by Person_ID.", class_="text-muted small mb-0"))
+        return ui.div(
+            ui.layout_columns(tables, run, col_widths={"sm": (12, 12), "lg": (6, 6)}),
+            ui.tags.details(
+                ui.tags.summary("What the downloads hold"),
+                ui.p("Population, sex ratio and dependency ratios refer to the year; births, "
+                     "deaths, migrants and rates to the step that starts in that year."),
+                ui.p(ui.strong("Every download says what made it and what its columns mean: "),
+                     "the app's version, the date, the seed and the settings, and the data "
+                     "dictionary (Guide › Data dictionaries). CSV and text come as a zip, the "
+                     f"data file beside a {provenance.README}; an Excel workbook, a JSON file "
+                     f"and a DuckDB database hold them as the tables {provenance.SETTINGS_TABLE} "
+                     f"and {provenance.DICTIONARY_TABLE}. The forecast's tables record the "
+                     "settings the forecast last ran with, which can differ from those on "
+                     "screen."),
+                ui.p("The database's event history, A_Observed_Episodes, has one row per "
+                     "episode: each observed interval cut at every birth, death or move in it, "
+                     "with the event that starts and the event that stops it, and the ages "
+                     "then. Exposure and events by age and time follow from it. The forecast "
+                     "has no pregnancy, so one woman's births can be weeks apart: use SPEHS for "
+                     "birth intervals."),
+                class_="text-muted small mt-2"),
             class_="p-2")
 
     def summary_table(m, K, flows, n, run=None):
@@ -177,25 +190,38 @@ def register(input, output, session, ctx):
                 rows += rr
             return cols, rows
         if name == "inputs":
-            pm = params_model()
-            cols = ["age", "mx_female_model", "mx_male_model", "mx_female", "mx_male", "fx_model",
-                    "fx", "out_female", "out_male", "in_female", "in_male", "nu_female",
-                    "nu_male", "srb"]
-            rows = [[int(a), pm["mx"][0][i], pm["mx"][1][i], p["mx"][0][i], p["mx"][1][i],
-                     pm["fx"][i], p["fx"][i], p["out"][0][i], p["out"][1][i], p["inr"][0][i],
-                     p["inr"][1][i], p["nu"][0][i], p["nu"][1][i], p["srb"]]
-                    for i, a in enumerate(ages)]
+            # one block of rows for each change of the schedules: `year` is the year from
+            # which the block holds (0 alone when they do not change over the projection)
+            pth, pthm = ctx.path(), ctx.path_model()
+            blocks = [(0, params_model(), p)] if pth is None else [
+                (t * n, pthm[t], pth[t]) for t in range(len(pth))
+                if t == 0 or pth[t] is not pth[t - 1]]
+            cols = ["year", "age", "mx_female_model", "mx_male_model", "mx_female", "mx_male",
+                    "fx_model", "fx", "out_female", "out_male", "in_female", "in_male",
+                    "nu_female", "nu_male", "srb"]
+            rows = [[year, int(a), pm["mx"][0][i], pm["mx"][1][i], q["mx"][0][i], q["mx"][1][i],
+                     pm["fx"][i], q["fx"][i], q["out"][0][i], q["out"][1][i], q["inr"][0][i],
+                     q["inr"][1][i], q["nu"][0][i], q["nu"][1][i], q["srb"]]
+                    for year, pm, q in blocks for i, a in enumerate(ages)]
             return cols, rows
         if name == "lifetables":
-            c = demog.components(p)
+            # one block of rows for each change of mortality, as "inputs" (until 2026-12-09
+            # only the first step's, under a title that said "used")
+            pth = ctx.path()
+            blocks = [(0, p)] if pth is None else [
+                (t * n, pth[t]) for t in range(len(pth))
+                if t == 0 or not np.array_equal(pth[t]["mx"], pth[t - 1]["mx"])]
             rows = []
-            for s, sname in ((FEMALE, "F"), (MALE, "M")):
-                lt = c["lt"][s]
-                for i, a in enumerate(ages):
-                    rows.append([sname, int(a), n if i < len(ages) - 1 else None, lt["mx"][i],
-                                 lt["qx"][i], lt["ax"][i], lt["lx"][i], lt["dx"][i], lt["Lx"][i],
-                                 lt["Tx"][i], lt["ex"][i]])
-            return ["sex", "age", "n", "mx", "qx", "ax", "lx", "dx", "Lx", "Tx", "ex"], rows
+            for year, q in blocks:
+                c = demog.components(q)
+                for s, sname in ((FEMALE, "F"), (MALE, "M")):
+                    lt = c["lt"][s]
+                    for i, a in enumerate(ages):
+                        rows.append([year, sname, int(a), n if i < len(ages) - 1 else None,
+                                     lt["mx"][i], lt["qx"][i], lt["ax"][i], lt["lx"][i],
+                                     lt["dx"][i], lt["Lx"][i], lt["Tx"][i], lt["ex"][i]])
+            return ["year", "sex", "age", "n", "mx", "qx", "ax", "lx", "dx", "Lx", "Tx",
+                    "ex"], rows
         if name in PER_RUN:
             r = cur_run()
             req(r in res["micro"])
@@ -299,22 +325,22 @@ def register(input, output, session, ctx):
         r = cur_run() + 1
         db, f = input.ex_spehr_db() or "observed", input.ex_spehr_fmt() or "duckdb"
         if db == "both" or f == "csv":
-            return f"popsim_spehr_run{r}_{db}_{f}.zip"
-        return f"popsim_spehr_run{r}_{db}.{f}"
+            return f"popsims_spehr_run{r}_{db}_{f}.zip"
+        return f"popsims_spehr_run{r}_{db}.{f}"
 
     @render.download(filename=spehr_dl_name)
     def ex_spehr_dl():
         r = cur_run()
         req(r in stoch()["micro"])
         db, f = input.ex_spehr_db() or "observed", input.ex_spehr_fmt() or "duckdb"
-        which = {"both": "the complete history and what the HDSS recorded"}.get(
+        which = {"both": "the complete history and the HDSS record"}.get(
             db, provenance.DATABASES.get(db, db))
         rec = provenance.Record(
             f"Forecast run {r + 1} as a SPEHR database: {which}", spehr_dl_name(),
             export_settings(["spehr"], r, fieldwork=db != "truth")
             + provenance.analysis_rows(0, "standard", fixed=True))
         dbs = {name: v for name, v in spehr_run(r, ob_start()).items() if db in (name, "both")}
-        yield provenance.spehr_download(spehr, rec, dbs, f, "popsim",
+        yield provenance.spehr_download(spehr, rec, dbs, f, "popsims",
                                         lambda tabs: study.ad(tabs, 0, "standard"))
 
     def chosen_tables():
@@ -327,12 +353,12 @@ def register(input, output, session, ctx):
         return {k: table(k) for k in names}
 
     def ex_base():
-        """The download's name without its ending: popsim_<table>, with the run of a one-run
+        """The download's name without its ending: popsims_<table>, with the run of a one-run
         table."""
         name = input.ex_data() or "summary_projection"
         if name in PER_RUN:
             name = f"{name}_run{cur_run() + 1}"
-        return f"popsim_{name}"
+        return f"popsims_{name}"
 
     def ex_filename():
         # CSV and text: a zip of the file (or files) and README.txt (provenance.py)

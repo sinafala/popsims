@@ -7,7 +7,7 @@ use numpy::{
 };
 use pyo3::exceptions::{PyKeyError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyDict, PyList};
 
 /// A 1-D array of doubles from anything numpy can convert (lists, int arrays, …).
 pub type In1<'py> = PyArrayLike1<'py, f64, AllowTypeChange>;
@@ -175,4 +175,59 @@ pub fn schedules(params: &Bound<'_, PyDict>) -> PyResult<demog::Schedules> {
         )));
     }
     Ok(demog::Schedules { n, mx, fx, srb, nu })
+}
+
+/// The input schedules of a run: one set for every step, or one for each step.
+pub enum Inputs {
+    /// One set of schedules, for every step.
+    Same(demog::Schedules),
+    /// The schedules of each step.
+    ByStep(Vec<demog::Schedules>),
+}
+
+impl Inputs {
+    /// The schedules of the first step (of every step when they do not change).
+    pub fn first(&self) -> &demog::Schedules {
+        match self {
+            Inputs::Same(s) => s,
+            Inputs::ByStep(p) => &p[0],
+        }
+    }
+}
+
+/// A run's schedules from what the app passes: a parameter dict (the same schedules at every
+/// step) or a list of `steps` parameter dicts (the schedules of each step, all of one width).
+/// A dict that is the same Python object as the one before it is not read again.
+pub fn inputs(params: &Bound<'_, PyAny>, steps: usize) -> PyResult<Inputs> {
+    if let Ok(d) = params.downcast::<PyDict>() {
+        return Ok(Inputs::Same(schedules(d)?));
+    }
+    let list = params
+        .downcast::<PyList>()
+        .map_err(|_| value_error("the schedules must be a dict, or a list of one dict a step"))?;
+    if list.len() != steps || steps == 0 {
+        return Err(value_error(format!(
+            "a list of schedules must have one for each of the {steps} steps, got {}",
+            list.len()
+        )));
+    }
+    let mut out: Vec<demog::Schedules> = Vec::with_capacity(steps);
+    let mut before: Option<Bound<'_, PyAny>> = None;
+    for item in list.iter() {
+        let same = before.as_ref().is_some_and(|b| b.is(&item));
+        let sch = if same {
+            out[out.len() - 1].clone()
+        } else {
+            let d = item
+                .downcast::<PyDict>()
+                .map_err(|_| value_error("each step's schedules must be a dict"))?;
+            schedules(d)?
+        };
+        if out.first().is_some_and(|f| f.n != sch.n) {
+            return Err(value_error("every step's schedules must have one width"));
+        }
+        out.push(sch);
+        before = Some(item);
+    }
+    Ok(Inputs::ByStep(out))
 }

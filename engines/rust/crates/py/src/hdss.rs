@@ -10,16 +10,14 @@ use pyo3::types::PyDict;
 use crate::convert::*;
 use demog::stochastic::Micro;
 use hdss::fieldwork::{Fieldwork, Observation};
-use hdss::{Times, analysis, dates, fieldwork, households};
+use hdss::{Times, analysis, fieldwork, households};
 use prng::Rng;
 
 /// Registers the functions and constants.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("DAYS", hdss::DAYS)?;
     m.add("DEATH_ROUNDS", fieldwork::DEATH_ROUNDS)?;
-    m.add("OPEN_EXTRA_CAP", dates::OPEN_EXTRA_CAP)?;
-    m.add_function(wrap_pyfunction!(seeds, m)?)?;
-    m.add_function(wrap_pyfunction!(event_times, m)?)?;
+    m.add_function(wrap_pyfunction!(fieldwork_seed, m)?)?;
     m.add_function(wrap_pyfunction!(observe, m)?)?;
     m.add_function(wrap_pyfunction!(rates, m)?)?;
     m.add_function(wrap_pyfunction!(population_over_time, m)?)?;
@@ -57,20 +55,31 @@ fn bools(d: &Bound<'_, PyDict>, key: &str) -> PyResult<Vec<bool>> {
         .collect())
 }
 
-/// Person records from the dict `demog.run_replicates` gives in `micro`.
+/// Person records from the dict `demog.run_replicates` gives in `micro`. Its exact times
+/// (`t_birth`, `t_entry`, `t_exit`) may be left out: they are then NaN.
 fn micro(d: &Bound<'_, PyDict>) -> PyResult<Micro> {
     let small = |v: Vec<i64>| v.into_iter().map(|x| x as u8).collect::<Vec<u8>>();
     let mid = |v: Vec<i64>| v.into_iter().map(|x| x as i32).collect::<Vec<i32>>();
+    let sex = small(ints(d, "sex")?);
+    let n = sex.len();
+    let time = |key: &str| -> PyResult<Vec<f64>> {
+        match d.get_item(key)? {
+            Some(_) => floats(d, key),
+            None => Ok(vec![f64::NAN; n]),
+        }
+    };
     let m = Micro {
-        sex: small(ints(d, "sex")?),
+        sex,
         birth: mid(ints(d, "birth")?),
         mother: ints(d, "mother")?,
         entry: small(ints(d, "entry")?),
         entry_int: mid(ints(d, "entry_int")?),
         exit: small(ints(d, "exit")?),
         exit_int: mid(ints(d, "exit_int")?),
+        t_birth: time("t_birth")?,
+        t_entry: time("t_entry")?,
+        t_exit: time("t_exit")?,
     };
-    let n = m.len();
     let same = [
         m.birth.len(),
         m.mother.len(),
@@ -78,6 +87,9 @@ fn micro(d: &Bound<'_, PyDict>) -> PyResult<Micro> {
         m.entry_int.len(),
         m.exit.len(),
         m.exit_int.len(),
+        m.t_birth.len(),
+        m.t_entry.len(),
+        m.t_exit.len(),
     ]
     .iter()
     .all(|&l| l == n);
@@ -105,14 +117,6 @@ fn times(d: &Bound<'_, PyDict>, people: usize) -> PyResult<Times> {
     Ok(t)
 }
 
-fn times_dict(py: Python<'_>, t: Times) -> PyResult<Bound<'_, PyDict>> {
-    let d = PyDict::new(py);
-    d.set_item("birth", arr1(py, t.birth))?;
-    d.set_item("entry", arr1(py, t.entry))?;
-    d.set_item("exit", arr1(py, t.exit))?;
-    Ok(d)
-}
-
 fn i64s(py: Python<'_>, v: Vec<usize>) -> Bound<'_, PyArray1<i64>> {
     v.into_iter()
         .map(|x| x as i64)
@@ -120,62 +124,12 @@ fn i64s(py: Python<'_>, v: Vec<usize>) -> Bound<'_, PyArray1<i64>> {
         .into_pyarray(py)
 }
 
-/// `seeds(seed, run)`: the seeds `(dates, fieldwork)` of the random streams for observing
-/// replicate `run` (was `observation.seeds`, which gave numpy generators).
+/// `fieldwork_seed(seed, run)`: the seed of the fieldwork's random stream for observing
+/// replicate `run` (was `observation.seeds`, which gave numpy generators for the dates and the
+/// fieldwork; the run now draws its own exact times).
 #[pyfunction]
-fn seeds(seed: u64, run: usize) -> (u64, u64) {
-    hdss::seeds(seed, run)
-}
-
-/// `event_times(micro, params, horizon, seed)`: exact times, a dict of `birth`, `entry`, `exit`
-/// (years since the start; exit NaN while still there), for a run of `horizon` years (was
-/// `observation.event_times`).
-#[pyfunction]
-fn event_times<'py>(
-    py: Python<'py>,
-    micro_d: &Bound<'py, PyDict>,
-    params: &Bound<'py, PyDict>,
-    horizon: f64,
-    seed: u64,
-) -> PyResult<Bound<'py, PyDict>> {
-    let m = micro(micro_d)?;
-    let sch = schedules(params)?;
-    if m.sex.iter().any(|&s| s > 1) {
-        return Err(value_error("sex must be 0 (female) or 1 (male)"));
-    }
-    let groups = sch.fx.len();
-    if groups == 0 || sch.mx.iter().any(|r| r.len() != groups) {
-        return Err(value_error(
-            "mx and fx must have the same, positive number of age groups",
-        ));
-    }
-    if m.birth.iter().any(|&b| i64::from(b) < -(groups as i64)) {
-        return Err(value_error(
-            "a birth interval is before the oldest age group's",
-        ));
-    }
-    let late = |v: &[i32], birth: &[i32]| v.iter().zip(birth).any(|(&x, &b)| x >= 0 && x < b);
-    if late(&m.entry_int, &m.birth) || late(&m.exit_int, &m.birth) {
-        return Err(value_error(
-            "someone enters or leaves before their birth interval",
-        ));
-    }
-    let steps = horizon / sch.n as f64;
-    if !(0.0..=1e6).contains(&steps) {
-        return Err(value_error("horizon must be the run's length in years"));
-    }
-    let t = py.allow_threads(|| {
-        let mut rng = Rng::new(seed);
-        dates::event_times(
-            &m,
-            sch.n as f64,
-            &sch.mx,
-            &sch.fx,
-            steps.round() as usize,
-            &mut rng,
-        )
-    });
-    times_dict(py, t)
+fn fieldwork_seed(seed: u64, run: usize) -> u64 {
+    hdss::fieldwork_seed(seed, run)
 }
 
 /// `observe(times, micro, horizon, seed, rounds_per_year=2, round_months=3.0,

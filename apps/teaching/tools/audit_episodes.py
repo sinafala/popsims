@@ -90,8 +90,8 @@ def twin_runs(seeds, report, stats):
             res = demog.run_replicates(p, K0, years // n, 1, seed, keep=(0,))
             micro = res["micro"][0]
             H = O.horizon_years(res["counts"][0], n)
-            r_t, r_o = O.seeds(seed, 0)
-            t = O.event_times(micro, p, H, r_t)
+            r_o = O.fieldwork_seed(seed, 0)
+            t = O.event_times(micro)
             ob = O.observe(t, micro, H, r_o, **fw)
             At = RS.analyse(O.spehr_truth(t, micro, H), 5, "five")
             Ao = RS.analyse(O.spehr_observed(t, micro, ob, H), 5, "five")

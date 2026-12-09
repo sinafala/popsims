@@ -3,9 +3,10 @@ explain what the tab then shows (docs/design/help-guides.md; the pattern is the 
 
 A guide is data (`Guide`, `GUIDES`), written here so that the wording is edited in one place. A
 step names the inputs it changes, the sub-tab it shows and whether it needs a run (SPEHS,
-Scenarios); every other input the guide uses (`Guide.base`) goes back to its default, and the ▲▼
-changes are cleared, so each step is the same whatever the student did before, and Back replays
-the step before exactly. Leaving keeps the last step's inputs.
+Scenarios); every other input the guide uses (`Guide.base`) goes back to its default, and
+Projection & forecast's guides clear the ▲▼ nudges, so each step is the same whatever the
+student did before, and Back replays the step before exactly. Leaving keeps the last step's
+inputs.
 
 A text never types a result. Its `{name}`s are filled by the tab's facts (`FACTS`), read from
 the same reactive results the tab's outputs draw. Until the browser has sent back the inputs the
@@ -27,6 +28,7 @@ import fertility_view
 import nuptiality_view
 import page_inputs
 import scenarios as SC
+import spehs_inputs
 import spehs_tab
 import structure_view
 import yearly
@@ -63,18 +65,27 @@ TABS = {"fx": ((PF, "Fertility"), None, None), "mx": ((PF, "Mortality"), None, N
         "nu": ((PF, "Migration"), None, None), "res": ((PF, "Results"), "res_tabs", None),
         "ob": ((PF, "Observation"), "ob_tabs", None),
         "ps": ((PS, "One run"), "ps_tabs", "ps_run"),
-        "sc": ((PS, "Scenarios"), "sc_tabs", "sc_run")}
+        "sc": ((PS, "Scenarios"), "sc_tabs", "sc_run"),
+        "sm": ((PS, spehs_inputs.PAGE), None, None)}
 
 # The inputs the guides put back to their defaults, by the part of the app they belong to
 SCHEDULES = ("fx_src", "s_tfr", "s_zf2", "s_zf3", "srb", "mx_src", "s_zm1", "s_zm2", "s_zm3",
-             "nu_src", "g_out", "g_in", "g_peak", "g_child", "g_ratio", "mystery", "width")
+             "nu_src", "g_out", "g_in", "g_peak", "g_child", "g_ratio", "mystery", "width",
+             "fx_time", "mx_time", "nu_time",
+             # how each schedule changes when set to Changes: its form, years and end values
+             "fx_form", "fx_span", "e_tfr", "e_zf2", "e_zf3", "k_tfr", "k_zf2", "k_zf3",
+             "mx_form", "mx_span", "e_zm1", "e_zm2", "e_zm3", "k_zm1", "k_zm2", "k_zm3",
+             "nu_form", "nu_span", "e_out", "e_in", "k_out", "k_in")
 PROJECTION = ("years", "n0", "init", "reps", "seed", "auto")
 RESULTS = ("logy", "rep_show", "pyr_scale", "show_stable")
 OBSERVATION = ("ob_rpy", "ob_months", "ob_found", "ob_start", "ob_npeople", "ob_draw", "ob_pid")
 SPEHS = ("ps_scale", "ps_years", "ps_seed", "ps_seedprev", "ps_outside",
-         "ps_mort", "ps_mig", "ps_rpy", "ps_months", "ps_found", "ps_start", "ps_sero",
+         "ps_rpy", "ps_months", "ps_found", "ps_start", "ps_sero",
          "ps_consent", "ps_va", "ps_va_sens", "ps_va_spec", "ps_period", "ps_ages")
-SCENARIOS = ("sc_years", "sc_scale", "sc_reps", "sc_seed", "sc_mig",
+# SPEHS's own input schedules (spehs_inputs.py): One run and Scenarios read them, and nothing of
+# SCHEDULES
+SPEHS_INPUTS = ("sm_src", *spehs_inputs.MORT, "sn_src", *spehs_inputs.MIG)
+SCENARIOS = ("sc_years", "sc_scale", "sc_reps", "sc_seed",
              "sc_measure", "sc_coh") + tuple(f"sc_{s}_{k}" for s in "ab" for k, *_ in SC.LEVERS)
 
 
@@ -142,8 +153,9 @@ GUIDES = {
             "slider's peak, averaged over the five-year age group). The projection and the "
             "forecast use the **net** rate, in minus out, "
             "which is zero at every age here: for them the population is closed, and it grows "
-            "by {r_mig}% a year, as without migration ({r}%). SPEHS uses both rates: people "
-            "leave at the out-rate and others arrive at the in-rate.")),
+            "by {r_mig}% a year, as without migration ({r}%). SPEHS, which has migration "
+            "rates of its own, uses both: people leave at the out-rate and others arrive at "
+            "the in-rate.")),
         Step("More out than in", (
             "Out-migration now peaks at {out_m} per 1,000, in-migration at {in_m}: the net "
             "rate is negative at every age, and the long-run growth rate falls from {r}% "
@@ -183,6 +195,18 @@ GUIDES = {
             "rates imply (dotted) by at most {gap} percentage points, against {gap0} at the "
             "start. Whatever the start, fixed rates lead to the same shape."),
             {"init": "rect", "show_stable": True, "pyr_scale": "share"}, show="Age pyramid"),
+        # inputs that change over the projection, which no guide showed (the UI audit, PF-13
+        # and X-15, 2026-12-09)
+        Step("Fertility falls", (
+            "Fertility now falls in a straight line from a TFR of 6 in year 10 to 2.1 in year "
+            "50 (on the Fertility page, **Over the projection** is set to *Changes*). By year "
+            "50 the rates imply a long-run growth rate of {r_end}% a year, yet the projection "
+            "still grows by {g_50}% a year then: the many people born while fertility was "
+            "high are now at the ages of childbearing. That gap is **population momentum**, "
+            "and it fades slowly: in the last {n} years the growth rate is {g_last}%, closer "
+            "to the long-run rate. The projection ends with {final_det} people."),
+            {"s_tfr": 6.0, "fx_time": "changes", "fx_form": "line", "e_tfr": 2.1,
+             "fx_span": (10, 50)}, show="Growth rate"),
         Step("A small population", (
             "With {n0} people at the start, chance matters much more. The projection gives "
             "{final_det} people after {years} years; the forecast runs end between {lo} and "
@@ -207,7 +231,7 @@ GUIDES = {
             "deaths were recorded: the record is smaller."),
             {"years": 20, "ob_rpy": 1, "ob_found": (50, 60)}, show="Coverage"),
         Step("The rates survive", (
-            "Yet the recorded death rate is close to the true one: the complete history has "
+            "Yet the recorded death rate is close to the complete history's: that has "
             "{dt} deaths in {et} person-years, {cdr_t} per 1,000; the record has {do} deaths in "
             "{eo} person-years, {cdr_o} per 1,000. The HDSS loses deaths and time together, "
             "because a death is recorded only for someone it was observing. Dividing the "
@@ -217,7 +241,7 @@ GUIDES = {
         Step("Lives on a Lexis diagram", (
             "Each grey line is one person's life in the area: it rises with age (up) as time "
             "passes (across). Blue is the time the HDSS observed; a dot is a visit that found "
-            "the person, a red circle one that did not; a cross is a death and an arrow a move "
+            "the person, a grey open circle one that did not; a cross is a death and an arrow a move "
             "out, black if it was recorded. Shaded bands are the fieldwork. {missed}% of the visits to people living "
             "in the area did not find them."),
             {"years": 20, "ob_rpy": 1, "ob_found": (50, 60)}, show="Lexis diagram"),
@@ -228,7 +252,7 @@ GUIDES = {
             "recorded. Leave the guide to keep these settings."),
             {"years": 20, "ob_rpy": 4}, show="Coverage"),
     )),
-    "ps": Guide("the simulator and its record", SCHEDULES + SPEHS, (
+    "ps": Guide("the simulator and its record", SPEHS_INPUTS + SPEHS, (
         Step("A run", (
             "SPEHS simulated the Gwembe population month by month for {years} years. It had "
             "{start} people at the start of the record and "
@@ -241,7 +265,7 @@ GUIDES = {
             "On 1 January {year}, {u15}% of people are under 15 and the dependency ratio is "
             "{dep} (people under 15 and 65 and over per 100 aged 15–64). Households have {hh} "
             "people on average, and {with_mother}% of children under 15 live with their "
-            "mother. The right-hand pyramid is what the HDSS recorded on that day."),
+            "mother. The right-hand pyramid is the HDSS record on that day."),
             show="Structure", run=True),
         Step("HIV and where it came from", (
             "HIV prevalence at ages 15–49 goes from {hiv0}% on 1 January of the first year to "
@@ -268,7 +292,7 @@ GUIDES = {
             "the Gwembe sample's values. Leave the guide to keep these settings."),
             show="Rates", run=True),
     )),
-    "sc": Guide("halving affairs", SCHEDULES + SCENARIOS, (
+    "sc": Guide("halving affairs", SPEHS_INPUTS + SCENARIOS, (
         Step("A and B as they open", (
             "Scenario B has half of A's affair activity; everything else is the same, and both "
             "use the same seeds. After {years} years, HIV prevalence at 15–49 is {hiv_a}% in A "
@@ -292,6 +316,26 @@ GUIDES = {
             "{peak_a}% at its highest age group and year. Leave the guide to keep these "
             "settings."),
             {"sc_a_transmission": 2.0, "sc_b_transmission": 2.0}, show="Surfaces", run=True),
+    )),
+    "sm": Guide("SPEHS's own mortality and migration", SPEHS_INPUTS, (
+        Step("The rates every SPEHS run uses", (
+            "One run and both scenarios take their background mortality and their migration "
+            "from this page; nothing on Projection & forecast changes them. The mortality is "
+            "the model's own Gwembe table: without HIV a girl could expect to live {e0_f} "
+            "years and a boy {e0_m}, and {q5_f} girls in 1,000 die before age 5. Men leave at "
+            "{out_m} per 1,000 a year at their peak age, {peak}, and arrive at {in_m}.")),
+        Step("A model schedule instead", (
+            "*Schedule from* is now *Model (sliders)*, with *Level* at {zm1}: life expectancy "
+            "at birth is {e0_f} years for women and {e0_m} for men, and {q5_f} girls in 1,000 "
+            "die before age 5. In a run, HIV's deaths come on top of these."),
+            {"sm_src": "model", "sm_zm1": 2.0}),
+        Step("More leave than arrive", (
+            "Mortality is the Gwembe table again. Men now leave at {out_m} per 1,000 a year at "
+            "their peak and arrive at {in_m}. In SPEHS each person leaves on their own, and "
+            "arrivals come at the in-rate times the residents, so a population that loses more "
+            "than it gains shrinks: run One run to see it. Leave the guide to keep these "
+            "settings."),
+            {"sn_out": 25.0}),
     )),
 }
 
@@ -397,6 +441,10 @@ def _res(input, ctx, page):
             "extinct": _died_out(int(np.sum(tot == 0)), res["reps"]), "n": _n(ctx.n_width()),
             "g_first": _f(100 * md["growth"][0], 2), "g_last": _f(100 * md["growth"][-1], 2),
             "r_mig": _f(100 * ctx.summ()["r_mig"], 2),
+            # "Fertility falls": the growth in the step that holds year 50, and the long-run
+            # growth of the last step's rates (none while nothing changes)
+            "g_50": _f(100 * md["growth"][min(50 // ctx.n_width(), len(md["growth"]) - 1)], 2),
+            "r_end": _f(100 * end["r_mig"], 2) if (end := ctx.summ_end()) is not None else "",
             "gap": _f(100 * np.max(np.abs(K / K.sum() - st)), 2),
             "gap0": _f(100 * np.max(np.abs(K0 / K0.sum() - st)), 2)}
 
@@ -493,10 +541,41 @@ def _sc(input, ctx, page):
 
 
 #: Each tab's facts: {name: text} for its guide's texts, from the app's reactive results
-FACTS = {"fx": _fx, "mx": _mx, "nu": _nu, "res": _res, "ob": _ob, "ps": _ps, "sc": _sc}
+def _sm(input, ctx, page):
+    p = ctx.spehs_take()
+    lt = spehs_inputs.life(spehs_inputs.shown_mx(p))
+    out = {"zm1": _f(float(input.sm_zm1()))}
+    if "out" in p:
+        out |= {"out_m": _f(1000 * p["out"][1].max()), "in_m": _f(1000 * p["inr"][1].max()),
+                "peak": _n(p["ages"][np.argmax(p["out"][1])])}
+    for i, s in ((0, "f"), (1, "m")):
+        out |= {f"e0_{s}": _f(lt[i]["ex"][0]), f"q5_{s}": _n(1000 * (1 - lt[i]["lx"][5]))}
+    return out
+
+
+FACTS = {"fx": _fx, "mx": _mx, "nu": _nu, "res": _res, "ob": _ob, "ps": _ps, "sc": _sc,
+         "sm": _sm}
 
 
 # ----------------------------------------------------------------------------- the engine
+
+def clears_nudges(guide):
+    """Whether starting `guide` clears the ▲▼ nudges: only Projection & forecast's guides,
+    whose schedules the nudges change (until 2026-12-09 SPEHS's guides cleared them too,
+    though SPEHS never uses them)."""
+    return set(SCHEDULES) <= set(guide.base)
+
+
+def started_note(tab):
+    """What starting the guide of `tab` did, said under its first step (the UI audit, PF-13:
+    only the help's last line said so)."""
+    g = GUIDES[tab]
+    # every guide but SPEHS › inputs' sets inputs on other pages too
+    return ("Starting this example put the inputs it uses back to their defaults"
+            + ("" if tab == "sm" else ", on other pages too")
+            + (", and cleared the ▲▼ nudges" if clears_nudges(g) else "")
+            + ". **Leave the guide** keeps the last step's settings.")
+
 
 def step_inputs(page, guide, i):
     """The inputs step `i` sets: the guide's base inputs at their defaults, then the step's own
@@ -594,7 +673,8 @@ def _guide(input, session, page, ctx, tab, steps):
         values = step_inputs(page, g, i)
         s = g.steps[i]
         with reactive.isolate():
-            clear_nudges()
+            if clears_nudges(g):
+                clear_nudges()
             for k, v in values.items():
                 update(page, k, v)
             if s.show:
@@ -682,10 +762,12 @@ def _guide(input, session, page, ctx, tab, steps):
             ui.input_action_button(f"g_{tab}_leave", "Leave the guide",
                                    class_="btn-sm btn-link"),
             class_="d-flex flex-wrap gap-2 mt-2")
+        started = ui.div(ui.markdown(started_note(tab)),
+                         class_="small text-muted mt-1") if i == 0 else None
         return ui.div(
             ui.div(f"Guided example: {g.title} (step {i + 1} of {n})",
                    class_="small text-muted"),
-            ui.h6(s.title, class_="mt-1 mb-1"), ui.markdown(text), buttons,
+            ui.h6(s.title, class_="mt-1 mb-1"), ui.markdown(text), started, buttons,
             class_="alert alert-success guide-step mb-3", role="status")
 
 
