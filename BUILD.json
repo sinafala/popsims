@@ -1,5 +1,5 @@
 {
- "commit": "dd63d1904b05f3f52550383589e1485c0d50c7bd",
+ "commit": "c4cd8d200e0ba7a4fe7d3fb6fdbbde0c2bc68f52",
  "uncommitted_changes": false,
  "files": {
   "apps/teaching/app/about.py": {
@@ -340,15 +340,15 @@
   },
   "apps/teaching/app/www/popsims-simulators.pdf": {
    "source": "apps/teaching/app/www/popsims-simulators.pdf",
-   "sha256": "5a8abad7179e1ed346a6b0f36c6a647787fceabd8e2d1ac1cf16b5e96c8a7732"
+   "sha256": "15529ee9e6925da1097275e241eedee2c969c362e95d392ddb5daba733c52205"
   },
   "apps/teaching/app/www/popsims-simulators.sha256": {
    "source": "apps/teaching/app/www/popsims-simulators.sha256",
-   "sha256": "9e9da5529086f3d40a224d143b259b2fb8573fac01a15eec06d53a44960604c5"
+   "sha256": "38710221f5a0a9343c71977b80d7e4677585444a76cf1346636fce33e32aac7d"
   },
   "popsims-simulators.pdf": {
    "source": "popsims-simulators.pdf",
-   "sha256": "5a8abad7179e1ed346a6b0f36c6a647787fceabd8e2d1ac1cf16b5e96c8a7732"
+   "sha256": "15529ee9e6925da1097275e241eedee2c969c362e95d392ddb5daba733c52205"
   },
   "apps/teaching/app/spehs/hdss.py": {
    "source": "apps/teaching/app/spehs/hdss.py",
