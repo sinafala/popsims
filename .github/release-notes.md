@@ -1,19 +1,20 @@
-**New in 1.1.0**
+**New in 1.2.0**
 
-- **A clearer layout:** a section for each simulator (Projection & forecast, SPEHS), a row of
-  pages in each, and a **Guide** with a first session ("Start here"), every control and view,
-  and how each simulator works. **Save & load** keeps every setting in one small file.
-- **Rates that change over time:** each schedule page can change over the projection, as a
-  straight line, a curve you draw, or values for each step from a file.
-- **SPEHS has inputs of its own** (SPEHS › Mortality & migration inputs) and no longer moves
-  with Projection & forecast's sliders.
-- **The forecast follows each person's exact age:** every birth, death and move happens at a
-  time the run draws, and rates by exact age match the inputs. For the same seed, forecast
-  runs, their Observation records and their exports differ from 1.0.5's. The projection is
-  the forecast's expected value up to its own small approximation (0.2% after a century at
-  the defaults).
-- **The paper,** [*The popsims simulators*](https://github.com/sinafala/popsims/blob/main/popsims-simulators.pdf)
-  (PDF): the equations and algorithms of each simulator. The Guide links to it.
+- **Longer SPEHS runs:** SPEHS › One run records up to 200 years in the desktop program (30 in
+  the browser). A run of more than 60 years asks twice first, and starts only if your computer
+  appears to have the memory for it (200 years of one copy of the base population needs about
+  9 GB). A progress bar counts its years, and the program stops a run before the computer runs
+  out of memory.
+- **Larger downloads, where your computer can make them:** a SPEHR database or network past its
+  usual size can still be downloaded in the desktop program, after two warnings.
+- **Settings in JSON, Excel or CSV:** **Save settings** writes any of the three, and **Load
+  settings** reads any of them, edited by hand or not.
+- **Lexis diagrams at 45 degrees:** time and age are drawn to the same scale, so every life is
+  a diagonal.
+- **Progress windows** while large results are computed, and the Help panels in a faint green.
+- **Fixes:** a table longer than an Excel sheet (1,048,575 rows) is no longer offered in Excel
+  (CSV, JSON and text have no limit); the text format writes numbers of a million or more in
+  full; the paper's page references to Clark (2001) are checked against the dissertation.
 
 **Use it in your browser** (nothing to install): <https://sinafala.github.io/popsims/>
 

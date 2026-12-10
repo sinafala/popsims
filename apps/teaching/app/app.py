@@ -423,7 +423,9 @@ observation_page = ui.layout_columns(
                 ui.output_ui("ob_window_ui"),
                 number("ob_draw", "Sample"),
                 col_widths=(3, 6, 3)),
-            ui.output_plot("ob_lexis", height="600px")),
+            # the diagram's height follows from its years (lives at 45 degrees)
+            ui.div(ui.output_plot("ob_lexis", height="auto", fill=False),
+                   class_="lexis-plot")),
         ui.nav_panel("Coverage", ui.output_plot("ob_coverage", height="520px"),
                      ui.output_ui("ob_summary")),
         ui.nav_panel("Death rates", ui.output_plot("ob_mx", height="480px"),

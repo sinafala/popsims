@@ -14,11 +14,33 @@ use spehs::addon::{AddOn, Migration};
 use spehs::state::{State, Tables};
 use spehs::{Model, Options, Params, Simulation, Snapshot};
 
-/// Registers the functions and the `Run` class.
+pyo3::create_exception!(
+    spehs,
+    Stopped,
+    pyo3::exceptions::PyException,
+    "A run stopped because its `on_year` callback asked it to (the app's failsafe)."
+);
+
+/// Registers the functions, the `Run` class and the `Stopped` exception.
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(simulate, m)?)?;
     m.add_class::<Run>()?;
+    m.add("Stopped", m.py().get_type::<Stopped>())?;
     Ok(())
+}
+
+/// Why the run's loop ended early: the engine's error, the callback's own exception, or the
+/// callback's request to stop (after that many recorded years).
+enum Halt {
+    Engine(spehs::Error),
+    Callback(PyErr),
+    Stopped(u32),
+}
+
+impl From<spehs::Error> for Halt {
+    fn from(e: spehs::Error) -> Self {
+        Halt::Engine(e)
+    }
 }
 
 /// A finished run: the state at its end, the add-on's records, and yearly snapshots.
@@ -55,9 +77,15 @@ fn err(e: spehs::Error) -> PyErr {
 /// - `background`: `(width, rates)`, annual death rates (2, G) by sex in groups of `width` years,
 ///   replacing the Gwembe table.
 /// - `migration`: `(width, out, in)`, out- and in-migration rates (2, G) per person-year.
+/// - `on_year`: called after each recorded year as `on_year(year, residents, lives)` (year
+///   1, 2, …; living residents; every life the run has held, living or dead, which is what
+///   its memory grows with). A true result stops the run, which raises `Stopped`: the app's
+///   progress bar and its failsafe against running out of memory or time. The callback runs
+///   with the GIL held; without it the run is exactly as before.
 #[pyfunction]
 #[pyo3(signature = (params_dir, state_dir, t0=1800, model="v0.3", years=15, burnin=0, seed=1,
-    scale=1, seed_prevalence=0.0, random_incidence=true, background=None, migration=None))]
+    scale=1, seed_prevalence=0.0, random_incidence=true, background=None, migration=None,
+    on_year=None))]
 #[allow(clippy::too_many_arguments)]
 fn simulate(
     py: Python<'_>,
@@ -73,6 +101,7 @@ fn simulate(
     random_incidence: bool,
     background: Option<(i64, In2<'_>)>,
     migration: Option<(i64, In2<'_>, In2<'_>)>,
+    on_year: Option<PyObject>,
 ) -> PyResult<Run> {
     if !(1..=8).contains(&scale) {
         return Err(value_error("scale must be 1 to 8 copies"));
@@ -108,7 +137,7 @@ fn simulate(
         ..Options::default()
     };
     let label = model.to_string();
-    py.allow_threads(move || -> Result<Run, spehs::Error> {
+    py.allow_threads(move || -> Result<Run, Halt> {
         let started = Instant::now();
         let mut sim = Simulation::new(model_spec, params, state, seed, options)?;
         sim.run(12 * burnin as u64)?;
@@ -124,9 +153,21 @@ fn simulate(
             .map(|a| (a.hh[..rec0_lives].to_vec(), a.status[..rec0_lives].to_vec()))
             .unwrap_or_default();
         let mut series = vec![sim.snapshot()];
-        for _ in 0..years {
+        for year in 1..=years {
             sim.run(12)?;
-            series.push(sim.snapshot());
+            let snap = sim.snapshot();
+            let residents = snap.residents;
+            series.push(snap);
+            if let Some(cb) = &on_year {
+                let lives = sim.state().tables().lives.len();
+                let stop = Python::with_gil(|py| -> PyResult<bool> {
+                    cb.call1(py, (year, residents, lives))?.bind(py).is_truthy()
+                })
+                .map_err(Halt::Callback)?;
+                if stop {
+                    return Err(Halt::Stopped(year));
+                }
+            }
         }
         let addon = sim.addon().cloned().expect("the households add-on is on");
         let months = sim.next_month() - t0;
@@ -145,7 +186,11 @@ fn simulate(
             rec0_status,
         })
     })
-    .map_err(err)
+    .map_err(|h| match h {
+        Halt::Engine(e) => err(e),
+        Halt::Callback(e) => e,
+        Halt::Stopped(year) => Stopped::new_err(format!("stopped after {year} recorded years")),
+    })
 }
 
 fn f(v: Option<i64>) -> f64 {

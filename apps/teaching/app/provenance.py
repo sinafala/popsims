@@ -32,7 +32,7 @@ from common import LABELS5
 APP = "popsims"
 # the release this code belongs to: the same as the desktop program's
 # (desktop/src/popsims_desktop/__init__.py; tests/test_download_records.py keeps them equal)
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 SETTINGS_TABLE, DICTIONARY_TABLE, README = "Run_Settings", "Data_Dictionary", "README.txt"
 WIDTH = 100
@@ -461,17 +461,21 @@ DATABASES = {"truth": "the complete history (files named truth)",
              "observed": "the HDSS record (files named observed)"}
 
 
-def spehr_download(spehr, record, dbs, fmt, prefix, ad_of):
+def spehr_download(spehr, record, dbs, fmt, prefix, ad_of, check=None):
     """A download of one or both SPEHR databases with its record. `dbs`: {"truth" or
     "observed": (tables, analysis)}, the analysis a dict of tables or a function that gives
     it (not called for DuckDB, whose analyses the SQL makes); `fmt`: "duckdb", "json", "csv"
-    or "graphml"; `ad_of(tables)`: the periods and age groups for the DuckDB file.
+    or "graphml"; `ad_of(tables)`: the periods and age groups for the DuckDB file;
+    `check()`, if given, is called before each database and before the zip (a failsafe that
+    raises to stop a download past its usual limit; resources.gated_download).
 
     One DuckDB or JSON file is returned as it is, with `Run_Settings` and `Data_Dictionary`
     among its tables; anything else is a zip with README.txt (and, for CSV, the two tables as
     files beside the others)."""
     files, lines, described, extra = {}, {}, [], ()
     for name, (tabs, analysis) in dbs.items():
+        if check is not None:
+            check()
         base = {k: v for k, v in tabs.items() if not k.startswith("AD_")
                 and k not in spehr.ANALYSIS_TABLES}
         if fmt == "duckdb":
@@ -505,4 +509,6 @@ def spehr_download(spehr, record, dbs, fmt, prefix, ad_of):
         described += desc
     if len(files) == 1 and fmt in ("duckdb", "json"):
         return next(iter(files.values()))
+    if check is not None:
+        check()
     return record.zip(files, described, extra, lines)

@@ -26,13 +26,15 @@ import spehs_hdss
 import spehs_rust
 import nuptiality_view
 import provenance
+import resources
 import scenarios as SC
 import spehs_spehr
 import structure_view
 import yearly
 import spehs_inputs
 from common import (PS, PS_SCALE_MAX, calendar_axis, constrained, database_refused,
-                    decimal_year, goto, grid, guarded, legend_cols, link, narrow, num, number)
+                    decimal_year, goto, grid, guarded, legend_cols, lexis_figure, lexis_layout,
+                    link, narrow, num, number)
 from scenarios_tab import lever_slider
 
 # the model the tab runs: the latest (Sam, 2026-12-04: no choice of version in the app)
@@ -216,7 +218,9 @@ def page(head=None):
                     number("ps_draw", "Sample"),
                     ui.input_checkbox("ps_movers", "Only people who left", False),
                     col_widths=(2, 5, 2, 3), fill=False)),
-                ui.output_plot("ps_lexis", height="620px"))),
+                # the diagram's height follows from its years (lives at 45 degrees)
+                ui.div(ui.output_plot("ps_lexis", height="auto", fill=False),
+                       class_="lexis-plot"))),
         ui.nav_panel("Rates", ui.div(ui.output_plot("ps_rates", height="760px"),
                                      ui.output_ui("ps_rates_note"),
                                      ui.hr(),
@@ -286,6 +290,42 @@ def server(input, take):
     input schedules, `take()` (spehs_inputs.server). Nothing here reads Projection &
     forecast."""
 
+    # ---------------------------------------------------------------- the run's gate
+    # Runs approved: the Run button starts a run of up to 60 years at once; a longer one only
+    # after the two warnings about the computer's resources, and not at all where it appears
+    # the computer cannot cope (resources.py; Sam, 2026-12-10). `ran()` says a run exists.
+    go = reactive.value(0)
+    stopped = reactive.value(None)   # why the last run was stopped by the failsafe, if it was
+    last_run = {"pop": None}         # the last complete run: kept when a run is stopped
+
+    def ran():
+        return go() > 0
+
+    def run_need():
+        return resources.spehs_run_need(num(input, "ps_years"), int(input.ps_scale() or 1))
+
+    def approve():
+        stopped.set(None)
+        go.set(go() + 1)
+
+    @reactive.effect
+    @reactive.event(input.ps_run)
+    def _ask_to_run():
+        if num(input, "ps_years") <= resources.PS_YEARS_USUAL:
+            approve()
+            return
+        need = run_need()
+        why = resources.refusal(need)
+        if why:
+            resources.refused(why)
+            return
+        resources.confirm("ps_long", need, also=(
+            f"Runs of more than {resources.PS_YEARS_USUAL} years grow large: the population "
+            "keeps growing, and the app holds every life, event and observation of the run "
+            "to draw its views."))
+
+    resources.confirm_server(input, "ps_long", run_need, approve)
+
     # ---------------------------------------------------------------- the input schedules
     @reactive.effect
     @reactive.event(input.ps_open)
@@ -312,8 +352,19 @@ def server(input, take):
                 int(input.ps_scale() or 1), float(input.ps_seedprev() or 0), outside(),
                 *spehs_inputs.fingerprint(take()))
 
+    def stop(why):
+        """A run stopped by the failsafe: say why, and keep the last complete run, if any."""
+        why += " Use fewer years or fewer copies."
+        if last_run["pop"] is not None:
+            why += " The views show the last complete run."
+        stopped.set(why)
+        resources.refused(why, title="The run was stopped")
+        if last_run["pop"] is None:
+            raise SilentException()
+        return last_run["pop"]
+
     @reactive.calc
-    @reactive.event(input.ps_run)
+    @reactive.event(go)
     def sim():
         p = take()
         # by single years of age, so that infant mortality is not averaged over ages 0-4, nor
@@ -324,21 +375,34 @@ def server(input, take):
         tables = None if outside() == SC.DEFAULTS["outside"] else \
             SC.params_dir({"outside": outside()}, MODEL)
         ran_with = run_settings()
+        years, scale = num(input, "ps_years"), int(input.ps_scale() or 1)
         t = time.time()
         with ui.Progress() as bar:
             bar.set(message="Simulating the population",
-                    detail="large or long runs take up to a minute")
-            pop = spehs_rust.simulate(model=MODEL,
-                                      years=num(input, "ps_years"),
-                                      burnin=0,     # the start is the model's steady state
-                                      seed=num(input, "ps_seed"),
-                                      scale=int(input.ps_scale() or 1),
-                                      seed_prevalence=float(input.ps_seedprev() or 0) / 100.0,
-                                      random_incidence=True, params_dir=tables,
-                                      background=background, migration=migration)
+                    detail="large or long runs take a while")
+            # the bar moves year by year, and the failsafe may stop the run (resources.py)
+            on_year, state = resources.run_failsafe(years, scale, bar)
+            try:
+                pop = spehs_rust.simulate(model=MODEL, years=years,
+                                          burnin=0,     # the start is the model's steady state
+                                          seed=num(input, "ps_seed"), scale=scale,
+                                          seed_prevalence=float(input.ps_seedprev() or 0) / 100,
+                                          random_incidence=True, params_dir=tables,
+                                          background=background, migration=migration,
+                                          on_year=on_year)
+            except spehs_rust.Stopped as e:
+                return stop(f"The run was {e}: {state['why']}.")
+        # its results (the HDSS, the databases, the analyses) are computed from it next: the
+        # memory they need is known now, from the run's own size
+        why = resources.results_refusal(person_years(pop))
+        if why is not None:
+            del pop
+            return stop(f"The run was stopped: {why}.")
+        stopped.set(None)
         pop.wall = time.time() - t
         pop.ran_with = ran_with
         pop.app_params = p or {}       # the schedules it was given, with their record
+        last_run["pop"] = pop
         return pop
 
     def fieldwork():
@@ -356,15 +420,21 @@ def server(input, take):
                                   specificity=float(input.ps_va_spec() or 90) / 100.0,
                                   enabled=float(input.ps_va() or 0) > 0))
 
+    def big(pop):
+        """Show a progress window for the computing after a run: from about a million
+        person-years it takes seconds (resources.py, measured)."""
+        return person_years(pop) >= resources.BUSY_PY
+
     @reactive.calc
     def ob():
         pop = sim()
         fw = fieldwork()
         # the household HDSS in Rust (spehs_hdss), on the fieldwork's own random stream
-        ob = spehs_hdss.observe(pop, fw.rounds_per_year, fw.round_months, tuple(fw.found),
-                                fw.sero, fw.va,
-                                # the run's own seed: the box may have changed since Run
-                                seed=spehs_hdss.stream_seed(int(pop.seed)))
+        with resources.busy("Observing the run with the HDSS", show=big(pop)):
+            ob = spehs_hdss.observe(pop, fw.rounds_per_year, fw.round_months,
+                                    tuple(fw.found), fw.sero, fw.va,
+                                    # the run's own seed: the box may have changed since Run
+                                    seed=spehs_hdss.stream_seed(int(pop.seed)))
         ob["start_date"] = fw.start_date
         return ob
 
@@ -372,9 +442,11 @@ def server(input, take):
     def dbs():
         # the SPEHR tables in Rust (spehs_spehr), one record of the run for both databases
         pop, o, start = sim(), ob(), start_date()
-        rec = spehs_spehr.record(pop)
-        return {"truth": spehs_spehr.build_truth(pop, start, rec=rec)[0],
-                "observed": spehs_spehr.build_observed(pop, o, start, rec=rec)[0]}
+        with resources.busy("Building the SPEHR databases", "the complete history and the "
+                            "HDSS record", show=big(pop)):
+            rec = spehs_spehr.record(pop)
+            return {"truth": spehs_spehr.build_truth(pop, start, rec=rec)[0],
+                    "observed": spehs_spehr.build_observed(pop, o, start, rec=rec)[0]}
 
     def ad_args():
         return int(input.ps_period() or 0), input.ps_ages() or "standard"
@@ -387,11 +459,16 @@ def server(input, take):
     # are kept equal by tests/test_spehr_analysis.py and write the DuckDB export's views
     @reactive.calc
     def truth_a():
-        return spehs_spehr.analyse(dbs()["truth"], *ad_args())
+        d = dbs()
+        with resources.busy("Computing the results", "from the complete history",
+                            show=big(sim())):
+            return spehs_spehr.analyse(d["truth"], *ad_args())
 
     @reactive.calc
     def obs_a():
-        return spehs_spehr.analyse(dbs()["observed"], *ad_args())
+        d = dbs()
+        with resources.busy("Computing the results", "from the HDSS record", show=big(sim())):
+            return spehs_spehr.analyse(d["observed"], *ad_args())
 
     def period():
         """The period shown: (its position, its label in the observed database). The periods
@@ -423,32 +500,49 @@ def server(input, take):
         r = np.array([s_["residents"] for s_ in pop.series], float)
         return float(((r[:-1] + r[1:]) / 2).sum()) if len(r) > 1 else float(r.sum())
 
+    # Past the usual limit, the download is offered after two warnings, if the computer
+    # appears able to build it, and never in a limited deployment (resources.gated_download;
+    # Sam, 2026-12-10). The prepared file is offered only for the run and choices it was made
+    # from.
+    big_db = resources.gated_download(
+        input, "ps_dl_big", "the SPEHR database",
+        lambda: resources.database_need(person_years(sim()),
+                                        both=(input.ps_db() or "observed") == "both",
+                                        fmt=input.ps_fmt() or "duckdb"),
+        lambda check: db_download(input.ps_fmt() or "duckdb", check),
+        lambda: dl_name(), lambda: (go(), input.ps_db(), input.ps_fmt()))
+    big_net = resources.gated_download(
+        input, "ps_net_big", "the network",
+        lambda: resources.network_need(person_years(sim())),
+        lambda check: db_download("graphml", check),
+        lambda: dl_name("graphml"), lambda: (go(), input.ps_db()))
+
     @render.ui
     def ps_dl_ui():
-        if not input.ps_run():
+        if not ran():
             return ui.help_text("Press Run SPEHS first: there is nothing to download yet.")
         note = database_refused(
             person_years(sim()),
             "Use fewer copies of the starting population or fewer years, and run again.")
         if note is not None:
-            return note
+            return ui.TagList(note, big_db())
         return ui.download_button("ps_dl", "Download database", class_="btn-primary")
 
     @render.ui
     def ps_net_ui():
-        if not input.ps_run():
+        if not ran():
             return None
         note = database_refused(
             person_years(sim()),
             "Use fewer copies of the starting population or fewer years, and run again.")
         if note is not None:
-            return note
+            return ui.TagList(note, big_net())
         return ui.download_button("ps_net", "Download the network (GraphML, in a zip)",
                                   class_="btn-primary")
 
     @render.ui
     def ps_placeholder():
-        if input.ps_run():
+        if ran():
             return None
         return ui.div(
             ui.p(ui.strong("Nothing simulated yet."), " Choose the settings on the "
@@ -461,10 +555,14 @@ def server(input, take):
 
     @render.ui
     def ps_status():
-        if not input.ps_run():
+        if not ran():
             return ui.p("Press Run SPEHS. A run of the default size takes a few seconds (longer in "
                         "the browser version).", class_="text-muted mt-2",
                         style="font-size:0.85rem")
+        if stopped() is not None:
+            # the failsafe stopped the last run (resources.py): say why, in place of its line
+            return ui.div(stopped(), class_="alert alert-warning mt-2",
+                          style="font-size:0.85rem")
         pop = sim()
         # the line starts "Done": the smoke and explore tools wait for that word. The run's
         # events are Overview's (the line repeated them: the UI audit, SP-13)
@@ -483,7 +581,7 @@ def server(input, take):
 
     @render.ui
     def ps_period_ui():
-        if not input.ps_run():
+        if not ran():
             return None
         labels = list(obs_a()["AD_Time_Intervals"]["Time_Interval"])
         # a choice of one is no choice: the whole record is one period (the UI audit, SP-6)
@@ -740,7 +838,10 @@ def server(input, take):
         lo, hi = int(np.floor(y0)), int(np.ceil(y0 + H_))
         return ui.input_slider("ps_window", "Years shown", lo, hi, (lo, hi), step=1, sep="")
 
-    @render.plot(alt="Lexis diagram of sampled people: lives in the area, observed intervals, visits, tests, moves and deaths")
+    # equal scales, lives at 45 degrees: the figure's size comes from the diagram
+    # (common.lexis_layout), so the output's height is "auto"
+    @render.plot(alt="Lexis diagram of sampled people: lives in the area, observed intervals, visits, tests, moves and deaths",
+                 width=0, height=0)
     def ps_lexis():
         pop, o = sim(), ob()
         P = pop.P
@@ -754,7 +855,7 @@ def server(input, take):
         cand = np.unique(ep["pid"][inwin])
         if input.ps_movers():
             cand = np.intersect1d(cand, np.unique(ep["pid"][ep["end_kind"] == S.EV_OUT]))
-        fig, ax = plt.subplots(figsize=(10, 6.6), layout=constrained())
+        fig, ax = lexis_figure()
         if not len(cand):
             why = ("Nobody left the area in these years: untick “Only people who left” "
                    "to see everyone" if input.ps_movers() else "Nobody to show")
@@ -810,14 +911,15 @@ def server(input, take):
             Line2D([], [], marker=">", ls="", color="#111827", label="Moved out, recorded"),
             Line2D([], [], marker=">", ls="", color="#9ca3af", label="Moved out, not recorded"),
         ]
-        ax.legend(handles=handles, frameon=False, loc="upper center", ncol=legend_cols(4),
-                  bbox_to_anchor=(0.5, -0.11))
         ax.set_xlim(w0, w1)
         calendar_axis(ax, y0, w0, w1)
         ax.set_ylabel("Age")
         ax.set_title(f"Lexis diagram: {k} people"
                      + (", only people who left" if input.ps_movers() else ""))
         ax.grid(alpha=0.2)
+        _, _, wide = lexis_layout(fig, ax, handles, legend_cols(4))
+        # a narrow diagram (a short run) has fewer years marked, about 40 pixels apart
+        calendar_axis(ax, y0, w0, w1, nbins=min(8, int(wide // 40)))
         return fig
 
     # ---------------------------------------------------------------- rates
@@ -907,7 +1009,7 @@ def server(input, take):
 
     @render.ui
     def ps_kind_ui():
-        if not input.ps_run():
+        if not ran():
             return None
         kinds = sorted(set(obs_a()["A_Time_Sex_Age_Event_Rates"]["Event_Kind"]) |
                        set(truth_a()["A_Time_Sex_Age_Event_Rates"]["Event_Kind"]))
@@ -1162,7 +1264,7 @@ def server(input, take):
 
     @render.ui
     def ps_nyear_ui():
-        if not input.ps_run():
+        if not ran():
             return None
         return year_select("ps_nyear", "Marital status on 1 January of")
 
@@ -1187,7 +1289,7 @@ def server(input, take):
 
     @render.ui
     def ps_nuptiality_note():
-        if not input.ps_run():
+        if not ran():
             return None
         return ui.p("Marital status on 1 January of each year: married (to one spouse, or to two "
                     "or more), formerly married (widowed or separated), or never married. The "
@@ -1219,7 +1321,7 @@ def server(input, take):
 
     @render.ui
     def ps_fertility_note():
-        if not input.ps_run():
+        if not ran():
             return None
         lost = fertility_view.lost(structure_a()["truth"])
         # the run's own setting, not the slider's now (it may have moved since the run)
@@ -1293,7 +1395,7 @@ def server(input, take):
 
     @render.ui
     def ps_sources_note():
-        if not input.ps_run():
+        if not ran():
             return None
         _, by_y = sources_by(yearly_a()["truth"], "Time_Interval")
         tot = {s: by_y[(s, "all")].sum() for s, *_ in SOURCES}
@@ -1320,7 +1422,7 @@ def server(input, take):
 
     @render.ui
     def ps_syear_ui():
-        if not input.ps_run():
+        if not ran():
             return None
         return year_select("ps_syear", "Year (the counts are on 1 January)")
 
@@ -1355,7 +1457,7 @@ def server(input, take):
 
     @render.ui
     def ps_structure_note():
-        if not input.ps_run():
+        if not ran():
             return None
         return ui.p("Counted on 1 January of each year: everyone alive and in the area (complete "
                     "history), or under observation then (recorded). On 1 January of the first "
@@ -1499,7 +1601,7 @@ def server(input, take):
 
     @render.ui
     def ps_export_note():
-        if not input.ps_run():
+        if not ran():
             return ui.p("Run SPEHS first.", class_="text-muted mt-2")
         T, O = dbs()["truth"], dbs()["observed"]
         nt, no = spehr.counts(T), spehr.counts(O)
@@ -1552,11 +1654,12 @@ def server(input, take):
         return f"popsims_spehs_{db}_{f}.zip" if db == "both" or f in ("csv", "graphml") else \
             f"popsims_spehs_{db}.{f}"
 
-    def db_download(f):
+    def db_download(f, check=None):
         db, which = which_db()
         rec = record(("the network of " if f == "graphml" else "the SPEHR database, ") + which,
                      dl_name(f), observed=db != "truth")
-        return provenance.spehr_download(spehr, rec, db_choice(), f, "popsims_spehs", ad)
+        return provenance.spehr_download(spehr, rec, db_choice(), f, "popsims_spehs", ad,
+                                         check=check)
 
     @render.download(filename=dl_name)
     def ps_dl():

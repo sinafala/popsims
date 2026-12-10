@@ -253,7 +253,10 @@ CONTROLS = {
     "ps_scale": Control("The size of the population at the start: whole copies of the base "
                         "population. Copies are separate people, who can marry across copies. "
                         "More copies give steadier rates and a longer run."),
-    "ps_years": Control("How long the simulation runs, and so how long the HDSS's record is."),
+    "ps_years": Control("How long the simulation runs, and so how long the HDSS's record is: "
+                        "up to 200 years in the desktop program (more than 60 only after two "
+                        "warnings, and only if the computer appears able to hold the run), up "
+                        "to 30 in the browser."),
     "ps_seed": Control("The start of the simulation's random numbers. The fieldwork has "
                        "random numbers of its own, made from this seed."),
     "ps_seedprev": Control("The percentage of residents aged 15–49 who are HIV-positive when "
@@ -414,10 +417,13 @@ CONTROLS = {
                             "0 leaves only the infections present at the start and those that "
                             "spread from them.",
                             pair="sc_b_outside"),
-    "settings_file": Control("Loads a settings file: every setting in it that this copy of the "
-                             "app can take is put back, with the ▲▼ changes, and a note says "
-                             "what was left as it was. Nothing runs but what always follows "
-                             "the inputs."),
+    "settings_fmt": Control("The form of the file **Save settings** writes: JSON, an Excel "
+                            "workbook, or CSV. All three hold the same settings, and **Load "
+                            "settings** reads each of them."),
+    "settings_file": Control("Loads a settings file, JSON, Excel or CSV, whatever its name: "
+                             "every setting in it that this copy of the app can take is put "
+                             "back, with the ▲▼ changes, and a note says what was left as it "
+                             "was. Nothing runs but what always follows the inputs."),
     "sc_a_marriage": Control("Multiplies the odds of marriage in every cell of ages (odds, "
                              "not probabilities: 1.5 raises a probability of 0.10 to 0.14).",
                              pair="sc_b_marriage"),
@@ -496,7 +502,7 @@ GROUPS = {
                   "sc_a_transmission", "sc_a_outside"),
     "sm": ("sm_src", "sm_file", *spehs_inputs.MORT),
     "sn": ("sn_src", "sn_file", *spehs_inputs.MIG),
-    "settings": ("settings_file",),
+    "settings": ("settings_fmt", "settings_file"),
 }
 
 _SURFACES = ("Three surfaces that you can turn by dragging (they turn together) and zoom by "
@@ -551,6 +557,7 @@ VIEWS = {
     "ob_tabs": (
         View("Lexis diagram",
              "Lives as lines: each person moves up and to the right, a year older each year. "
+             "Time and age are drawn to the same scale, so every life is a line at 45 degrees. "
              "A thin grey line is the life in the area (complete history); the thick blue line on it is "
              "the time the HDSS observed. Blue dots are visits that found the person, grey "
              "open circles visits that did not. A black × is a death that was recorded, a "
@@ -690,10 +697,12 @@ VIEWS = {
 #: every download button: section key -> ((where, the button, what the file holds), ...)
 DOWNLOADS = {
     "settings": (
-        ("Save & load", "Save settings (JSON)",
+        ("Save & load", "Save settings",
          "Every setting of Projection & forecast and SPEHS as it is now, and the ▲▼ changes, "
-         "with the app's version and the date: `popsims_settings.json`, the file **Load "
-         "settings** reads. No results, and no uploaded schedule file (its name only)."),
+         "with the app's version and the date, in the **Format** chosen: "
+         "`popsims_settings.json`, `popsims_settings.xlsx` (a sheet “settings” and a README) "
+         "or `popsims_settings.csv`, the files **Load settings** reads. No results, and no "
+         "uploaded schedule file (its name only)."),
     ),
     "pf": (
         ("Fertility, Mortality, Migration", "Download this schedule (CSV)",
@@ -768,7 +777,9 @@ def _values(c, inp):
         # the kind the page accepts (until 2026-12-09 every upload was "A CSV file", the
         # settings file too: the UI audit, X-11)
         kinds = [k.strip().lstrip(".").upper() for k in inp.accept.split(",") if k.strip()]
-        return f"A {' or '.join(kinds)} file" if kinds else "A file"
+        if len(kinds) > 1:                  # "A JSON, XLSX or CSV file" (the settings file)
+            kinds = [", ".join(kinds[:-1]) + " or " + kinds[-1]]
+        return f"A {kinds[0]} file" if kinds else "A file"
     if inp.kind == "action":
         return _BUTTON
     raise ValueError(f"no words for an input of kind {inp.kind}")

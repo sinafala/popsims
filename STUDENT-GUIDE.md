@@ -66,8 +66,8 @@ a computer managed by your university or employer refuses it.
   to the same file.
 - A guided example changes the settings on its page and on the schedule pages (Fertility,
   Mortality, Migration). To start afresh, reload the page (browser) or restart the program.
-- **Save & load** keeps your work: **Save settings** writes every setting to one small file,
-  and **Load settings** puts them back. Then press **Run SPEHS** or **Run scenarios** to see
+- **Save & load** keeps your work: **Save settings** writes every setting to one small file
+  (JSON, Excel or CSV), and **Load settings** puts them back from any of the three. Then press **Run SPEHS** or **Run scenarios** to see
   their results again (the same settings and seeds give the same results).
 
 ## If something goes wrong

@@ -160,7 +160,8 @@ HELP = {
              "household is found, the serosurvey and verbal autopsies. It re-observes the run "
              "at once, without a new run.",
              "Press **Run SPEHS**. A run of the default size takes a few seconds (longer in the "
-             "browser).",
+             "browser). A run of more than 60 years (up to 200, desktop program only) asks "
+             "twice first, and is refused if this computer appears unable to hold it.",
              "Choose a view; the period and age groups of the rates are in the sidebar's third "
              "group. The **Export** view downloads both databases (SPEHR schema), each with the "
              "run's "
@@ -175,7 +176,9 @@ HELP = {
                 "is in the model's steady state with no HIV, so with HIV the first years change: marriages "
                 "break up, and the share married, fertility and household size fall. That is "
                 "the model's result, not a quirk of the start. The rates "
-                "are fixed over time (no treatment or prevention yet).")),
+                "are fixed over time (no treatment or prevention yet). The population grows "
+                "(it more than doubles in 50 years at the defaults), so a long run grows "
+                "large: 200 years of one copy needs about 9 GB of memory.")),
     "sc": TabHelp(
         what=("Compare two SPEHS scenarios, A and B, each run several times with the same "
               "seeds. Set what differs (affairs and marriage; HIV at the start, "

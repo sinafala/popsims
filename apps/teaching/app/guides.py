@@ -628,6 +628,12 @@ GUIDE_CSS = """
 .tab-head .tab-summary {font-size:0.92rem; color:#374151;}
 .tab-head .accordion-button {padding:.35rem .75rem; font-size:0.85rem;}
 .tab-head .accordion-body {padding:.6rem .9rem;}
+/* the folded Help: a faint wash of the Guided example button's green (Bootstrap's success,
+   #198754), open or closed (Sam, 2026-12-10); its text keeps the page's colour */
+.tab-head .accordion {--bs-accordion-bg: rgba(25, 135, 84, 0.06);
+  --bs-accordion-active-bg: rgba(25, 135, 84, 0.06);
+  --bs-accordion-active-color: inherit;
+  --bs-accordion-border-color: rgba(25, 135, 84, 0.18);}
 .guide-step {font-size:0.9rem;}
 .guide-step p:last-child {margin-bottom:.25rem;}
 """

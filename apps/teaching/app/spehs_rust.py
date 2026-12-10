@@ -317,16 +317,29 @@ def _whole(x, name):
     return int(x)
 
 
+# The engine's per-year callback and its exception (2026-12-10). The browser's wheel
+# (app/wheels) was built before them: there a run has no yearly progress or failsafe, and the
+# browser refuses the runs the failsafe is for (resources.LIMITED).
+Stopped = getattr(spehs_rs.spehs, "Stopped", None)
+HAS_ON_YEAR = Stopped is not None
+if Stopped is None:
+    class Stopped(Exception):  # noqa: N818  (never raised by an engine without on_year)
+        pass
+
+
 def simulate(model="v0.3", years=15, burnin=0, seed=1, scale=1, seed_prevalence=0.0,
              random_incidence=True, background=None, migration=None, params_dir=None,
-             state_dir=None, t0=T0):
+             state_dir=None, t0=T0, on_year=None):
     """Run the Rust engine and return the run as a `RustPopulation`.
 
     model: "v0.0" to "v0.3"; years, burnin: whole years; scale: whole copies (1-8) of the
     start population; seed_prevalence: share of residents 15-49 infected at the record's start;
     background: (width, annual death rates (2, G)); migration: (width, out (2, G), in (2, G))
     rates per person-year. params_dir, state_dir: the engine data (default: the model's
-    folders of `PARAMS` and `START` in `data_dir(model)`)."""
+    folders of `PARAMS` and `START` in `data_dir(model)`). on_year: called after each
+    recorded year as on_year(year, residents, lives); a true result stops the run, which then
+    raises `spehs_rs.spehs.Stopped` (the progress bar and failsafe of `resources.py`). It is
+    passed only when given, so an engine built before it (2026-12-10) still runs."""
     wall = time.time()
     years, burnin, scale = _whole(years, "years"), _whole(burnin, "burnin"), \
         _whole(scale, "scale")
@@ -339,11 +352,12 @@ def simulate(model="v0.3", years=15, burnin=0, seed=1, scale=1, seed_prevalence=
     mig = None if migration is None else (_whole(migration[0], "migration width"),
                                           np.asarray(migration[1], float),
                                           np.asarray(migration[2], float))
-    run = spehs_rs.spehs.simulate(str(params_dir), str(state_dir), t0=int(t0), model=model,
-                                  years=years, burnin=burnin, seed=int(seed), scale=scale,
-                                  seed_prevalence=float(seed_prevalence),
-                                  random_incidence=bool(random_incidence), background=bg,
-                                  migration=mig)
+    args = dict(t0=int(t0), model=model, years=years, burnin=burnin, seed=int(seed),
+                scale=scale, seed_prevalence=float(seed_prevalence),
+                random_incidence=bool(random_incidence), background=bg, migration=mig)
+    if on_year is not None and HAS_ON_YEAR:
+        args["on_year"] = on_year
+    run = spehs_rs.spehs.simulate(str(params_dir), str(state_dir), **args)
     p = RustParams(model, params_dir, state_dir, years, burnin, int(seed), scale,
                    seed_prevalence, random_incidence, bg, mig)
     pop = RustPopulation(run, p)

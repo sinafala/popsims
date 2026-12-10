@@ -8,7 +8,7 @@ authors:
     email: work@samclark.net
     affiliation: "Department of Sociology, The Ohio State University"
     orcid: "https://orcid.org/0000-0002-4929-6231"
-version: "1.1.0"
+version: "1.2.0"
 license-url: "https://polyformproject.org/licenses/noncommercial/1.0.0"
 repository-code: "https://github.com/sinafala/popsims"
 url: "https://sinafala.github.io/popsims/"

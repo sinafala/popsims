@@ -114,8 +114,8 @@ as "Projection & forecast › Mortality".
   background mortality and migration that both use.
 - **Guide:** this text, a page for each part of the app. A section's page takes its pages in
   the app's order, then how they work; its list of topics stays in view beside it.
-- **Save & load:** save every setting of the two sections to one file, and load a saved file
-  (below, "Saving and loading settings").
+- **Save & load:** save every setting of the two sections to one file (JSON, Excel or CSV), and
+  load a saved file in any of the three (below, "Saving and loading settings").
 - **About:** who made the app, how to cite it, its licences, and what this copy runs on.
 
 **Each sidebar holds the settings of its section (Projection & forecast) or its page (One run,
@@ -202,13 +202,30 @@ are using **{this_copy}**.
 |---|---|---|
 | Starting population of the projection and the forecast | up to 200,000 | up to 20,000 |
 | SPEHS › One run: copies of the base population at the start | up to 8 | up to 4 |
-| SPEHS › One run: years recorded | up to 60 | up to 30 |
+| SPEHS › One run: years recorded | up to 200; more than 60 only after two warnings | up to 30 |
 | SPEHS › Scenarios: copies; years | up to 4; up to 40 | the same |
-| A database download is refused when building it would take more memory than | 4 GB (about 750,000 person-years in the run) | 1.75 GB (about 300,000) |
+| A database download is refused when building it would take more memory than | 4 GB (about 750,000 person-years in the run); past it, only after two warnings | 1.75 GB (about 300,000), with no way past it |
 | The Observation page observes a forecast run of | any size | at most 10 million person-years |
 
 In both, a forecast run stops early if more than {max_alive} people are alive at once, and the
 microdata (each person's life) are kept for the first {keep} runs.
+
+**Large operations (the desktop program).** A SPEHS run of more than 60 years, and a database
+or network download past its usual limit, can take most of a computer's memory. Before one
+starts, the app estimates the memory, disk and time it needs (from measurements: a 200-year
+run of one copy of the base population, with its views, needs about 9 GB, and with 8 copies
+far more than most computers have) and compares them with what this computer has free.
+
+- If it appears the computer cannot do it, it is refused, and the dialog says why.
+- If it can, two warnings come first, each with a Cancel button: the second says to save
+  work in other programs.
+- While it runs, a progress window shows how far it has got (a run counts its years), and the
+  app stops it if free memory runs low, if a run grows faster than expected, or if it would
+  take more than three times its estimated time. A stopped run leaves the last one in place,
+  and says why it stopped.
+
+The browser version never goes past its limits. Large results also show a progress window
+while the app computes them (the HDSS, the databases and the analyses of a long run).
 """),
     Topic("paper", "The paper: the equations and algorithms", """
 {paper}
@@ -874,8 +891,9 @@ Every download button of the app, by section. File names start with `popsims_` (
 
 **Every download says what made it and what its columns mean.** It records the app's version,
 the date, the seed and every setting that decides its content, and carries its own copy of the
-data dictionaries, for the tables in it. (The one exception: the three schedule files of the
-Fertility, Mortality and Migration pages are plain CSV, made to be uploaded again.)
+data dictionaries, for the tables in it. (The exceptions are files made to be loaded again: the
+three schedule files of the Fertility, Mortality and Migration pages, which are plain CSV, and
+a settings file, which is itself the settings, with the app's version and the date.)
 
 - An Excel workbook, a JSON file and a DuckDB database hold them as two tables:
   **Run_Settings** (Group, Setting, Value) and **Data_Dictionary** (Table, Column, Meaning).
@@ -883,12 +901,20 @@ Fertility, Mortality and Migration pages are plain CSV, made to be uploaded agai
   own, the network, the Scenarios table) is a zip: the data file, unchanged, and a
   **README.txt** with the same settings and dictionary. A CSV file gets no comment lines,
   because Excel and R would read them as data.
+- An Excel sheet holds at most 1,048,575 rows below its header. A longer table (the HDSS's
+  visits of a large forecast run, say) is not offered in Excel, with a note; CSV, JSON and
+  text have no limit. Text gives six significant figures, and a number of a million or more
+  whole.
 - The forecast's tables record the settings the forecast last ran with, which can differ
   from those on screen. A mystery population's record gives its code; its fertility and
   mortality are written only once they are revealed.
 - A database is refused when building it would take more than {db_limit} GB of memory
   (0.25 GB plus 5 GB for each million person-years of the run: about 750,000 person-years in
   the desktop program, 300,000 in the browser), with a note saying how to make the run smaller.
+  So is SPEHS's network. In the desktop program a button under the note, **Download anyway…**,
+  asks for it all the same: if this computer appears able to build it, two warnings come
+  first, then the file is prepared (with a progress window) and offered with its own button,
+  **Save …** ([The desktop program and the browser version](#gd-versions)).
 
 The same seed always gives the same runs, so a class can share results.
 """),

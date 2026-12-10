@@ -1,4 +1,5 @@
-"""Write tables as CSV, fixed-width text, JSON or Excel (.xlsx), with no extra packages.
+"""Write tables as CSV, fixed-width text, JSON or Excel (.xlsx), with no extra packages; and read
+a sheet of an .xlsx workbook back (`read_xlsx`, for the settings files: settings.py).
 
 A table is (columns, rows): a list of column names and a list of row lists.
 """
@@ -7,7 +8,11 @@ import csv
 import io
 import json
 import math
+import posixpath
+import re
 import zipfile
+import xml.etree.ElementTree as ET
+import zlib
 from xml.sax.saxutils import escape
 
 import numpy as np
@@ -47,7 +52,12 @@ def _txt(v):
     if isinstance(v, bool):
         return "TRUE" if v else "FALSE"
     if isinstance(v, float):
-        return f"{v:.6g}"
+        text = f"{v:.6g}"
+        if "e+" in text and abs(v) < 1e15:
+            # six figures would put a large number in an exponent and drop its digits: a
+            # population of 1,234,567 is written whole (the export audit, 2026-12-10)
+            text = f"{v:.0f}" if v.is_integer() else f"{v:.2f}"
+        return text
     return str(v)
 
 
@@ -135,6 +145,20 @@ def _sheet_name(name, used):
     return s
 
 
+# The most rows an Excel sheet holds, its header row among them (Excel's specifications)
+EXCEL_ROWS = 1_048_576
+
+
+def too_long_for_excel(tables):
+    """The (name, rows) of the first table with more rows than an Excel sheet holds below its
+    header, or None (found by the export audit, 2026-12-10: obs_visits has 1.2 million rows at
+    6,000 people)."""
+    for name, (_, rows) in tables.items():
+        if len(rows) > EXCEL_ROWS - 1:
+            return name, len(rows)
+    return None
+
+
 def to_xlsx(tables, when=None):
     """tables: {sheet name: table}. Returns the bytes of an .xlsx workbook. `when` (a
     datetime) stamps its parts, as in `to_zip`."""
@@ -204,6 +228,130 @@ def to_zip(files, when=None):
         for name, data in files.items():
             z.writestr(name, data)
     return buf.getvalue()
+
+
+# ----------------------------------------------------------------------------- reading xlsx
+
+#: the most one part of a workbook may hold when it is read (a settings sheet holds about
+#: 30 kB): a guard against a zip that unpacks to gigabytes
+_MOST = 20 * 2**20
+_INT = re.compile(r"[+-]?\d+")
+
+
+def _local(tag):
+    """An element's or attribute's name without its namespace (Excel and LibreOffice write the
+    transitional namespace, "strict" workbooks another)."""
+    return tag.rsplit("}", 1)[-1]
+
+
+def _xml(z, name):
+    info = z.getinfo(name)
+    if info.file_size > _MOST:
+        raise ValueError(f"{name} is too large")
+    return ET.fromstring(z.read(info))
+
+
+def _rels(z, part):
+    """{Id: (kind, path)} of a part's relationships: kind the last word of the type
+    ("worksheet", "sharedStrings"), path the target's name in the zip."""
+    folder, base = posixpath.split(part)
+    name = posixpath.join(folder, "_rels", f"{base}.rels")
+    if name not in z.namelist():
+        return {}
+    out = {}
+    for r in _xml(z, name):
+        if _local(r.tag) != "Relationship" or r.get("TargetMode") == "External":
+            continue
+        t = r.get("Target", "")
+        path = t.lstrip("/") if t.startswith("/") else posixpath.normpath(
+            posixpath.join(folder, t))
+        out[r.get("Id")] = (r.get("Type", "").rsplit("/", 1)[-1], path)
+    return out
+
+
+def _string(el):
+    """The text of a shared or inline string (<si>, <is>): its <t>, or its runs' <t> joined;
+    not its phonetic runs (<rPh>)."""
+    out = []
+    for child in el:
+        k = _local(child.tag)
+        if k == "t":
+            out.append(child.text or "")
+        elif k == "r":
+            out += [t.text or "" for t in child if _local(t.tag) == "t"]
+    return "".join(out)
+
+
+def _column(ref):
+    """The column of a cell reference, from 0 ("B12" -> 1)."""
+    n = 0
+    for ch in ref:
+        if not ch.isalpha():
+            break
+        n = n * 26 + ord(ch.upper()) - 64
+    return n - 1
+
+
+def _read_cell(c, strings):
+    kind = c.get("t", "n")
+    v = next((x.text or "" for x in c if _local(x.tag) == "v"), None)
+    if kind == "inlineStr":
+        return next((_string(x) for x in c if _local(x.tag) == "is"), "")
+    if kind == "s":
+        return strings[int(v)]
+    if kind in ("str", "d"):                  # a formula's text, a date written as text
+        return v
+    if kind == "b":
+        return v is not None and v.strip() in ("1", "true")
+    if kind == "e" or v is None or not v.strip():   # an error (#N/A), or nothing
+        return None
+    v = v.strip()
+    return int(v) if _INT.fullmatch(v) else float(v)
+
+
+def read_xlsx(data, sheet):
+    """The rows of the sheet named `sheet` (in any case) of an .xlsx workbook (`data`: its
+    bytes), in order, each a list of its cells from column A: text, a whole number (int),
+    another number (float), True or False, or None where a cell is empty. Empty rows are left
+    out. Reads what this module writes and what Excel and LibreOffice write when they save it
+    again: shared and inline strings, numbers, booleans, a formula's last value, the sheet
+    anywhere in the workbook. Raises KeyError if the workbook has no such sheet, ValueError
+    if `data` is not a workbook that can be read."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            book = next((p for kind, p in _rels(z, "").values() if kind == "officeDocument"),
+                        "xl/workbook.xml")
+            rels = _rels(z, book)
+            sheets = {s.get("name", "").lower(): next(
+                (v for k, v in s.attrib.items() if _local(k) == "id" and k.startswith("{")),
+                None) for s in _xml(z, book).iter() if _local(s.tag) == "sheet"}
+            if sheet.lower() not in sheets:
+                raise KeyError(sheet)
+            part = rels[sheets[sheet.lower()]][1]
+            shared = next((p for kind, p in rels.values() if kind == "sharedStrings"), None)
+            strings = ([_string(si) for si in _xml(z, shared) if _local(si.tag) == "si"]
+                       if shared in z.namelist() else [])
+            rows = []
+            for r in _xml(z, part).iter():
+                if _local(r.tag) != "row":
+                    continue
+                cells, j = {}, 0
+                for c in r:
+                    if _local(c.tag) != "c":
+                        continue
+                    j = _column(c.get("r")) if c.get("r") else j
+                    cells[j] = _read_cell(c, strings)
+                    j += 1
+                if any(v is not None for v in cells.values()):
+                    rows.append([cells.get(k) for k in range(max(cells) + 1)])
+            return rows
+    except KeyError as e:
+        if e.args == (sheet,):
+            raise
+        raise ValueError(f"a part of the workbook is missing ({e})") from e
+    except (zipfile.BadZipFile, zlib.error, ET.ParseError, IndexError, TypeError, ValueError,
+            OSError, EOFError, RuntimeError) as e:
+        raise ValueError(f"the workbook cannot be read ({e})") from e
 
 
 # ----------------------------------------------------------------------------- microdata

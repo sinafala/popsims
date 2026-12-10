@@ -4,6 +4,7 @@ import exporters
 import numpy as np
 import observation
 import provenance
+import resources
 import spehs_spehr
 from rust import demog
 from shiny import render, req, ui
@@ -258,10 +259,14 @@ def register(input, output, session, ctx):
         if key not in spehr_cache:
             if len(spehr_cache) > 4:
                 spehr_cache.clear()
-            T = observation.spehr_truth(d["times"], d["micro"], d["horizon"], start)
-            Ob = observation.spehr_observed(d["times"], d["micro"], d["obs"], d["horizon"], start)
-            spehr_cache[key] = {db: (tabs, spehs_spehr.analyse(tabs, 0, "standard"))
-                                for db, tabs in (("truth", T), ("observed", Ob))}
+            with resources.busy("Building the SPEHR databases", f"forecast run {r + 1}",
+                                show=(run_person_years(stoch(), r) or 0)
+                                >= resources.BUSY_SPEHR_PY):
+                T = observation.spehr_truth(d["times"], d["micro"], d["horizon"], start)
+                Ob = observation.spehr_observed(d["times"], d["micro"], d["obs"], d["horizon"],
+                                                start)
+                spehr_cache[key] = {db: (tabs, spehs_spehr.analyse(tabs, 0, "standard"))
+                                    for db, tabs in (("truth", T), ("observed", Ob))}
         return spehr_cache[key]
 
     # ---------------------------------------------------------------- what made a download
@@ -304,8 +309,9 @@ def register(input, output, session, ctx):
     def ex_spehr_dl_ui():
         person_years = run_person_years(stoch(), cur_run())
         note = None if person_years is None else database_refused(person_years, SMALLER_FORECAST)
-        return note or ui.download_button("ex_spehr_dl", "Download SPEHR database",
-                                          class_="btn-primary")
+        if note is not None:
+            return ui.TagList(note, big_spehr())
+        return ui.download_button("ex_spehr_dl", "Download SPEHR database", class_="btn-primary")
 
     @render.ui
     def ex_dl_ui():
@@ -319,6 +325,15 @@ def register(input, output, session, ctx):
             note = database_refused(person_years, SMALLER_FORECAST, table=True)
         elif name in HDSS_TABLES:
             note = observation_refused(person_years)
+        if note is None and input.ex_fmt() == "xlsx":
+            long = exporters.too_long_for_excel(chosen_tables())
+            if long is not None:
+                note = ui.div(
+                    ui.strong("Too many rows for Excel. "),
+                    f"The table {long[0]} has {long[1]:,} rows, and an Excel sheet holds at "
+                    f"most {exporters.EXCEL_ROWS - 1:,} below its header. Choose CSV, JSON or "
+                    "text, which have no limit.",
+                    class_="alert alert-warning mt-2", style="font-size:0.85rem")
         return note or ui.download_button("ex_dl", "Download", class_="btn-primary")
 
     def spehr_dl_name():
@@ -328,8 +343,9 @@ def register(input, output, session, ctx):
             return f"popsims_spehr_run{r}_{db}_{f}.zip"
         return f"popsims_spehr_run{r}_{db}.{f}"
 
-    @render.download(filename=spehr_dl_name)
-    def ex_spehr_dl():
+    def spehr_file(check=None):
+        """The SPEHR database download of the run shown, as bytes. `check`: the failsafe of a
+        download past the usual limit, called between its steps (resources.gated_download)."""
         r = cur_run()
         req(r in stoch()["micro"])
         db, f = input.ex_spehr_db() or "observed", input.ex_spehr_fmt() or "duckdb"
@@ -339,9 +355,28 @@ def register(input, output, session, ctx):
             f"Forecast run {r + 1} as a SPEHR database: {which}", spehr_dl_name(),
             export_settings(["spehr"], r, fieldwork=db != "truth")
             + provenance.analysis_rows(0, "standard", fixed=True))
+        if check is not None:
+            check()
         dbs = {name: v for name, v in spehr_run(r, ob_start()).items() if db in (name, "both")}
-        yield provenance.spehr_download(spehr, rec, dbs, f, "popsims",
-                                        lambda tabs: study.ad(tabs, 0, "standard"))
+        return provenance.spehr_download(spehr, rec, dbs, f, "popsims",
+                                         lambda tabs: study.ad(tabs, 0, "standard"), check=check)
+
+    @render.download(filename=spehr_dl_name)
+    def ex_spehr_dl():
+        yield spehr_file()
+
+    # Past the usual limit, the database is offered after two warnings, if the computer
+    # appears able to build it, and never in a limited deployment (Sam, 2026-12-10). Here the
+    # SPEHR tables are built for the download, so the whole of common.database_gb is needed.
+    big_spehr = resources.gated_download(
+        input, "ex_spehr_big", "the SPEHR database",
+        lambda: resources.database_need(
+            run_person_years(stoch(), cur_run()) or 0.0,
+            both=(input.ex_spehr_db() or "observed") == "both",
+            fmt=input.ex_spehr_fmt() or "duckdb", built=False),
+        spehr_file, spehr_dl_name,
+        lambda: (stoch()["token"], cur_run(), input.ex_spehr_db(), input.ex_spehr_fmt(),
+                 ob_settings(), ob_start()))
 
     def chosen_tables():
         name = input.ex_data()

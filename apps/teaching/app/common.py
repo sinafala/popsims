@@ -86,6 +86,8 @@ CSS = """
                              border-bottom:1px solid #dee2e6; padding-bottom:.5rem;}
 .section-pages > .nav-pills .nav-link {padding:.3rem .85rem;}
 .cross-link {font-size:0.8rem; color:#4b5563; margin:-.4rem 0 .6rem;}
+/* a Lexis diagram narrower than its card (a short run: lives at 45 degrees) sits in the middle */
+.lexis-plot {text-align:center;}
 /* long tables scroll in a box, their header kept in view */
 .scroll-box {overflow:auto; border-bottom:1px solid #dee2e6; margin-bottom:.75rem;}
 .scroll-box table {margin-bottom:0;}
@@ -246,7 +248,9 @@ SEED_MAX = 2**31 - 1
 # at most), so the largest sizes are lower there.
 IN_BROWSER = sys.platform == "emscripten"
 N0_MAX = 20_000 if IN_BROWSER else 200_000        # starting population of a projection
-PS_YEARS_MAX = 30 if IN_BROWSER else 60           # years of a SPEHS record
+# years of a SPEHS record; on the desktop, more than 60 (resources.PS_YEARS_USUAL) only after
+# two warnings, and not where the computer appears unable to hold it (Sam, 2026-12-10)
+PS_YEARS_MAX = 30 if IN_BROWSER else 200
 PS_SCALE_MAX = 4 if IN_BROWSER else 8             # copies of the SPEHS base population
 # The Observation tab's chance of being found in a round (%, each round's drawn from it). With
 # one round a year (`ob_rpy` below) this leaves a gap between the record and the complete history that the
@@ -389,15 +393,126 @@ def decimal_year(iso):
     return d.year + (d - start).days / (datetime.date(d.year + 1, 1, 1) - start).days
 
 
-def calendar_axis(ax, y0, lo, hi):
+def calendar_axis(ax, y0, lo, hi, nbins=8):
     """Label a time axis drawn in years since the start (`lo` to `hi`) with whole calendar
     years, the start being calendar year `y0` (decimal_year). SPEHS's figures are in calendar
     years everywhere (the UI audit's decision 5, 2026-12-09); the data stay in years since the
-    start, so nothing drawn moves."""
-    ticks = [v for v in MaxNLocator(nbins=8, integer=True, steps=[1, 2, 5, 10])
+    start, so nothing drawn moves. At most `nbins` + 1 ticks (fewer on a narrow axis; one if
+    `nbins` is 0)."""
+    ticks = [v for v in MaxNLocator(nbins=max(nbins, 1), integer=True, steps=[1, 2, 5, 10])
              .tick_values(y0 + lo, y0 + hi) if y0 + lo - 1e-9 <= v <= y0 + hi + 1e-9]
+    if len(ticks) > nbins + 1:                   # (MaxNLocator gives two at least)
+        ticks = ticks[::-(-len(ticks) // (nbins + 1))]
     ax.set_xticks([v - y0 for v in ticks], [f"{v:.0f}" for v in ticks])
     ax.set_xlabel("Year")
+
+
+# A Lexis diagram's height in pixels, least and most (lives at 45 degrees, below). The most is
+# about a laptop's window, so that a whole diagram, title to legend, can be seen at once.
+LEXIS_HEIGHT = (300, 1000)
+
+
+def output_width(default=900.0):
+    """The width in pixels the browser gives the plot being drawn; `default` outside one (or
+    before the browser has said)."""
+    s = get_current_session()
+    try:
+        w = s.clientdata.output_width() if s is not None else None
+    except Exception:          # not inside a render function
+        return default
+    return float(w) if w else default
+
+
+def lexis_figure():
+    """A figure for a Lexis diagram: the plot's width, and the least height (the size of a note
+    that there is nothing to draw); lexis_layout sizes a diagram."""
+    dpi = plt.rcParams["figure.dpi"]
+    return plt.subplots(figsize=(output_width() / dpi, LEXIS_HEIGHT[0] / dpi),
+                        layout=constrained())
+
+
+def lexis_layout(fig, ax, handles, ncol, width=None, heights=LEXIS_HEIGHT):
+    """Lay out a Lexis diagram at equal scales: a year of time is drawn as long as a year of
+    age, so that every life is a line at 45 degrees (Sam, 2026-12-10). The axes keep the ranges
+    they were drawn with (the ages autoscaled, fixed here); the figure takes its size from them,
+    for `@render.plot(width=0, height=0)` and an output of height "auto".
+
+    The diagram is as large as the plot's width (`width`, by default the browser's) and the
+    `heights` allow. Its legend (`handles`) goes below it in `ncol` columns, at the full width,
+    or in one column beside a diagram too tall to fill the width (a short run), the figure then
+    narrower than the plot: whichever draws the diagram larger. The sizes are measured, not
+    guessed: the layout is run, the margins it leaves (labels, title, legend) are read, and the
+    size is set again. Constrained layout leaves out the width of a title or axis label wider
+    than its axes, which then ran past the figure's edge: room is kept for them at the sides.
+    Returns the figure's (width, height) and the diagram's width, in pixels."""
+    W0 = float(width or output_width())
+    lo, hi = heights
+    ax.set_ylim(*ax.get_ylim())
+    X, Y = float(np.ptp(ax.get_xlim())), float(np.ptp(ax.get_ylim()))
+    dpi = fig.get_dpi()
+    engine = fig.get_layout_engine()
+    renderer = fig.canvas.get_renderer()
+    # half the widest text centred on the diagram, and a little
+    half = max(ax.title.get_window_extent(renderer).width,
+               ax.xaxis.label.get_window_extent(renderer).width) / 2 + 4
+
+    def place(side):
+        if side:
+            return ax.legend(handles=handles, frameon=False, ncol=1, loc="upper left",
+                             bbox_to_anchor=(1, 1), borderaxespad=0.8)
+        leg = fig.legend(handles=handles, frameon=False, ncol=ncol, loc="outside lower center")
+        if ncol > 1 and leg.get_window_extent(renderer).width > W0 - 8:   # wider than a phone
+            leg.remove()
+            leg = fig.legend(handles=handles, frameon=False, loc="outside lower center")
+        return leg
+
+    def size(W, H, keep):
+        """A figure W x H pixels, `keep` = (left, right) pixels kept clear at its sides."""
+        fig.set_size_inches(W / dpi, H / dpi)
+        engine.set(rect=(keep[0] / W, 0, max(1 - sum(keep) / W, 0.05), 1))
+
+    def measure(W, H, keep):
+        """The margins around the axes and their centre, in pixels; None if the layout leaves
+        the axes no room."""
+        size(W, H, keep)
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            engine.execute(fig)
+        if any("collapsed" in str(w.message) for w in said):
+            return None
+        p = ax.get_position(original=True)
+        return W * (1 - p.width), H * (1 - p.height), W * (p.x0 + p.width / 2)
+
+    best = (0.0, False, round(W0), hi, (0.0, 0.0))
+    for side in (False, True):
+        leg = place(side)
+        W, H, keep = W0, float(hi), (0.0, 0.0)
+        for _ in range(3):
+            m = measure(W, H, keep)
+            if m is None:                  # the legend beside leaves no room (a phone)
+                s = 0.0
+                break
+            mw, mh, cx = m
+            s = max(min((W0 - mw) / X, (hi - mh) / Y), 1e-3)      # pixels per year
+            H = min(hi, max(lo, s * Y + mh))
+            # room the sides lack; at a fixed width (the legend below), the room kept at one
+            # side moves the axes' centre by half as much
+            more = [max(0.0, half - cx) * (1 if side else 2),
+                    max(0.0, cx + half - W) * (1 if side else 2)]
+            keep = (keep[0] + more[0], keep[1] + more[1])
+            W = min(W0, s * X + mw + sum(more)) if side else W0
+        leg.remove()
+        if s > best[0] * 1.001:
+            best = (s, side, round(W), round(H), keep)
+    s, side, W, H, keep = best
+    place(side)
+    measure(W, H, keep)
+    # the layout as measured, kept: run again with the axes' aspect fixed, constrained layout
+    # moved a narrow diagram off centre (the title then ran past the figure's edge). Shiny keeps
+    # the placeholder engine left here, which says it is compatible, as constrained() does
+    fig.set_layout_engine("none")
+    ax.set_aspect("equal", adjustable="box")
+    return W, H, s * X
 
 
 def number(id, label):

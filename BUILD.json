@@ -1,5 +1,5 @@
 {
- "commit": "c4cd8d200e0ba7a4fe7d3fb6fdbbde0c2bc68f52",
+ "commit": "ecddc1c5b4b696f0fc23834174184c3966c8bfe5",
  "uncommitted_changes": false,
  "files": {
   "apps/teaching/app/about.py": {
@@ -8,11 +8,11 @@
   },
   "apps/teaching/app/app.py": {
    "source": "apps/teaching/app/app.py",
-   "sha256": "c74dba5b627faa5db4862eb2f75e56984b886fb9999b7b5f7786f5c522e5e6ec"
+   "sha256": "fd25b7d84334149b196f6d6b44b1c7cc08b7289cb4e23bbbb30cab4504d46907"
   },
   "apps/teaching/app/common.py": {
    "source": "apps/teaching/app/common.py",
-   "sha256": "553b742eafe843a8cafb4541065657103702e89028831a86a1f65928bebb9b0b"
+   "sha256": "bd36dbb7a1e7e119d8608b48f35b98c735a9317a75ed35ae02b72ad42e240808"
   },
   "apps/teaching/app/dictionary.py": {
    "source": "apps/teaching/app/dictionary.py",
@@ -20,7 +20,7 @@
   },
   "apps/teaching/app/exporters.py": {
    "source": "apps/teaching/app/exporters.py",
-   "sha256": "44dd6ce83729c762e04d315db6ea238f9baaf223864b87df5fdbacb6019bb207"
+   "sha256": "55ce0a708fd4c2c8834b19bcabe891e19144543ff54750a3650bdd75578cba3a"
   },
   "apps/teaching/app/fertility_view.py": {
    "source": "apps/teaching/app/fertility_view.py",
@@ -28,19 +28,19 @@
   },
   "apps/teaching/app/guide.py": {
    "source": "apps/teaching/app/guide.py",
-   "sha256": "74762f150c11cb12e1b43e53ea78849ae5cb55fd205d61c0015ae1f707b59fae"
+   "sha256": "33f84aff859471f267d6c9ea26e1955d80b2a92090d429e1c5cf7671aefd7aa1"
   },
   "apps/teaching/app/guide_parts.py": {
    "source": "apps/teaching/app/guide_parts.py",
-   "sha256": "c5ee994223ac6f5b695fa2264f8522f0e4e4a33e09d3832aafe7a6902a720024"
+   "sha256": "1be86894666884376a543e7966af2ce6d2321b5ee161f0fd91d2435ccd1cfa35"
   },
   "apps/teaching/app/guides.py": {
    "source": "apps/teaching/app/guides.py",
-   "sha256": "8aca4b1c1859a8fce85f2ff82891c61825c3ec96f0bb12921a784838a5e77a97"
+   "sha256": "75b180c450c70c174aa29f5baa3dd2498fa83837cf0c0867cdf6ced2a7d68e8e"
   },
   "apps/teaching/app/help.py": {
    "source": "apps/teaching/app/help.py",
-   "sha256": "bab826f80987c31393a0eef4efded088294e4377aeabde2a3bd6281e289036c7"
+   "sha256": "137b8ca313d7c32062aa43ff90ba47569c58b1c8af569f760fc8cd30c983c3c2"
   },
   "apps/teaching/app/inputs.py": {
    "source": "apps/teaching/app/inputs.py",
@@ -68,7 +68,7 @@
   },
   "apps/teaching/app/page_inputs.py": {
    "source": "apps/teaching/app/page_inputs.py",
-   "sha256": "c152cf0dc0edd7a4942257c51990d2bec939ba740c91a4bd572c3c1003d7ea48"
+   "sha256": "a05597c15cd395c9b49c4be051794145a5c288b2ee48206724f50f1e0cd9ef36"
   },
   "apps/teaching/app/paths.py": {
    "source": "apps/teaching/app/paths.py",
@@ -76,7 +76,11 @@
   },
   "apps/teaching/app/provenance.py": {
    "source": "apps/teaching/app/provenance.py",
-   "sha256": "32613cb77d98fc85e4087897b3d8ee332730052fd4fd9d5cd28d78359ce1b717"
+   "sha256": "1df02345b8a55ba55b6d28687a69f6e9ff71ed806b5396817ef2e4b1aa745151"
+  },
+  "apps/teaching/app/resources.py": {
+   "source": "apps/teaching/app/resources.py",
+   "sha256": "9f865ed266ca8dc6075dd1dad54d2cb843863276f113e890cf3b2ca5fbd76755"
   },
   "apps/teaching/app/rust.py": {
    "source": "apps/teaching/app/rust.py",
@@ -92,7 +96,7 @@
   },
   "apps/teaching/app/settings.py": {
    "source": "apps/teaching/app/settings.py",
-   "sha256": "14290d795d399607d4560404c699979e1284b090382729a4541f541c63458688"
+   "sha256": "6dbb1bfb5e8709b05233df60297f27f10b866a8c8354a6176a0f41c254e1ba87"
   },
   "apps/teaching/app/spehs_hdss.py": {
    "source": "apps/teaching/app/spehs_hdss.py",
@@ -104,7 +108,7 @@
   },
   "apps/teaching/app/spehs_rust.py": {
    "source": "apps/teaching/app/spehs_rust.py",
-   "sha256": "e9485b22282a82a7ad8bc219d1d92976edde1b46c2dffb47cfbf8f4792056d1d"
+   "sha256": "7d725f15b5c44d167bed14a8cb3cc46055f7971e6d983e529b465736adaec2dc"
   },
   "apps/teaching/app/spehs_spehr.py": {
    "source": "apps/teaching/app/spehs_spehr.py",
@@ -112,15 +116,15 @@
   },
   "apps/teaching/app/spehs_tab.py": {
    "source": "apps/teaching/app/spehs_tab.py",
-   "sha256": "9981d0eecaac9599869756aa82a312b76d5c689b82f2f9ecc514197ace4ea82b"
+   "sha256": "58850c16b16c095cba6a046a242e0990f454681d824835b53fc52bf322e873f7"
   },
   "apps/teaching/app/srv_core.py": {
    "source": "apps/teaching/app/srv_core.py",
-   "sha256": "285ed219c55c38a20ca39b9f4bf38dc235baabf649469b3229117fef28341f2a"
+   "sha256": "e074675385f39a0294f5904beab51ae46c0b23ea08161b52806303844d7933ac"
   },
   "apps/teaching/app/srv_export.py": {
    "source": "apps/teaching/app/srv_export.py",
-   "sha256": "eba7e6934e5f2a45b7a435709da010366361f984620b93c4762c86c3696bd8fd"
+   "sha256": "563569f93efdda0595fd665822aa8f542221939750a8e116d24b8b02b1a15839"
   },
   "apps/teaching/app/srv_inputs.py": {
    "source": "apps/teaching/app/srv_inputs.py",
@@ -128,7 +132,7 @@
   },
   "apps/teaching/app/srv_observation.py": {
    "source": "apps/teaching/app/srv_observation.py",
-   "sha256": "0ee32e56a16ec347dd2dc1e4aa1de7e8ef329104d74f32a102228ded01e770f2"
+   "sha256": "cebedc6197eea2c7854aa6cea3d6fa9f35b49d63276b7fc2f95447e6f9ec98af"
   },
   "apps/teaching/app/srv_results.py": {
    "source": "apps/teaching/app/srv_results.py",
@@ -336,19 +340,19 @@
   },
   "apps/teaching/app/wheels/spehs_rs-0.1.0-cp312-cp312-pyemscripten_2024_0_wasm32.whl": {
    "source": "apps/teaching/app/wheels/spehs_rs-0.1.0-cp312-cp312-pyemscripten_2024_0_wasm32.whl",
-   "sha256": "8920959696eee78af690b7fe237ec8dc9e73103d0957ed3cceaa281fbc4ab2a0"
+   "sha256": "06de9a82e860b38323e26938577696e7792c22b3f4b0dae98760e384c393a59b"
   },
   "apps/teaching/app/www/popsims-simulators.pdf": {
    "source": "apps/teaching/app/www/popsims-simulators.pdf",
-   "sha256": "15529ee9e6925da1097275e241eedee2c969c362e95d392ddb5daba733c52205"
+   "sha256": "e17b80169290dc0e43782485d2f1b7b330e976ab9c90f2d79736ebf1122364be"
   },
   "apps/teaching/app/www/popsims-simulators.sha256": {
    "source": "apps/teaching/app/www/popsims-simulators.sha256",
-   "sha256": "38710221f5a0a9343c71977b80d7e4677585444a76cf1346636fce33e32aac7d"
+   "sha256": "d32c8b331e938136ac2582592e6d9e2e0ce08710fc012f9c273d12c6c370f373"
   },
   "popsims-simulators.pdf": {
    "source": "popsims-simulators.pdf",
-   "sha256": "15529ee9e6925da1097275e241eedee2c969c362e95d392ddb5daba733c52205"
+   "sha256": "e17b80169290dc0e43782485d2f1b7b330e976ab9c90f2d79736ebf1122364be"
   },
   "apps/teaching/app/spehs/hdss.py": {
    "source": "apps/teaching/app/spehs/hdss.py",
@@ -612,7 +616,7 @@
   },
   "engines/rust/crates/py/src/spehs.rs": {
    "source": "engines/rust/crates/py/src/spehs.rs",
-   "sha256": "fcbc8a5b02695b91bc60d4c7b260db3edcce15446191761229c6d3bbb465ab6e"
+   "sha256": "ef0980ec38ce04c20e2cd2c9b6048a62e933571bc693f3f819c38451730cb598"
   },
   "engines/rust/crates/spehr/Cargo.toml": {
    "source": "engines/rust/crates/spehr/Cargo.toml",
@@ -772,11 +776,11 @@
   },
   "apps/teaching/tests/test_app_imports.py": {
    "source": "apps/teaching/tests/test_app_imports.py",
-   "sha256": "7d2b8cdb239cbe6b679b15edb0a26d6ee5def98560984b7b81b89b5d52f2ace5"
+   "sha256": "1b674c1fee4d0280d19b5e9d935db5f2dd4766b7ad36d7859211ce74097cc277"
   },
   "apps/teaching/tests/test_guards.py": {
    "source": "apps/teaching/tests/test_guards.py",
-   "sha256": "738c1c1da14a71373731f6a88cec60d1f46a291619e02358bd637e3774c2efa0"
+   "sha256": "695df8513d236248cb55a219b568597ec4a242970377fe6e2059d57e3d74121c"
   },
   "apps/teaching/tests/test_guides.py": {
    "source": "apps/teaching/tests/test_guides.py",
@@ -816,7 +820,7 @@
   },
   "apps/teaching/tests/test_views.py": {
    "source": "apps/teaching/tests/test_views.py",
-   "sha256": "67b4c9be1f3c5550265d08629ebaa335d2558e149d697f81b016b5f1c2c95d47"
+   "sha256": "2c12ed1cd4b49b0bf8dd655481e9636f4cbd6a35927a66a43133e5a5012cc123"
   },
   "apps/teaching/tests/test_yearly.py": {
    "source": "apps/teaching/tests/test_yearly.py",
@@ -852,11 +856,19 @@
   },
   "apps/teaching/tests/test_settings.py": {
    "source": "apps/teaching/tests/test_settings.py",
-   "sha256": "245885152f96a41a913d13ad934e39c9cc65671284aa770421507c2ca3bc9dea"
+   "sha256": "76d8a8b2dd515aa10a4addad46887a4c70c191659a0650d6835241e13977b25f"
   },
   "apps/teaching/tests/test_coherence.py": {
    "source": "apps/teaching/tests/test_coherence.py",
    "sha256": "45d35ac9f52e573f6b5fc14f698339263c2e59f0ec3590c125123321ee1b096d"
+  },
+  "apps/teaching/tests/test_resources.py": {
+   "source": "apps/teaching/tests/test_resources.py",
+   "sha256": "017ad99d67f55ec8bbe6b17e0bd04547b57d570e7029073340b41f6a0d752515"
+  },
+  "apps/teaching/tests/test_export_integrity.py": {
+   "source": "apps/teaching/tests/test_export_integrity.py",
+   "sha256": "2434a1cdf0981e975c088412c045b32a9f53e5126e3e174dc161ed4cb30839d0"
   },
   "apps/teaching/tests/reference/ccpm.py": {
    "source": "apps/teaching/tests/reference/ccpm.py",
@@ -932,7 +944,7 @@
   },
   "apps/teaching/desktop/pyproject.toml": {
    "source": "apps/teaching/desktop/pyproject.toml",
-   "sha256": "2b949a784e08a4afce4e1ca0e60ba18e5b7f3c911b434b39571244647a19b1a0"
+   "sha256": "cb42bcb8bda6dc7a1d463c1cbd75cfe8dd801db82c66f963aa44c8bd112f02e3"
   },
   "apps/teaching/desktop/requirements.txt": {
    "source": "apps/teaching/desktop/requirements.txt",
@@ -940,7 +952,7 @@
   },
   "apps/teaching/desktop/src/popsims_desktop/__init__.py": {
    "source": "apps/teaching/desktop/src/popsims_desktop/__init__.py",
-   "sha256": "a2b80c04e8c12e87d1fe3a3118e5d9b8e076f816a725d3b7d58afe745d146e65"
+   "sha256": "d3a2f02390e92f999c57e84d5fdd852dc0cdc9ce4ee3a47f16620a878599ab59"
   },
   "apps/teaching/desktop/src/popsims_desktop/__main__.py": {
    "source": "apps/teaching/desktop/src/popsims_desktop/__main__.py",
@@ -1000,7 +1012,7 @@
   },
   ".github/release-notes.md": {
    "source": "apps/teaching/release/.github/release-notes.md",
-   "sha256": "12c38a34b030c211a5fdfc528bea93aa65504b0435070987adb1a13b56fc9eb4"
+   "sha256": "6614dad1497262185966beaa2b015600a5e8dd2056430232138647bf4626b124"
   },
   ".github/workflows/pages.yml": {
    "source": "apps/teaching/release/.github/workflows/pages.yml",
@@ -1020,7 +1032,7 @@
   },
   "CITATION.cff": {
    "source": "apps/teaching/release/CITATION.cff",
-   "sha256": "f408aab6081b77b16fc8450b8d8000439b2bdff79f1e16570b5ac79123c42a73"
+   "sha256": "d8216f55ddb762db47a31c83e15cc9ac254a56ab84c7dc50f2b532a9b58d75d2"
   },
   "LICENSE.md": {
    "source": "apps/teaching/release/LICENSE.md",
@@ -1044,7 +1056,7 @@
   },
   "STUDENT-GUIDE.md": {
    "source": "apps/teaching/release/STUDENT-GUIDE.md",
-   "sha256": "54316f20304018d11591ad46a8bc2b181d06859e70300e284e1f6aa372fc2e1a"
+   "sha256": "0542134c4553235b6bb47e8eaf4c9d198a4e08de469e4a436e95eb5589921453"
   },
   "requirements.txt": {
    "source": "apps/teaching/release/requirements.txt",

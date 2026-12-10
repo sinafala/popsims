@@ -1,11 +1,17 @@
 """The SPEHS tab's summary measures by year, on hand-made analyses whose answers are known: the
 total fertility rate, the mean age at childbearing and events per 1,000 women
 (app/fertility_view.py); the singulate mean age at marriage, polygyny and the share married
-(app/nuptiality_view.py). The views only sum the extracts' cells; these check the sums."""
+(app/nuptiality_view.py). The views only sum the extracts' cells; these check the sums. And the
+two Lexis diagrams' proportions: lives at 45 degrees (common.lexis_layout)."""
+
+import io
 
 import numpy as np
 import pytest
+from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 
+import common
 import fertility_view as F
 import nuptiality_view as N
 
@@ -91,3 +97,118 @@ def test_nuptiality():
     assert N.share(A, "2025", "Female", N.MARRIED) == pytest.approx(100 * 550 / 700)
     # everyone single at 45-54: S(50) = 1, no singulate mean
     assert np.isnan(N.smam(_marital([1.0] * 8), "2025", "Female"))
+
+
+# ---------------------------------------------------------------- Lexis diagrams (Sam, 2026-12-10)
+
+def _proportions(fig):
+    """What a drawn Lexis diagram shows of its proportions: the angle of a life (one year of age
+    a year), pixels per year across and up, the figure's size, and how far the drawing reaches
+    past the figure's edges (0 when nothing is cut), all in pixels."""
+    ax = fig.axes[0]
+    (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+    a, b = ax.transData.transform([(x0, y0), (x0 + 1, y0 + 1)])
+    box = ax.get_window_extent()
+    W, H = fig.get_size_inches() * fig.dpi
+    ink = fig.get_tightbbox(fig.canvas.get_renderer()).transformed(fig.dpi_scale_trans)
+    past = max(-ink.x0, -ink.y0, ink.x1 - W, ink.y1 - H, 0.0)
+    return dict(aspect=ax.get_aspect(), angle=np.degrees(np.arctan2(b[1] - a[1], b[0] - a[0])),
+                across=box.width / (x1 - x0), up=box.height / (y1 - y0), W=W, H=H, past=past)
+
+
+def _check(p, width):
+    lo, hi = common.LEXIS_HEIGHT
+    assert p["aspect"] == 1.0
+    assert p["angle"] == pytest.approx(45.0, abs=0.01)
+    assert p["across"] == pytest.approx(p["up"], rel=1e-6)
+    assert p["W"] <= width + 0.5 and lo - 0.5 <= p["H"] <= hi + 0.5
+    assert p["past"] < 1.0, p
+
+
+@pytest.mark.parametrize("years, ages, width", [
+    (1, 90, 1000), (15, 90, 1000), (60, 90, 1000), (200, 90, 1000),
+    (15, 90, 360), (200, 90, 360)])
+def test_lexis_layout_fits_every_shape(years, ages, width):
+    """A short run is a tall, narrow diagram, its legend beside it; a long one wide and short,
+    its legend below; on a phone the legend is always below. Lives are at 45 degrees in every
+    case, the figure no wider than the plot nor taller than LEXIS_HEIGHT, and nothing is cut
+    (a long title or axis label over a narrow diagram ran past the figure's left edge)."""
+    rng = np.random.default_rng(1)
+    fig, ax = common.lexis_figure()
+    for t0, a0, f in rng.uniform(0, 1, (30, 3)):      # lives from age 0 to `ages`
+        t0, a0 = t0 * years, a0 * ages
+        d = f * min(years - t0, ages - a0)
+        ax.plot([t0, t0 + d], [a0, a0 + d])
+    ax.set_xlim(0, years)
+    ax.set_ylim(0, ages)
+    # Observation's labels (on a phone its axis label is the short one)
+    ax.set_xlabel("Years since the start" + (" (2025-01-01)" if width > 600 else "")
+                  + "; shaded = fieldwork")
+    ax.set_ylabel("Age")
+    ax.set_title("Lexis diagram: 40 people from forecast run 1")
+    handles = [Line2D([], [], label=f"Living in the area (complete history) {i}")
+               for i in range(9)]
+    W, H, wide = common.lexis_layout(fig, ax, handles, 3, width=width)
+    fig.savefig(io.BytesIO(), format="png")
+    p = _proportions(fig)
+    _check(p, width)
+    assert (W, H) == (round(p["W"]), round(p["H"]))
+    beside = ax.get_legend() is not None
+    assert beside == (years <= 60 and width > 600), (W, H)
+    if years <= 15:
+        assert H == common.LEXIS_HEIGHT[1] and W < H
+    if years == 200 and width == 1000:
+        assert W == width and H < 0.6 * W
+
+
+@pytest.fixture
+def drawn(monkeypatch):
+    """The proportions of every figure the app saves (as Shiny draws a plot)."""
+    out = []
+    save = Figure.savefig
+
+    def spy(self, *a, **k):
+        save(self, *a, **k)
+        out.append(_proportions(self))
+
+    monkeypatch.setattr(Figure, "savefig", spy)
+    return out
+
+
+def test_the_lexis_diagrams_draw_lives_at_45_degrees(drawn):
+    """Both diagrams, SPEHS's (One run) and the forecast's (Observation), for a short and a long
+    run: equal scales, so lives at 45 degrees, and a figure that fits the plot's width."""
+    from shiny.testserver import test_server
+
+    import app as App
+    from test_coherence import show
+    from test_guides import _browser_start
+
+    def draw(ts, name, width=1000):
+        drawn.clear()
+        ts.set_inputs(**{f".clientdata_output_{name}_hidden": False,
+                         f".clientdata_output_{name}_width": width})
+        out = ts.get_output(name)
+        assert out.status == "ok", (name, out.error)
+        ts.set_inputs(**{f".clientdata_output_{name}_hidden": True})
+        p = drawn[-1]
+        _check(p, width)
+        # the image is the figure's size
+        assert [float(out.value[k].removesuffix("px")) for k in ("width", "height")] == \
+            pytest.approx([p["W"], p["H"]])
+        return p
+
+    with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
+        ts.set_inputs(**_browser_start())
+        shapes = {}
+        for years in (2, 40):
+            ts.set_inputs(ps_years=years, ps_run=years)
+            assert "Done" in show(ts, "ps_status")[0]
+            ts.set_inputs(ps_window=(2025, 2025 + years))
+            shapes["ps", years] = draw(ts, "ps_lexis")
+        for years in (5, 100):
+            ts.set_inputs(ob_window=(0.0, float(years)))
+            shapes["ob", years] = draw(ts, "ob_lexis")
+        for page, short, long in (("ps", 2, 40), ("ob", 5, 100)):
+            assert shapes[page, short]["W"] < shapes[page, long]["W"], page
+        assert ts.is_ok, ts.error

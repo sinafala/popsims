@@ -3,11 +3,12 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import observation
+import resources
 from rust import demog
 from shiny import reactive, render, req, ui
 from common import (COL_DET, COL_F, COL_M, COL_STO, FEMALE, GREY, MALE, OB_FOUND, constrained,
-                    fmt, grid, html_table, legend_cols, link, narrow, num, observation_refused,
-                    plural,
+                    fmt, grid, html_table, legend_cols, lexis_figure, lexis_layout, link,
+                    narrow, num, observation_refused, plural,
                     run_person_years)
 
 
@@ -61,9 +62,11 @@ def register(input, output, session, ctx):
             if len(obs_cache) > 8:
                 obs_cache.clear()
             r_o = observation.fieldwork_seed(res["seed"], run)
-            ob = observation.observe(d["times"], d["micro"], d["horizon"], r_o,
-                                     rounds_per_year=st[0], round_months=st[1],
-                                     found=(st[2], st[3]))
+            with resources.busy("Observing the run with the HDSS", f"forecast run {run + 1}",
+                                show=(run_person_years(res, run) or 0) >= resources.BUSY_OBSERVE_PY):
+                ob = observation.observe(d["times"], d["micro"], d["horizon"], r_o,
+                                         rounds_per_year=st[0], round_months=st[1],
+                                         found=(st[2], st[3]))
             obs_cache[key] = dict(d, obs=ob)
         return obs_cache[key]
 
@@ -104,7 +107,11 @@ def register(input, output, session, ctx):
     @reactive.calc
     def ob_rates():
         d = ob_cur()
-        return observation.rates(d["times"], d["obs"], d["micro"], d["params"], d["horizon"])
+        with resources.busy("Computing the rates", "from the HDSS record and the complete "
+                            "history", show=(run_person_years(stoch(), cur_run()) or 0)
+                            >= resources.BUSY_OBSERVE_PY):
+            return observation.rates(d["times"], d["obs"], d["micro"], d["params"],
+                                     d["horizon"])
 
     @render.ui
     def ob_window_ui():
@@ -112,7 +119,9 @@ def register(input, output, session, ctx):
         return ui.input_slider("ob_window", "Years shown", 0.0, float(H),
                                (0.0, float(min(H, 20.0))), step=1.0)
 
-    @render.plot(alt="Lexis diagram of one person's observation by the HDSS")
+    # equal scales, lives at 45 degrees: the figure's size comes from the diagram
+    # (common.lexis_layout), so the output's height is "auto"
+    @render.plot(alt="Lexis diagram of one person's observation by the HDSS", width=0, height=0)
     def ob_lexis():
         d = ob_cur()
         t, ob, micro, H = d["times"], d["obs"], d["micro"], d["horizon"]
@@ -120,7 +129,7 @@ def register(input, output, session, ctx):
         w0, w1 = input.ob_window() or (0.0, min(H, 20.0))
         ext = np.where(np.isfinite(t["exit"]), t["exit"], H)
         cand = np.flatnonzero((t["entry"] <= w1) & (ext >= w0))
-        fig, ax = plt.subplots(figsize=(10, 6.6), layout=constrained())
+        fig, ax = lexis_figure()
         if not len(cand):
             ax.text(0.5, 0.5, "Nobody lived here in these years", transform=ax.transAxes,
                     ha="center", color=GREY)
@@ -178,9 +187,6 @@ def register(input, output, session, ctx):
             Line2D([], [], marker=">", ls="", color="#111827", label="Moved out, recorded"),
             Line2D([], [], marker=">", ls="", color="#9ca3af", label="Moved out, not recorded"),
         ]
-        # three columns: four ran past the plot's right edge (2026-12-09)
-        ax.legend(handles=handles, frameon=False, loc="upper center", ncol=legend_cols(3),
-                  bbox_to_anchor=(0.5, -0.11))
         ax.set_xlim(w0, w1)
         ax.set_xlabel("Years since the start; shaded = fieldwork" if narrow() else
                       f"Years since the start ({ob_start()}); shaded = fieldwork")
@@ -188,6 +194,8 @@ def register(input, output, session, ctx):
         ax.set_title(f"Lexis diagram: {k} people from forecast run "
                      f"{cur_run() + 1}")
         ax.grid(alpha=0.2)
+        # three columns below: four ran past the plot's right edge (2026-12-09)
+        lexis_layout(fig, ax, handles, legend_cols(3))
         return fig
 
     @render.plot(alt="People living in the area and people under observation over time, and the share found by round")

@@ -7,6 +7,7 @@ import knots
 import numpy as np
 import paths
 import provenance
+import resources
 from mystery import mystery_pick
 from rust import demog
 from shiny import reactive, render, req, ui
@@ -419,8 +420,12 @@ def register(input, output, session, ctx):
                 reps, seed = num(input, "reps"), num(input, "seed")
         reps = max(1, min(reps, 100))
         keep = tuple(range(min(reps, MAX_KEEP_MICRO)))
-        res = demog.run_replicates(pth or p, k0, st, reps, seed, keep=keep,
-                                   max_alive=MAX_ALIVE)
+        # a progress window when the forecast is large (resources.busy; Sam, 2026-12-10)
+        size = float(np.sum(k0)) * st * p["n"] * reps
+        with resources.busy("Running the forecast", f"{plural(reps, 'run')}",
+                            show=size >= resources.BUSY_FORECAST_PY):
+            res = demog.run_replicates(pth or p, k0, st, reps, seed, keep=keep,
+                                       max_alive=MAX_ALIVE)
         # `params`: the schedules at the start; `path`: of each step, or None (they do not
         # change)
         res.update(sig=sig, params=p, path=pth, steps=st, reps=reps, seed=seed,

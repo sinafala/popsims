@@ -5,6 +5,7 @@ back to their defaults; the tests, to check every guide's steps and to give Shin
 the values a browser would send at the start; the Guide, to name every control as the app does.
 Inputs drawn later by the server (a `ui.output_ui`) are not on the page and not here."""
 
+import datetime
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
@@ -183,7 +184,14 @@ def valid(inp, value):
         return all(str(v) in inp.choices for v in value)
     if inp.kind == "checkbox":
         return isinstance(value, bool)
-    return inp.kind in ("text", "date")
+    if inp.kind == "date":
+        # as the page writes a date (2025-01-01), and not another spelling of one, such as the
+        # 1/1/2025 of a CSV saved again by a spreadsheet (2026-12-10)
+        try:
+            return datetime.date.fromisoformat(value).isoformat() == value
+        except (TypeError, ValueError):
+            return False
+    return inp.kind == "text"
 
 
 def same(kind, a, b):

@@ -62,14 +62,15 @@ def test_a_database_too_large_is_refused_with_its_size():
     # the default SPEHS run and the default projection are well inside the limit
     assert common.database_refused(43_000, "") is None
     assert common.database_refused(252_000, "") is None
-    # the largest SPEHS run (8 copies, 60 years: 2.0 million person-years) is not
+    # a large SPEHS run (8 copies, 60 years: 2.0 million person-years) is not
     note = common.database_refused(2_020_000, "Use fewer copies.")
     text = str(note)
     assert "too large" in text and "2,020,000 person-years" in text and "Use fewer copies." in text
     assert common.database_gb(2_020_000) > common.DB_LIMIT_GB >= common.database_gb(252_000)
     # the sizes allowed here (a desktop run from the source: not a browser)
     assert not common.IN_BROWSER and common.NUMBERS["n0"][1] == 200_000
-    assert common.NUMBERS["ps_years"][1] == 60 and common.PS_SCALE_MAX == 8
+    # (more than 60 years ask first: resources.PS_YEARS_USUAL, tests/test_resources.py)
+    assert common.NUMBERS["ps_years"][1] == 200 and common.PS_SCALE_MAX == 8
 
 
 def test_a_table_read_from_the_database_is_refused_as_a_table():
@@ -175,3 +176,30 @@ def test_the_record_gives_the_fieldwork_used():
     rows = provenance.observation_rows((6, 3.0, 0.7, 0.9), "2025-01-01")
     assert ("Fieldwork per round (months)", provenance.value(2.0)) in [r[-2:] for r in rows]
 
+
+
+def test_excel_is_refused_a_table_longer_than_a_sheet(monkeypatch):
+    """An Excel sheet holds 1,048,576 rows with its header; a longer table (the export audit,
+    2026-12-10: obs_visits at 6,000 people, counts_runs over 300 one-year steps) gets a note in
+    place of the button, and the other formats keep it. The limit is lowered here to test."""
+    from shiny.testserver import test_server
+    import app as App
+    import exporters
+    from test_guides import _browser_start, _html
+
+    monkeypatch.setattr(exporters, "EXCEL_ROWS", 50)
+
+    def button(ts):
+        ts.set_inputs(**{".clientdata_output_ex_dl_ui_hidden": False})
+        return _html(ts.get_output("ex_dl_ui"))
+
+    with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
+        ts.set_inputs(**_browser_start())
+        ts.set_inputs(ex_data="counts_runs", ex_fmt="xlsx")
+        html = button(ts)
+        assert "Too many rows for Excel" in html and 'id="ex_dl"' not in html
+        ts.set_inputs(ex_fmt="csv")
+        assert 'id="ex_dl"' in button(ts)
+        ts.set_inputs(ex_data="summary_projection", ex_fmt="xlsx")
+        assert 'id="ex_dl"' in button(ts)
+        assert ts.is_ok, ts.error
