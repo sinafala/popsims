@@ -24,11 +24,11 @@ from dataclasses import dataclass
 
 from shiny import reactive, ui
 
-import dictionary
+from popsims import dictionary
 import guide_parts
 import guides
 import help
-import svd_components
+from popsims import svd_components
 from common import (DB_LIMIT_GB, IN_BROWSER, MAX_ALIVE, MAX_KEEP_MICRO, PAGES, PAPER_FILE,
                     PAPER_TITLE, PAPER_URL, PF, PG, PS, WWW, goto, where)
 
@@ -168,9 +168,23 @@ uses calendar years on every figure and table, from One run's "Calendar date of 
 person-year unless a figure says per 1,000. The 3D surfaces can be dragged to rotate.
 """),
     Topic("seeds", "Seeds: the same run again", """
-Every source of chance starts from a **seed**, a whole number you can set. The same seed and
-the same settings always give the same runs, on any computer and in the browser, so a class can
-share results: give everyone the settings and the seed.
+Every source of chance starts from a **seed** that you choose. The same seed and the same
+settings always give the same runs, on any computer and in the browser, so a class can share
+results: give everyone the settings and the seed.
+
+**A seed can be any text:** a number, a word, a phrase, an email address, or a mix. Each student
+can use their own, and have a population of their own that a teacher can make again.
+
+- A whole number of up to 15 digits is used as it is.
+- Any other text is turned into such a number, which is shown under the box. The number and the
+  text give the same runs. Capital letters and extra spaces make no difference: "Lusaka 2026"
+  and "lusaka  2026" are one seed.
+- A blank box is seed 1. Only the first 200 characters count.
+- The app reads the box when you press Enter or leave it.
+- **The seed is written in every download and in saved settings,** as you typed it. If you use
+  an email address and share the files, you share the address.
+
+Where each seed is used:
 
 - The forecast's runs use the seed in Projection & forecast's sidebar; run *k* always gets the
   same random numbers, whatever the number of runs.
@@ -181,7 +195,7 @@ share results: give everyone the settings and the seed.
 - Scenarios A and B use the same seeds, run for run, so their difference comes from the levers
   and not from chance.
 
-Every download records its seeds and settings.
+Every download records its seeds and settings, and the number a text stands for.
 """),
     Topic("settings", "Saving and loading settings", """
 **Save & load**, in the bar at the top, is the page for this. It says:
@@ -192,6 +206,37 @@ Every download records its seeds and settings.
 
 A settings file is not the record of a result: every download carries the settings that made
 it ([Every download](#gd-sr-downloads)).
+"""),
+    Topic("programs", "Running popsims from your own programs", """
+popsims is also a Python package and a command, so that another program can run it: a script that
+makes a data set for each student, or a study of many settings. They run the same code as this
+app, so the same settings and seed give the same numbers and the same files.
+
+```python
+import popsims
+
+f = popsims.forecast(tfr=4.2, years=50, runs=20, seed="my phrase")
+f.table("summary_runs")["population"]     # a table's column
+f.save("results/")                        # the file that Export gives
+
+s = popsims.spehs(years=20, hiv_start=5, seed="lab 3, group B")
+s.table("rates", db="observed").to_csv("rates.csv")
+```
+
+```
+popsims forecast --set tfr=4.2 years=50 runs=20 --seed "my phrase" --out results/
+```
+
+- **Start from this app if you like.** Set a run up here, save its settings on Save & load, and
+  give the file to `popsims.forecast("popsims_settings.json")`, `popsims.spehs(…)` or the
+  command.
+- **Inputs go by name.** `popsims.names("forecast")`, `("spehs")` and `("scenarios")` list them,
+  with the values each takes. A wrong name or value is an error that says what is allowed.
+- **Large runs are checked** against the computer's memory, as they are here.
+
+The package is a file for each kind of computer (its name ends in `.whl`), beside the desktop
+program's on [the download page]({releases}). It needs Python 3.11 or later:
+`python -m pip install` and the file's name. [Its own guide]({api_doc}) says the rest.
 """),
     Topic("versions", "The desktop program and the browser version", """
 The app runs as a desktop program and in a browser (Shinylive: the same code, compiled to
@@ -207,7 +252,8 @@ are using **{this_copy}**.
 | A database download is refused when building it would take more memory than | 4 GB (about 750,000 person-years in the run); past it, only after two warnings | 1.75 GB (about 300,000), with no way past it |
 | The Observation page observes a forecast run of | any size | at most 10 million person-years |
 
-In both, a forecast run stops early if more than {max_alive} people are alive at once, and the
+In both, a forecast run stops early if more than {max_alive} people are alive at the end of a
+step (or four times as many pass through one step), and the
 microdata (each person's life) are kept for the first {keep} runs.
 
 **Large operations (the desktop program).** A SPEHS run of more than 60 years, and a database
@@ -438,8 +484,9 @@ buttons, of this page and every other, are listed in [Every download](#gd-sr-dow
 - **Mystery population** (sidebar). A code picks a real WPP country-year and hides its
   fertility and mortality until you reveal them. Migration stays under your control.
 - **Your own file.** A CSV with one row per age (single years or five-year groups); the page's
-  help gives the columns. Until a file is chosen the sliders make the schedule and stay on the
-  page; once a file makes it, they go.
+  help gives the columns. Rates are per person per year: a file with rates far above any real
+  population's (often rates per 1,000) is refused, with the row at fault. Until a file is
+  chosen the sliders make the schedule and stay on the page; once a file makes it, they go.
 """),
     Topic("pf-projection", "The projection", """
 This is the female-dominant cohort-component method (Preston, Heuveline & Guillot 2001,
@@ -631,23 +678,23 @@ observation does to the results" has the full table and the reasons):
 |---|---|---|---|
 | Person-years | 82% | 96% | 98% |
 | Births; deaths | 81%; 81% | 96%; 96% | 98%; 98% |
-| Birth rate; death rate | 100%; 99% | 100%; 100% | 100%; 100% |
-| Moves in; moves out | 75%; 71% | 92%; 91% | 96%; 96% |
-| Marriages; separations | 64%; 52% | 88%; 82% | 95%; 91% |
-| HIV prevalence from the tests | 101.5% | 99.5% | 100% |
-| HIV incidence from the serosurvey | 104% | 102% | 101% |
+| Birth rate; death rate | 99%; 100% | 100%; 100% | 100%; 100% |
+| Moves in; moves out | 75%; 71% | 92%; 92% | 97%; 96% |
+| Marriages; separations | 65%; 52% | 89%; 83% | 95%; 91% |
+| HIV prevalence from the tests | 100% | 100% | 100% |
+| HIV incidence from the serosurvey | 106% | 102% | 100% |
 
 - **The time lost is at the two ends, and is about (time between rounds) × (2 ÷ p − 1)**, p
   the mean chance of being found, for a person who lives in the area throughout: 0.56 years
   with the starting fieldwork (two rounds a year, 94% found on average), 2.6 years with the
   sparse one. It is an amount of time,
   not a share: a record twice as long loses half the share.
-- **The formerly married are short whatever the fieldwork:** after one year the record has 5%
-  of people aged 15 and over formerly married where the complete history has 18.5%, after five years 10%
-  against 20%, and dense fieldwork changes this very little. What is missing is the history
+- **The formerly married are short whatever the fieldwork:** after one year the record has 6%
+  of people aged 15 and over formerly married where the complete history has 19.5%, after five years 11%
+  against 21%, and dense fieldwork changes this very little. What is missing is the history
   before the record.
-- **The verbal autopsy** called 29.3% of deaths AIDS where the true share was 27.7% (the
-  formula gives 29.4%).
+- **The verbal autopsy** called 29.5% of deaths AIDS where the true share was 28.6% (the
+  formula gives 30.0%).
 
 **To see all this at once,** set a poor fieldwork (one round a year, 50 to 60% found) beside a
 good one (four rounds, everyone found) on the same run: neither setting changes the
@@ -751,7 +798,8 @@ start are values in the model's parameter tables. B starts with affair activity 
 of A's 1; every other lever starts at the model's value in both. The results by year can be
 downloaded, with both sets of levers and the seeds.
 
-Each scenario runs several times with the seeds 1, 2, 3, ... (the first seed can be changed),
+Each scenario runs several times with the seeds 1, 2, 3, ... (the first seed can be changed, to
+any number or text; the next runs' seeds are the numbers after it),
 and A and B use the same seeds, so their differences come from the levers rather than chance.
 The numbers come from each run's complete history, through the same SPEHR analyses as
 SPEHS › One run (1-year periods).
@@ -863,9 +911,15 @@ starts.
   in the long run.
 - With the default migration a little does settle, since nobody is away at the start: over 20
   to 30 years about 4% of people come to be away and household size falls by about 0.3.
-- With HIV the first years do change, because HIV arrives all at once: in the first year many
-  marriages with an infected partner break up, and the share married, fertility and household
-  size fall. That is the model's result.
+- The people infected at the start are like the infected people of the model's settled epidemic,
+  in sex, age and time since infection, so deaths from AIDS are at their usual level from the
+  first year.
+- With HIV the first years do change, because HIV is put into marriages and affairs that formed
+  without it. Many marriages with an infected partner break up (about three times as many
+  divorces in the first year as later), and there are more new infections in the first year than
+  in the next few; the share married, fertility and household size fall. The levels that follow
+  are the model's result; the first years' burst belongs to the way a run starts, so do not read
+  it as the course of an epidemic.
 """),
 )
 
@@ -1114,6 +1168,8 @@ def values(page_inputs):
         "n_schedules": f"{_I['n_schedules']:,}", "n_countries": str(_I["n_countries"]),
         "mort_rmse": f"{_I['mort_rmse_log']:.2f}",
         "metadata": about.metadata_version(),
+        "releases": f"{about.REPOSITORY}/releases/latest",
+        "api_doc": f"{about.REPOSITORY}/blob/main/apps/teaching/API.md",
         "person_id": dictionary.PERSON_ID, "key_lookup": dictionary.KEY_LOOKUP,
         "births_twice": dictionary.BIRTHS_TWICE, "first_instant": dictionary.FIRST_INSTANT,
         "units": dictionary.UNITS,

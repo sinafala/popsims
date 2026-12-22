@@ -11,7 +11,7 @@ Sliders are standardised weights z = (w - mean) / sd across the WPP country-year
 
 import numpy as np
 
-import svd_components as C
+from popsims import svd_components as C
 from lifetable import life_table
 from schedules import age_groups
 

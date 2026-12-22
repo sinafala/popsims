@@ -1,11 +1,11 @@
-"""The app's server: inputs (moved verbatim from app.py's server())."""
+"""The app's server: the Fertility, Mortality and Migration pages."""
 
-import inputs
+from popsims import inputs
 import knots
 import matplotlib.pyplot as plt
 import numpy as np
-import paths
-from rust import demog
+from popsims import paths
+from popsims.rust import demog
 from shiny import reactive, render, ui
 from common import (AX_LEFT, AX_RIGHT, COL_F, COL_M, FEMALE, GREY, MALE, age_labels, desaturate,
                     html_table, num)
@@ -119,7 +119,7 @@ def register(input, output, session, ctx):
                 await session.send_custom_message("knot-frame", knots.frame(
                     i, a, b, input[i](), input[paths.end_id(i)](), n, st))
 
-        render.download(filename=VALUES_FILE[prefix])(named(values_dl, f"{prefix}_values_dl"))
+        render.download_button(filename=VALUES_FILE[prefix])(named(values_dl, f"{prefix}_values_dl"))
         render.ui(named(series_note, f"{prefix}_series_note"))
 
     for prefix in paths.SERIES:
@@ -422,30 +422,17 @@ def register(input, output, session, ctx):
             return "hidden\n"
         return inputs.schedule_csv(kind, p)
 
-    @render.download(filename="popsims_fertility_schedule.csv")
+    @render.download_button(filename="popsims_fertility_schedule.csv")
     def fx_dl():
         yield schedule_download("fertility")
 
-    @render.download(filename="popsims_mortality_schedule.csv")
+    @render.download_button(filename="popsims_mortality_schedule.csv")
     def mx_dl():
         yield schedule_download("mortality")
 
-    @render.download(filename="popsims_migration_schedule.csv")
+    @render.download_button(filename="popsims_migration_schedule.csv")
     def nu_dl():
         yield schedule_download("migration")
 
-    ctx.fx_dl = fx_dl
-    ctx.fx_plot = fx_plot
-    ctx.fx_readout = fx_readout
-    ctx.fx_table = fx_table
-    ctx.nu_table = nu_table
     ctx.hidden_fig = hidden_fig
-    ctx.lt_table = lt_table
-    ctx.mx_dl = mx_dl
-    ctx.mx_plot = mx_plot
-    ctx.mx_readout = mx_readout
-    ctx.nu_dl = nu_dl
-    ctx.nu_plot = nu_plot
-    ctx.nu_readout = nu_readout
-    ctx.schedule_download = schedule_download
     ctx.stair_edges = stair_edges

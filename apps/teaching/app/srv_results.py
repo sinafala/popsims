@@ -1,12 +1,13 @@
-"""The app's server: results (moved verbatim from app.py's server())."""
+"""The app's server: the Results page's figures and tables."""
 
 import matplotlib.pyplot as plt
 import numpy as np
-from rust import demog
+from popsims.rust import demog
 import surfaces
 from shiny import reactive, render, req, ui
 from common import (COL_DET, COL_F, COL_M, COL_STO, FEMALE, GREY, MALE, age_labels, constrained,
-                    guarded, legend_cols, nan_to_none, plotly_frame, plural)
+                    guarded, legend_cols, nan_to_none, plotly_frame, plural,
+                    thousands)
 
 
 def register(input, output, session, ctx):
@@ -62,6 +63,7 @@ def register(input, output, session, ctx):
         x, md, mr = axes_years(), meas_det(), meas_runs()
         fig, ax = plt.subplots(figsize=(9, 4.6), layout=constrained())
         ts(ax, x["pd"], md["total"], x["ps"], mr["total"])
+        thousands(ax)
         if input.logy():
             ax.set_yscale("log")
         return finish(fig, ax, "Population")
@@ -154,6 +156,10 @@ def register(input, output, session, ctx):
             else:
                 ts(ax, x["md"], md[key], x["ms"], mr[key])
             ax.set_ylabel(lab)
+        # with no migration the rate is 0 throughout: an axis of ±0.05 made it look measured
+        if max(abs(v) for v in axes[2].get_ylim()) < 0.5:
+            axes[2].set_ylim(-1, 1)
+        fig.align_ylabels(axes)
         ps = ctx.path_summary()
         if not hidden() and ps is not None:
             axes[3].plot(x["md"], ps["tfr"], color=GREY, ls=":", lw=1.3, drawstyle="steps-mid",
@@ -196,7 +202,7 @@ def register(input, output, session, ctx):
         h = 0.9
         ax.barh(y, -Ks[MALE], height=h, color=COL_M, alpha=0.55, label=f"Males, run {r + 1}")
         ax.barh(y, Ks[FEMALE], height=h, color=COL_F, alpha=0.55, label=f"Females, run {r + 1}")
-        edges = np.append(y - h / 2, y[-1] + h / 2)
+        edges = np.append(y - 0.5, y[-1] + 0.5)
         ax.stairs(-Kd[MALE], edges, orientation="horizontal", color=COL_DET, lw=1.6,
                   baseline=None, label="Projection")
         ax.stairs(Kd[FEMALE], edges, orientation="horizontal", color=COL_DET, lw=1.6,
@@ -211,10 +217,9 @@ def register(input, output, session, ctx):
                       ls=":", baseline=None, label="Stable shape")
             ax.stairs(st[FEMALE] * scale, edges, orientation="horizontal", color=GREY, lw=1.2,
                       ls=":", baseline=None)
-        labels = age_labels(ages, n)
-        stp = 1 if n == 5 else 10
-        ax.set_yticks(y[::stp])
-        ax.set_yticklabels(labels[::stp], fontsize=8)
+        # ages at the edges between the bars, every ten years
+        ax.set_yticks(np.arange(0, 101, 10) / n - 0.5, np.arange(0, 101, 10))
+        ax.set_ylim(-0.5, len(ages) - 0.5)
         lim = max(np.nanmax(np.abs(Ks)) if np.isfinite(Ks).any() else 0, np.max(Kd)) * 1.08
         lim = lim if lim > 0 else 1
         ax.set_xlim(-lim, lim)
@@ -230,8 +235,8 @@ def register(input, output, session, ctx):
         run_total = (f"forecast run {r + 1} total {np.nansum(res['counts'][r, k]):,.0f}" if same
                      else "the forecast is out of date (press Run the forecast)")
         ax.set_title(f"Year {k * n}: projection total {d['K'][k].sum():,.0f}, {run_total}")
-        ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.09),
-                  ncol=legend_cols(4))
+        fig.legend(*ax.get_legend_handles_labels(), frameon=False, loc="outside lower center",
+                   ncol=legend_cols(4))
         return fig
 
     # ---------------------------------------------------------------- results: surfaces
@@ -316,26 +321,17 @@ def register(input, output, session, ctx):
         data = [{"type": "heatmap", "x": [float(v) for v in years],
                  "y": age_labels(ages, n), "z": nan_to_none(SR.T),
                  "colorscale": "RdBu", "reversescale": True, "zmid": 100, "zmin": 50,
-                 "zmax": 150, "colorbar": {"title": {"text": "Males per 100 females"}},
+                 "zmax": 150,
+                 # the colours stop at 50 and 150: the scale says so
+                 "colorbar": {"title": {"text": "Males per 100 females"},
+                              "tickvals": [50, 75, 100, 125, 150],
+                              "ticktext": ["≤ 50", "75", "100", "125", "≥ 150"]},
                  "hovertemplate": "Year %{x}<br>Age %{y}<br>Sex ratio %{z:.1f}<extra></extra>"}]
         layout = {"title": {"text": f"Sex ratio by age and year{shown} (blue = more males)",
                             "font": {"size": 14}},
                   "margin": {"l": 70, "r": 10, "t": 40, "b": 50},
                   "xaxis": {"title": {"text": "Year"}},
-                  "yaxis": {"title": {"text": "Age group"}, "type": "category"}}
+                  "yaxis": {"title": {"text": "Age group", "standoff": 12},
+                            "automargin": True, "type": "category"}}
         return plotly_frame(data, layout, height=600)
 
-    ctx.axes_years = axes_years
-    ctx.counts_for = counts_for
-    ctx.finish = finish
-    ctx.heat_sexratio = heat_sexratio
-    ctx.plot_dep = plot_dep
-    ctx.plot_growth = plot_growth
-    ctx.plot_pyramid = plot_pyramid
-    ctx.plot_rates = plot_rates
-    ctx.plot_sexratio = plot_sexratio
-    ctx.plot_total = plot_total
-    ctx.sex_slice = sex_slice
-    ctx.time_slider = time_slider
-    ctx.total_note = total_note
-    ctx.ts = ts

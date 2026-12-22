@@ -45,7 +45,7 @@ def test_citation_file():
     assert "family-names: Clark" in s and "given-names: Samuel J." in s
     assert f"https://orcid.org/{about.ORCID}" in s and f"email: {about.EMAIL}" in s
     assert about.AFFILIATION in s and about.AI in s
-    import provenance
+    from popsims import provenance
     assert f'version: "{provenance.VERSION}"' in s
 
 
@@ -78,7 +78,7 @@ def test_package_metadata():
 def test_the_account_address_appears_nowhere():
     files = [TOP / n for n in ("CITATION.cff", "NOTICE", "LICENSE.md", "README.md",
                                "STUDENT-GUIDE.md")]
-    files += sorted((TEACHING / "app").glob("*.py"))
+    files += sorted([*(TEACHING / "app").glob("*.py"), *(TEACHING / "app/popsims").glob("*.py")])
     for path in files:
         if path.name != "svd_components.py":
             assert OLD_EMAIL not in _text(path), path

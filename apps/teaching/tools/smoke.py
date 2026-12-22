@@ -1,11 +1,13 @@
 """Smoke test of the running app: visit every section, page and view in headless Chrome, run
 SPEHS once, record each output's fingerprint (a hash of its image or its text) and any Shiny
-output errors, and download the SPEHS record's database (it must be a DuckDB file). Two apps
+output errors (a plot shown stretched is one), and download the SPEHS record's database (it must be a DuckDB file). Two apps
 that should behave the same (say, before and after a refactor) give the same fingerprints,
 because the app is seeded.
 
     ~/.venvs/ccpm-teach/bin/python apps/teaching/tools/smoke.py APP_DIR OUT.json [--port 8855]
     ~/.venvs/ccpm-teach/bin/python apps/teaching/tools/smoke.py --site SITE_DIR OUT.json
+    … --page 'One run'  visits one page only
+    … --shots DIR      also saves a picture of every page and view, for looking at the app
 
 APP_DIR is the folder holding app.py, run with `shiny run`. With --site, SITE_DIR is a Shinylive
 export (`make site`), served as static files; the app then runs in the browser (Pyodide) inside
@@ -15,8 +17,10 @@ protocol). Exit status 1 if any output shows an error, 2 if the app does not sta
 """
 import argparse
 import asyncio
+import base64
 import hashlib
 import json
+import re
 import shutil
 import signal
 import subprocess
@@ -67,6 +71,14 @@ COLLECT = """(() => {
   });
   const errors = [...D.querySelectorAll('.shiny-output-error')]
     .filter(shown).map(e => (e.id || '?') + ': ' + e.innerText.slice(0, 200));
+  // a plot shown at other proportions than it was drawn at is stretched
+  D.querySelectorAll('.shiny-plot-output img').forEach(e => {
+    if (!shown(e) || !e.naturalWidth || !e.width
+        || getComputedStyle(e).objectFit === 'contain') return;
+    const k = (e.width / e.height) / (e.naturalWidth / e.naturalHeight);
+    if (k < 0.97 || k > 1.03) errors.push(e.closest('.shiny-plot-output').id + ': drawn at '
+      + e.naturalWidth + 'x' + e.naturalHeight + ', shown at ' + e.width + 'x' + e.height);
+  });
   // surface panels (surfaces.py) are drawn by Plotly from pushed data, not Shiny outputs
   D.querySelectorAll('.surface-panel').forEach(e => {
     if (e.offsetParent === null) return;
@@ -200,17 +212,38 @@ async def download(c, link, folder, timeout=180):
     return f"no file from {link} in {timeout} s"
 
 
-async def drive(url, port, downloads):
+async def type_seed(c, text):
+    """Type `text` in One run's seed box as a person does (keys, then leaving the box), and
+    return the note under it."""
+    await c.js(f"(e => {{e.focus(); e.select()}})({DOC}.getElementById('ps_seed'))")
+    await c.call("Input.insertText", text=text)
+    before = await c.js(f"{DOC}.getElementById('ps_seed_number').innerText")
+    await c.js(f"{DOC}.getElementById('ps_seed').blur()")
+    await idle(c)
+    return before, await c.js(f"{DOC}.getElementById('ps_seed_number').innerText")
+
+
+async def shoot(c, folder, label):
+    """A picture of the whole page, as far down as 3,000 px, in `folder` (numbered in order)."""
+    height = await c.js(f"Math.min(3000, {DOC}.documentElement.scrollHeight)")
+    r = await c.call("Page.captureScreenshot", format="png", captureBeyondViewport=True,
+                     clip=dict(x=0, y=0, width=1440, height=max(1000, height), scale=1))
+    n = len(list(folder.glob("*.png")))
+    name = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
+    (folder / f"{n:02d}-{name}.png").write_bytes(base64.b64decode(r["data"]))
+
+
+async def drive(url, port, downloads, shots=None, only=None):
     # Downloads go to a folder of ours, not to the user's Downloads. The setting holds only
     # while the connection that made it is open, so it stays open for the whole visit.
     ver = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version"))
     async with websockets.connect(ver["webSocketDebuggerUrl"]) as ws:
         await CDP(ws).call("Browser.setDownloadBehavior", behavior="allow",
                            downloadPath=str(downloads))
-        return await visit_all(url, port, downloads)
+        return await visit_all(url, port, downloads, shots, only)
 
 
-async def visit_all(url, port, downloads):
+async def visit_all(url, port, downloads, shots=None, only=None):
     targets = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list"))
     page = next(t for t in targets if t["type"] == "page")
     result = {"outputs": {}, "errors": [], "missing_tabs": []}
@@ -246,6 +279,8 @@ async def visit_all(url, port, downloads):
             return True
 
         for path, subs in TABS:
+            if only and path[-1] != only:
+                continue
             reached = True
             for level, label in enumerate(path):
                 if not await visit(label, top=level == 0):
@@ -254,6 +289,12 @@ async def visit_all(url, port, downloads):
             if not reached:
                 continue
             page = path[-1]
+            if page == "One run":      # a seed is any text, read when the box is left (seeds.py)
+                typing, note = await type_seed(c, "My phrase, 2026")
+                if typing or "This text is the number" not in note:
+                    result["errors"].append(f"[One run] the seed's note: {typing!r}, {note!r}")
+                if (await type_seed(c, "1"))[1]:
+                    result["errors"].append("[One run] a seed that is a number has a note")
             if page in RUN_BUTTONS:
                 button, status = RUN_BUTTONS[page]
                 await c.js(f"{DOC}.getElementById('{button}').click()")
@@ -263,8 +304,11 @@ async def visit_all(url, port, downloads):
                         break
                     await asyncio.sleep(0.5)
                 await idle(c, extra=2)
+            if shots and not subs:
+                await shoot(c, shots, name(path))
             for sub in subs:
-                await visit(sub)
+                if await visit(sub) and shots:
+                    await shoot(c, shots, name((*path, sub)))
             if page == "One run":   # on its Export: the record's database, as offered (DuckDB)
                 t = time.time()
                 f = await download(c, "ps_dl", downloads)
@@ -329,7 +373,11 @@ def main():
     a.add_argument("--port", type=int, default=8855)
     a.add_argument("--site", action="store_true", help="APP_DIR is a Shinylive export")
     a.add_argument("--texts", help="also write every text output's text to this file")
+    a.add_argument("--shots", type=Path, help="also save a picture of every page and view here")
+    a.add_argument("--page", help="visit this page only, for example 'One run'")
     args = a.parse_args()
+    if args.shots:
+        args.shots.mkdir(parents=True, exist_ok=True)
     args.port = free_port(args.port)
     global DOC
     DOC = SITE_DOC if args.site else "document"
@@ -372,7 +420,7 @@ def main():
                 (Path(profile) / "server.log").read_text().splitlines()[-15:]))
             sys.exit(2)
         t0 = time.time()
-        result = asyncio.run(drive(url, cdp_port, downloads))
+        result = asyncio.run(drive(url, cdp_port, downloads, args.shots, args.page))
         result["seconds"] = round(time.time() - t0, 1)
     finally:
         stop(chrome, server)

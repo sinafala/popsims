@@ -1,15 +1,13 @@
-"""The app's server: observation (moved verbatim from app.py's server())."""
+"""The app's server: the Observation page: the HDSS on a forecast run."""
 
 import matplotlib.pyplot as plt
 import numpy as np
-import observation
-import resources
-from rust import demog
+from popsims import observation, projection, resources
+from popsims.rust import demog
 from shiny import reactive, render, req, ui
-from common import (COL_DET, COL_F, COL_M, COL_STO, FEMALE, GREY, MALE, OB_FOUND, constrained,
+from common import (COL_DET, COL_F, COL_M, COL_STO, FEMALE, GREY, MALE, constrained,
                     fmt, grid, html_table, legend_cols, lexis_figure, lexis_layout, link,
-                    narrow, num, observation_refused, plural,
-                    run_person_years)
+                    narrow, num, observation_refused, plural, run_person_years, thousands)
 
 
 def register(input, output, session, ctx):
@@ -21,54 +19,15 @@ def register(input, output, session, ctx):
     stoch = ctx.stoch
     # ---------------------------------------------------------------- observation (HDSS)
 
-    times_cache, obs_cache = {}, {}
-
-    @reactive.calc
-    def ob_settings():
-        lo, hi = input.ob_found() or OB_FOUND
-        rpy = max(1, min(num(input, "ob_rpy"), 12))
-        return rpy, float(input.ob_months() or 3.0), lo / 100.0, hi / 100.0
-
-    def ob_start():
-        d = input.ob_start()
-        return str(d) if d else "2025-01-01"
-
-    def times_for(run):
-        res = stoch()
-        req(run in res["micro"])
-        key = (res["token"], run)
-        if key not in times_cache:
-            if len(times_cache) > 8:
-                times_cache.clear()
-            p = res["params"]
-            horizon = observation.horizon_years(res["counts"][run], p["n"])
-            # the run's own exact times
-            times_cache[key] = dict(
-                times=observation.event_times(res["micro"][run]),
-                micro=res["micro"][run], params=p, last=(res.get("path") or [None])[-1],
-                horizon=horizon)
-        return times_cache[key]
-
     def too_large(run):
         """The note for a run too large to observe here (common.OB_LIMIT_PY), or None."""
         return observation_refused(run_person_years(stoch(), run))
 
-    def observed(run):
+    def allow(run):
         req(too_large(run) is None)       # the note below stands in for every output
-        d = times_for(run)
-        res, st = stoch(), ob_settings()
-        key = (res["token"], run, st)
-        if key not in obs_cache:
-            if len(obs_cache) > 8:
-                obs_cache.clear()
-            r_o = observation.fieldwork_seed(res["seed"], run)
-            with resources.busy("Observing the run with the HDSS", f"forecast run {run + 1}",
-                                show=(run_person_years(res, run) or 0) >= resources.BUSY_OBSERVE_PY):
-                ob = observation.observe(d["times"], d["micro"], d["horizon"], r_o,
-                                         rounds_per_year=st[0], round_months=st[1],
-                                         found=(st[2], st[3]))
-            obs_cache[key] = dict(d, obs=ob)
-        return obs_cache[key]
+
+    observer = projection.Observer(stoch, lambda i: input[i](), allow)
+    observed = observer.observed
 
     # One choice of run for this page and for Export's one-run tables and SPEHR database,
     # which give "what the Observation page's HDSS recorded": each page has a box for it, and
@@ -189,7 +148,7 @@ def register(input, output, session, ctx):
         ]
         ax.set_xlim(w0, w1)
         ax.set_xlabel("Years since the start; shaded = fieldwork" if narrow() else
-                      f"Years since the start ({ob_start()}); shaded = fieldwork")
+                      f"Years since the start ({observer.start()}); shaded = fieldwork")
         ax.set_ylabel("Age")
         ax.set_title(f"Lexis diagram: {k} people from forecast run "
                      f"{cur_run() + 1}")
@@ -210,6 +169,7 @@ def register(input, output, session, ctx):
         ax1.set_ylabel("People")
         ax1.set_title("People living in the area and people under observation")
         ax1.legend(frameon=False, loc="upper left")
+        thousands(ax1)
         ax1.grid(alpha=0.25)
         r = ob["rounds"]
         ax2.plot(r["start_day"] / D, 100 * r["found_rate"], color=GREY, lw=0.8, marker=".",
@@ -220,7 +180,7 @@ def register(input, output, session, ctx):
         ax2.set_ylabel("% found")
         ax2.set_xlabel("Years since the start")
         # the legend sits in a band kept clear under the lines, whatever the share found
-        low = min(100 * ob_settings()[2], np.nanmin(share))
+        low = min(100 * observer.settings()[2], np.nanmin(share))
         ax2.legend(frameon=False, loc="lower left", ncol=2)
         ax2.set_ylim(low - max(4.0, 0.3 * (101 - low)), 101)
         ax2.grid(alpha=0.25)
@@ -267,7 +227,7 @@ def register(input, output, session, ctx):
                  style="font-size:0.85rem"),
             html_table(["", "This run"], rows), class_="mt-2")
 
-    def rate_stairs(ax, ages, n, y, **kw):
+    def rate_stairs(ax, ages, y, **kw):
         e = stair_edges(ages)
         ax.stairs(np.where(np.isfinite(y) & (y > 0), y, np.nan), e, baseline=None, **kw)
 
@@ -278,19 +238,19 @@ def register(input, output, session, ctx):
                               "Estimate them from the exported HDSS record.")
         d, rt = ob_cur(), ob_rates()
         p = d["params"]
-        ages, n = p["ages"], p["n"]
+        ages = p["ages"]
         fig, axes = grid(1, 2, figsize=(10, 4.4), sharey=True)
         for s, ax, name, col in ((FEMALE, axes[0], "Females", COL_F),
                                  (MALE, axes[1], "Males", COL_M)):
-            rate_stairs(ax, ages, n, p["mx"][s], color=COL_DET, lw=2.6,
+            rate_stairs(ax, ages, p["mx"][s], color=COL_DET, lw=2.6,
                         label="Input (first step)" if d["last"] else "Input")
             if d["last"]:
-                rate_stairs(ax, ages, n, d["last"]["mx"][s], color=COL_DET, lw=1.8, ls=":",
+                rate_stairs(ax, ages, d["last"]["mx"][s], color=COL_DET, lw=1.8, ls=":",
                             label="Input (last step)")
-            rate_stairs(ax, ages, n, rt["true"]["mx"][s], color="#9ca3af", lw=1.3, ls="--",
-                        label="Complete history")
-            rate_stairs(ax, ages, n, rt["obs"]["mx"][s], color=col, lw=1.4,
-                        label="Recorded")
+            # the history is drawn over the record, dashed: where they agree both show
+            rate_stairs(ax, ages, rt["true"]["mx"][s], color="#9ca3af", lw=1.3, ls="--",
+                        zorder=3, label="Complete history")
+            rate_stairs(ax, ages, rt["obs"]["mx"][s], color=col, lw=1.8, label="Recorded")
             ax.set_yscale("log")
             ax.set_xlim(0, 105)
             ax.set_title(name)
@@ -331,8 +291,8 @@ def register(input, output, session, ctx):
             ax.stairs(d["last"]["fx"], e, color=COL_DET, lw=1.8, ls=":",
                       label="Input (last step)")
         ax.stairs(np.nan_to_num(rt["true"]["fx"]), e, color="#9ca3af", lw=1.3, ls="--",
-                  label="Complete history")
-        ax.stairs(np.nan_to_num(rt["obs"]["fx"]), e, color=COL_F, lw=1.4,
+                  zorder=3, label="Complete history")
+        ax.stairs(np.nan_to_num(rt["obs"]["fx"]), e, color=COL_F, lw=1.8,
                   label="Recorded")
         ax.set_xlim(10, 55)
         ax.set_xlabel("Mother's age at the birth")
@@ -353,7 +313,7 @@ def register(input, output, session, ctx):
         i = num(input, "ob_pid")
         if not 0 <= i < N:
             return ui.p(f"Person ids in this run go from 0 to {N - 1:,}.", class_="text-muted")
-        start = ob_start()
+        start = observer.start()
         cols, rows = observation.event_history_table(
             {k: v[i:i + 1] for k, v in t.items()},
             {k: v[i:i + 1] for k, v in micro.items()},
@@ -399,7 +359,7 @@ def register(input, output, session, ctx):
 
     @render.ui
     def ob_rounds():
-        cols, rows = observation.rounds_table(ob_cur()["obs"], ob_start())
+        cols, rows = observation.rounds_table(ob_cur()["obs"], observer.start())
         # the chance set for the round beside the share found: one column, "Found rate", was
         # the chance and read as the result (the UI audit, PF-10: 76.6% set in round 0, when
         # 757 of 999, 75.8%, were found)
@@ -416,24 +376,9 @@ def register(input, output, session, ctx):
                                "Departures recorded"], show),
                    class_="scroll-box", style="max-height:560px"))
 
-    ctx.ob_coverage = ob_coverage
     ctx.ob_cur = ob_cur
-    ctx.ob_fx = ob_fx
-    ctx.ob_lexis = ob_lexis
-    ctx.ob_mx = ob_mx
-    ctx.ob_person = ob_person
     ctx.ob_rates = ob_rates
-    ctx.ob_rates_note = ob_rates_note
-    ctx.ob_rounds = ob_rounds
-    ctx.ob_run_ui = ob_run_ui
     ctx.cur_run = cur_run
     ctx.run_select = run_select
-    ctx.ob_settings = ob_settings
-    ctx.ob_start = ob_start
-    ctx.ob_summary = ob_summary
-    ctx.ob_window_ui = ob_window_ui
-    ctx.obs_cache = obs_cache
+    ctx.observer = observer
     ctx.observed = observed
-    ctx.rate_stairs = rate_stairs
-    ctx.times_cache = times_cache
-    ctx.times_for = times_for

@@ -1,20 +1,25 @@
-**New in 1.2.0**
+**New in 1.3.0**
 
-- **Longer SPEHS runs:** SPEHS › One run records up to 200 years in the desktop program (30 in
-  the browser). A run of more than 60 years asks twice first, and starts only if your computer
-  appears to have the memory for it (200 years of one copy of the base population needs about
-  9 GB). A progress bar counts its years, and the program stops a run before the computer runs
-  out of memory.
-- **Larger downloads, where your computer can make them:** a SPEHR database or network past its
-  usual size can still be downloaded in the desktop program, after two warnings.
-- **Settings in JSON, Excel or CSV:** **Save settings** writes any of the three, and **Load
-  settings** reads any of them, edited by hand or not.
-- **Lexis diagrams at 45 degrees:** time and age are drawn to the same scale, so every life is
-  a diagonal.
-- **Progress windows** while large results are computed, and the Help panels in a faint green.
-- **Fixes:** a table longer than an Excel sheet (1,048,575 rows) is no longer offered in Excel
-  (CSV, JSON and text have no limit); the text format writes numbers of a million or more in
-  full; the paper's page references to Clark (2001) are checked against the dissertation.
+- **HIV at the start of a SPEHS run is like the model's own epidemic.** The people infected when
+  a run starts now have the ages, and the times since infection, of the infected people in the
+  model's settled epidemic. Before, too many of them had been infected for a long time, so too
+  many died of AIDS in the first year. **Every SPEHS run with HIV at the start gives somewhat
+  different numbers from 1.2.0 with the same seed**; at the starting settings, for example, life
+  expectancy is lower by less than a year. Runs with no HIV at the start, and Projection &
+  forecast, are unchanged.
+- **A seed can be any text:** a number, a phrase, an email address, or a mix. Whole numbers give
+  the runs they always gave.
+- **popsims from your own programs:** a Python package and a command, `popsims`, run the same
+  simulators as the app and write the same files (see `API.md`).
+- **Clearer SPEHS figures:** each on one axis, with HIV, rates and pyramids on true age axes.
+- **More to download:** every analysis the SPEHS views draw, and the results by year, as CSV or
+  JSON.
+- **Safer large runs:** a forecast whose rates would make the population explode is stopped
+  before it fills the computer's memory, and impossible rates in a file are refused, with the row
+  that is wrong.
+- **A clearer top menu:** the sections' names are larger than the pages' and controls' under them.
+- **Fixes:** two guided examples no longer stop at "…"; settings files keep their "Years of
+  change" when loaded over a shorter projection; settings in Excel or CSV name each control.
 
 **Use it in your browser** (nothing to install): <https://sinafala.github.io/popsims/>
 

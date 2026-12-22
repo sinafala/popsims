@@ -7,7 +7,10 @@ import asyncio
 import pytest
 from shiny.types import SilentException
 
-from common import NUMBERS, guarded, num
+from popsims import seeds
+from common import NUMBERS, guarded, num, seed_text
+
+MY_PHRASE = 309553846804499       # SHA-256 of "my phrase", modulo 10^15
 
 
 class Inputs:
@@ -31,7 +34,30 @@ def test_num_clamps_and_defaults(typed, used):
 def test_every_box_has_a_sensible_range():
     for k, (lo, hi, default, step) in NUMBERS.items():
         assert lo <= default <= hi and step > 0, k
-    assert num(Inputs(seed=-5), "seed") == 0       # a negative seed ended the session
+
+
+@pytest.mark.parametrize("typed", [None, "", "-5", "1.5", "x" * 10_000, "\x00\ud800", "9" * 5000,
+                                   "work@samclark.net", "Zażółć gęślą 日本 🎲", 7])
+def test_any_seed_is_a_number_the_simulators_take(typed):
+    """A negative seed ended the session (2026-12-04); since 2026-12-22 a seed is any text."""
+    t = seed_text(Inputs(seed=typed), "seed")
+    n = seeds.number(typed)
+    assert n == seeds.number(t) == seeds.number(n) and 0 <= n < 10**15    # the number is a seed
+    assert t and len(t) <= seeds.LENGTH and t.isprintable()
+
+
+def test_seeds():
+    n = seeds.number
+    assert [n(s) for s in (None, " ", 7, "7", " 007 ", 7.0, "0", "2147483647")] == \
+        [1, 1, 7, 7, 7, 7, 0, 2147483647]                     # a number is itself
+    assert n("Lusaka 2026") == n("  lusaka\t2026 ") == n("ＬＵＳＡＫＡ 2026")
+    assert len({n(s) for s in ("lusaka 2026", "lusaka 2027", "lusaka2026", "-7", "7.5", 7)}) == 6
+    # fixed for good: a class's phrase must give the same runs in every version
+    assert n("my phrase") == MY_PHRASE
+    assert seeds.rows(7) == [("Random seed", 7)] and seeds.describe("7") == "7"
+    assert seeds.rows("My  phrase") == [("Random seed", "My phrase"),
+                                       ("Random seed, as a number", MY_PHRASE)]
+    assert seeds.run_number("5", 2) == 7 and seeds.run_number(10**15 - 1, 1) == 0
 
 
 def test_guarded_effects_survive_errors_but_not_silence(capsys):
@@ -137,7 +163,7 @@ def test_a_mystery_population_is_named_only_when_revealed():
     year (the Guide's "Reveal" row says so) with its measures."""
     from shiny.testserver import test_server
     import app as App
-    import mystery
+    from popsims import mystery
     from test_guides import _browser_start, _html
 
     name = mystery.mystery_pick("student42")[1]
@@ -167,7 +193,7 @@ def test_the_rates_title_names_no_input_tfr():
 def test_the_record_gives_the_fieldwork_used():
     """Both HDSSs cut a round's fieldwork to the time between rounds. The record gives the
     months used, and the slider's too when it was cut (it gave only the slider's)."""
-    import provenance
+    from popsims import provenance
 
     assert provenance._fieldwork_months(3.0, 2) == [("Fieldwork per round (months)", 3.0)]
     cut = dict(provenance._fieldwork_months(3.0, 12))
@@ -184,7 +210,7 @@ def test_excel_is_refused_a_table_longer_than_a_sheet(monkeypatch):
     place of the button, and the other formats keep it. The limit is lowered here to test."""
     from shiny.testserver import test_server
     import app as App
-    import exporters
+    from popsims import exporters
     from test_guides import _browser_start, _html
 
     monkeypatch.setattr(exporters, "EXCEL_ROWS", 50)

@@ -12,7 +12,7 @@ use pyo3::types::PyDict;
 use crate::convert::*;
 use spehs::addon::{AddOn, Migration};
 use spehs::state::{State, Tables};
-use spehs::{Model, Options, Params, Simulation, Snapshot};
+use spehs::{Model, Options, Params, SeedRule, Simulation, Snapshot};
 
 pyo3::create_exception!(
     spehs,
@@ -25,6 +25,10 @@ pyo3::create_exception!(
 pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(simulate, m)?)?;
     m.add_class::<Run>()?;
+    m.add(
+        "SEED_INCIDENCE",
+        spehs::SEED_INCIDENCE.map(|x| x.to_vec()).to_vec(),
+    )?;
     m.add("Stopped", m.py().get_type::<Stopped>())?;
     Ok(())
 }
@@ -42,6 +46,10 @@ impl From<spehs::Error> for Halt {
         Halt::Engine(e)
     }
 }
+
+/// The highest in-migration rate per person-year. The population would grow 2.7-fold a year at this
+/// rate, and `on_year`, the app's failsafe, is asked only once a year.
+const MAX_IN_RATE: f64 = 1.0;
 
 /// A finished run: the state at its end, the add-on's records, and yearly snapshots.
 #[pyclass(module = "spehs_rs.spehs", frozen)]
@@ -66,13 +74,16 @@ fn err(e: spehs::Error) -> PyErr {
 }
 
 /// `simulate(params_dir, state_dir, t0=1800, model="v0.3", years=15, burnin=0, seed=1, scale=1,
-/// seed_prevalence=0.0, random_incidence=True, background=None, migration=None)`.
+/// seed_prevalence=0.0, random_incidence=True, background=None, migration=None, on_year=None,
+/// seed_rule="epidemic")`.
 ///
 /// - `model`: a version (`v0.0`–`v0.3`); the households add-on (H1, H3) is always on, and
 ///   migration (H2) when `migration` is given.
 /// - `scale`: whole copies of the start population (1–8).
 /// - `burnin`: years run before the record starts; `years`: years recorded.
 /// - `seed_prevalence`: the share of residents aged 15–49 infected at the record's start.
+/// - `seed_rule`: who they are and since when: `"epidemic"`, as in the model's settled epidemic;
+///   `"even"`, at every age alike and evenly over the last 120 months, as until popsims 1.2.0.
 /// - `random_incidence`: random HIV infection from the run's start.
 /// - `background`: `(width, rates)`, annual death rates (2, G) by sex in groups of `width` years,
 ///   replacing the Gwembe table.
@@ -85,7 +96,7 @@ fn err(e: spehs::Error) -> PyErr {
 #[pyfunction]
 #[pyo3(signature = (params_dir, state_dir, t0=1800, model="v0.3", years=15, burnin=0, seed=1,
     scale=1, seed_prevalence=0.0, random_incidence=true, background=None, migration=None,
-    on_year=None))]
+    on_year=None, seed_rule="epidemic"))]
 #[allow(clippy::too_many_arguments)]
 fn simulate(
     py: Python<'_>,
@@ -102,7 +113,13 @@ fn simulate(
     background: Option<(i64, In2<'_>)>,
     migration: Option<(i64, In2<'_>, In2<'_>)>,
     on_year: Option<PyObject>,
+    seed_rule: &str,
 ) -> PyResult<Run> {
+    let seed_rule = match seed_rule {
+        "epidemic" => SeedRule::Epidemic,
+        "even" => SeedRule::Even,
+        _ => return Err(value_error("seed_rule must be \"epidemic\" or \"even\"")),
+    };
     if !(1..=8).contains(&scale) {
         return Err(value_error("scale must be 1 to 8 copies"));
     }
@@ -111,7 +128,13 @@ fn simulate(
     }
     let mut params = Params::load(&params_dir).map_err(err)?;
     if let Some((width, rates)) = background {
-        params.mx = spehs::start::monthly_mx(width, &by_sex(&rates)?);
+        if width < 1 {
+            return Err(value_error("the age groups' width must be at least 1 year"));
+        }
+        let rates = by_sex(&rates)?;
+        mortality_ok(&rates[0])?;
+        mortality_ok(&rates[1])?;
+        params.mx = spehs::start::monthly_mx(width, &rates);
     }
     let with_migration = migration.is_some();
     if let Some((width, out, inr)) = migration {
@@ -121,6 +144,14 @@ fn simulate(
             return Err(value_error(
                 "migration rates must be (2, G) arrays and width ≥ 1",
             ));
+        }
+        rates_ok("out-migration rates", out.iter().flatten())?;
+        rates_ok("in-migration rates", inr.iter().flatten())?;
+        if inr.iter().flatten().any(|&v| v > MAX_IN_RATE) {
+            return Err(value_error(format!(
+                "in-migration rates are per person-year, at most {MAX_IN_RATE}: were these given \
+                 per 1,000?"
+            )));
         }
         params.migration = Some(Migration { width, out, inr });
     }
@@ -143,7 +174,7 @@ fn simulate(
         sim.run(12 * burnin as u64)?;
         let record_start = sim.next_month();
         let seeded = if seed_prevalence > 0.0 {
-            sim.seed_hiv(seed_prevalence, seed)
+            sim.seed_hiv(seed_prevalence, seed, seed_rule)
         } else {
             0
         };
@@ -506,7 +537,7 @@ impl Run {
     }
 
     /// The run as the Python engine's record, computed by the `population` crate (the numpy
-    /// `_build` of `apps/teaching/app/spehs_rust.py` it was ported from is kept in
+    /// `_build` of `apps/teaching/app/popsims/spehs_rust.py` it was ported from is kept in
     /// `apps/teaching/tests/reference/spehs_rust_build.py`): a dict with
     ///
     /// - `P`, `U`, `H`, `G`: dicts of numpy columns in the Python's fields and dtypes, indices

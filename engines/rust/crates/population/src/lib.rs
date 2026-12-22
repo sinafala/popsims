@@ -12,7 +12,7 @@
 //! holds only unions between two people of the run, so a widow of the start population would
 //! otherwise have no marriage at all. The complete history reads it (`spehr::truth`).
 //!
-//! This is the computation of the teaching app's adapter (`apps/teaching/app/spehs_rust.py`,
+//! This is the computation of the teaching app's adapter (`apps/teaching/app/popsims/spehs_rust.py`,
 //! whose module docstring states the mapping and how it differs from the Python engine),
 //! ported exactly from its numpy `_build`. Every array equals the Python's, value for value
 //! (`apps/teaching/tests/test_spehs_adapter_rust.py`, against the Python kept in

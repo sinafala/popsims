@@ -143,7 +143,7 @@ from pathlib import Path
 
 import numpy as np
 
-from rust import spehs_rs
+from popsims.rust import spehs_rs
 
 # ----------------------------------------------------------------------------- where the data are
 
@@ -159,11 +159,11 @@ START = {"v0.0": "access2004/start1800", "v0.1": "access2004/start1800",
 
 
 def _data_dirs():
-    """Engine data folders, in order: a copy inside the app (`app/engine_data/`, for the
-    browser build), then the repository's `engines/data/`."""
-    out = [HERE / "engine_data"]
-    if len(HERE.parents) > 2:
-        out.append(HERE.parents[2] / "engines" / "data")
+    """Engine data folders, in order: the installed package's (`popsims/engine_data/`), the
+    app's (`app/engine_data/`), then the repository's `engines/data/`."""
+    out = [HERE / "engine_data", HERE.parent / "engine_data"]
+    if len(HERE.parents) > 3:
+        out.append(HERE.parents[3] / "engines" / "data")
     return out
 
 
@@ -283,14 +283,15 @@ class RustParams:
     `random_incidence`: the monthly probability (0 when off)."""
 
     def __init__(self, model, params_dir, state_dir, years, burnin, seed, scale,
-                 seed_prevalence, random_incidence, background, migration):
+                 seed_prevalence, random_incidence, background, migration,
+                 seed_rule="epidemic"):
         self.model = model
         self.params_dir, self.state_dir = Path(params_dir), Path(state_dir)
         self.years, self.burnin, self.seed, self.scale = years, burnin, seed, scale
         self.features = [model, "households", "event_times"] + \
             (["migration"] if migration is not None else [])
         self.switches = Switches(self.features)
-        self.seed_prevalence = float(seed_prevalence)
+        self.seed_prevalence, self.seed_rule = float(seed_prevalence), seed_rule
         self.random_incidence = random_incidence_rate(params_dir) if random_incidence else 0.0
         self.random_incidence_from = -float(burnin)
         if background is None:
@@ -329,11 +330,13 @@ if Stopped is None:
 
 def simulate(model="v0.3", years=15, burnin=0, seed=1, scale=1, seed_prevalence=0.0,
              random_incidence=True, background=None, migration=None, params_dir=None,
-             state_dir=None, t0=T0, on_year=None):
+             state_dir=None, t0=T0, on_year=None, seed_rule="epidemic"):
     """Run the Rust engine and return the run as a `RustPopulation`.
 
     model: "v0.0" to "v0.3"; years, burnin: whole years; scale: whole copies (1-8) of the
     start population; seed_prevalence: share of residents 15-49 infected at the record's start;
+    seed_rule: who they are and since when, "epidemic" (as in the model's settled epidemic) or
+    "even" (at every age alike, evenly over the last 10 years, as until popsims 1.2.0);
     background: (width, annual death rates (2, G)); migration: (width, out (2, G), in (2, G))
     rates per person-year. params_dir, state_dir: the engine data (default: the model's
     folders of `PARAMS` and `START` in `data_dir(model)`). on_year: called after each
@@ -354,12 +357,13 @@ def simulate(model="v0.3", years=15, burnin=0, seed=1, scale=1, seed_prevalence=
                                           np.asarray(migration[2], float))
     args = dict(t0=int(t0), model=model, years=years, burnin=burnin, seed=int(seed),
                 scale=scale, seed_prevalence=float(seed_prevalence),
-                random_incidence=bool(random_incidence), background=bg, migration=mig)
+                random_incidence=bool(random_incidence), background=bg, migration=mig,
+                seed_rule=seed_rule)
     if on_year is not None and HAS_ON_YEAR:
         args["on_year"] = on_year
     run = spehs_rs.spehs.simulate(str(params_dir), str(state_dir), **args)
     p = RustParams(model, params_dir, state_dir, years, burnin, int(seed), scale,
-                   seed_prevalence, random_incidence, bg, mig)
+                   seed_prevalence, random_incidence, bg, mig, seed_rule)
     pop = RustPopulation(run, p)
     pop.elapsed = time.time() - wall
     return pop

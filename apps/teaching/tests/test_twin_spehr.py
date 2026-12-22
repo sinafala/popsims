@@ -15,10 +15,10 @@ For runs with migration in, out and none, in 1- and 5-year steps:
 import numpy as np
 import pytest
 
-import observation as O
-import spehs_spehr as RS
+from popsims import observation as O
+from popsims import spehs_spehr as RS
 from params import svd_params
-from rust import demog, spehs_rs
+from popsims.rust import demog, spehs_rs
 from spehs import study
 from test_spehr_analysis import check
 

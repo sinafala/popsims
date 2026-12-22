@@ -42,8 +42,7 @@ import pytest
 from shiny.testserver import test_server
 
 import app as App
-import exporters
-import provenance
+from popsims import exporters, provenance
 from spehs import spehr, study
 from test_coherence import show
 from test_download_records import KEYS, SPEHS, T1
@@ -214,8 +213,8 @@ def number(text):
 
 def shown_rows(html):
     """An html_table's body as lists of cell texts."""
-    return [[c.strip() for c in re.findall(r"<td>(.*?)</td>", r, re.S)]
-            for r in re.findall(r"<tr>(.*?)</tr>", html, re.S) if "<td>" in r]
+    return [[c.strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", r, re.S)]
+            for r in re.findall(r"<tr>(.*?)</tr>", html, re.S) if "<td" in r]
 
 
 def day(text):

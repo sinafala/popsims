@@ -1,5 +1,5 @@
 """Every download says what made it and what its columns mean (the reviews of 2026-12-06;
-app/provenance.py, app/dictionary.py), through the app as a browser uses it:
+app/popsims/provenance.py, app/popsims/dictionary.py), through the app as a browser uses it:
 
 - each download carries the app's version, the date, the seed and its settings, and the
   dictionary of its tables: as `Run_Settings` and `Data_Dictionary` in a workbook, a JSON file
@@ -29,12 +29,11 @@ import pytest
 from shiny.testserver import test_server
 
 import app as App
-import dictionary
-import exporters
+from popsims import dictionary, exporters
 import guide
-import mystery
-import provenance
-import scenarios as SC
+from popsims import mystery, provenance
+from popsims import scenarios as SC
+from popsims import seeds
 from spehs import study
 from test_downloads import download
 from test_guides import _browser_start
@@ -155,9 +154,9 @@ def test_schedules_record_files_and_nudges():
     fx = np.zeros(21, int)
     fx[5] = 3
     made = provenance.schedule_inputs(
-        Inputs(fx_src="upload", fx_file=[{"name": "my fertility.csv"}], mx_src="model",
+        dict(fx_src="upload", fx_file=[{"name": "my fertility.csv"}], mx_src="model",
                s_zm1=-1.5, s_zm2=0.0, s_zm3=0.5, nu_src="upload", nu_file=None,
-               g_out=15.0, g_in=15.0, g_peak=23.0, g_child=0.3, g_ratio=1.0),
+               g_out=15.0, g_in=15.0, g_peak=23.0, g_child=0.3, g_ratio=1.0).get,
         None, {"mx": mx, "fx": fx, "nu": k, "nu_in": k}, 1.06, 5)
     rows = {(g, s): v for g, s, v in provenance.schedule_rows(made, hidden=False)}
     assert rows[("Fertility", "Schedule from")] == "my own file"
@@ -174,8 +173,9 @@ def test_schedules_record_files_and_nudges():
         == "none"
     # a mystery population: the sliders are not read, and nothing is given while it is hidden
     spec, name = mystery.mystery_pick("abc")
-    made = provenance.schedule_inputs(Inputs(code="abc", nu_src="upload", nu_file=None,
-                                             g_out=15.0, g_in=15.0, g_peak=23.0, g_child=0.3, g_ratio=1.0),
+    made = provenance.schedule_inputs(dict(code="abc", nu_src="upload", nu_file=None,
+                                           g_out=15.0, g_in=15.0, g_peak=23.0, g_child=0.3,
+                                           g_ratio=1.0).get,
                                       (spec, name), {"mx": k, "fx": fx, "nu": k, "nu_in": k},
                                       spec["srb"], 1)
     hidden = provenance.schedule_rows(made, hidden=True)
@@ -442,11 +442,12 @@ def test_mystery_population_is_not_given_away():
 
 # ----------------------------------------------------------------------------- SPEHS
 
-SPEHS = dict(ps_seed=7, ps_years=6, ps_scale=1, ps_seedprev=12, ps_outside=2.5, ps_rpy=1,
+# a seed is any text (seeds.py), kept as typed in every record of the settings
+SEED = "a@b.org, <no. 7>; \"été\" 日本"
+SPEHS = dict(ps_seed=SEED, ps_years=6, ps_scale=1, ps_seedprev=12, ps_outside=2.5, ps_rpy=1,
              ps_sero=1,
              ps_consent=75, ps_va=85, ps_start="2020-01-01")
-KEYS = ("episodes", "intervals", "histories", "rates", "event_rates", "hiv_prevalence",
-        "hiv_incidence", "relations", "kin", "partners", "networks")
+KEYS = tuple(study.KEY_TABLES)
 
 
 def spehs(when, period="1", tables=KEYS, databases=True, **more):
@@ -472,11 +473,13 @@ def spehs(when, period="1", tables=KEYS, databases=True, **more):
             out[("db", db, fmt)] = download(ts, "ps_dl")
         if databases:
             # the network has its own button since 2026-12-09 (it was a "format" of the
-            # database: the UI audit, SP-11), and Export has the year-by-year table (D6)
+            # database: the UI audit, SP-11); the year-by-year table is one of Export's tables
             ts.set_inputs(ps_db="observed", ps_fmt="duckdb")
             out[("db", "observed", "graphml")] = download(ts, "ps_net")
-            ts.set_inputs(ps_db="both")
-            out[("yearly", "both")] = download(ts, "ps_ydb")
+            ts.set_inputs(ps_db="both", ps_tab="year_by_year", ps_tfmt="csv")
+            out[("yearly", "both")] = download(ts, "ps_tdl")
+            ts.set_inputs(ps_tfmt="json")
+            out[("yearly", "json")] = download(ts, "ps_tdl")
         assert ts.is_ok, ts.error
         return out
 
@@ -488,7 +491,8 @@ def run():
 
 def spehs_settings(text):
     assert text.startswith(MADE_BY + ": SPEHS: ")
-    assert setting(text, "Random seed") == "7"
+    assert setting(text, "Random seed") == SEED
+    assert setting(text, "Random seed, as a number") == str(seeds.number(SEED))
     assert setting(text, "Years recorded") == "6"
     assert setting(text, "Starting population (copies of the 2,524 people)") == "1"
     assert setting(text, "HIV at the start, ages 15-49 (%; each person by chance)") == "12"
@@ -551,10 +555,10 @@ def test_spehs_person_id_differs_and_person_key_matches(run):
 def test_spehs_year_by_year(run):
     for db, key in (("truth", "yearly_truth"), ("observed", "yearly_observed")):
         fname, blob = run[("yearly", db)]
-        assert fname == f"popsims_spehs_year_by_year_{db}_csv.zip"
+        assert fname == f"popsims_spehs_{db}_year_by_year_csv.zip"
         files = unzip(blob)
-        assert list(files) == [f"popsims_spehs_year_by_year_{db}.csv", "README.txt"]
-        cols = rows(files[f"popsims_spehs_year_by_year_{db}.csv"])[0]
+        assert list(files) == [f"popsims_spehs_{db}_year_by_year.csv", "README.txt"]
+        cols = rows(files[f"popsims_spehs_{db}_year_by_year.csv"])[0]
         described(key, cols)
         assert cols == dictionary.columns(key)
         readme = files["README.txt"].decode()
@@ -562,21 +566,28 @@ def test_spehs_year_by_year(run):
         assert setting(readme, "Periods (AD_Time_Intervals)") == "1 year (always, for this table)"
     # Export's copy (the UI audit, D6): for its database choice, here both, the same two tables
     fname, blob = run[("yearly", "both")]
-    assert fname == "popsims_spehs_year_by_year_both_csv.zip"
+    assert fname == "popsims_spehs_year_by_year_csv.zip"
     files = unzip(blob)
-    assert list(files) == ["popsims_spehs_year_by_year_truth.csv",
-                           "popsims_spehs_year_by_year_observed.csv", "README.txt"]
+    assert sorted(files) == ["README.txt", "popsims_spehs_observed_year_by_year.csv",
+                             "popsims_spehs_truth_year_by_year.csv"]
     for db in ("truth", "observed"):
-        name = f"popsims_spehs_year_by_year_{db}.csv"
+        name = f"popsims_spehs_{db}_year_by_year.csv"
         assert files[name] == unzip(run[("yearly", db)][1])[name], db
-    described("yearly_truth", rows(files["popsims_spehs_year_by_year_truth.csv"])[0])
+    table = rows(files["popsims_spehs_truth_year_by_year.csv"])
+    described("yearly_truth", table[0])
+    # and as JSON: the same headings and numbers, null where the CSV is empty
+    js = json.loads(unzip(run[("yearly", "json")][1])["popsims_spehs_truth_year_by_year.json"])
+    assert [list(r) for r in js] == [table[0]] * (len(table) - 1)
+    for a, b in zip(js, table[1:]):
+        assert all(v is None if t == "" else v == t if isinstance(v, str) else v == float(t)
+                   for v, t in zip(a.values(), b))
 
 
 def test_spehs_databases(run):
     fname, blob = run[("db", "observed", "duckdb")]
     assert fname == "popsims_spehs_observed.duckdb"
     s = table_settings(duck(blob, 'SELECT * FROM "Run_Settings"'))
-    assert s["Made by"] == MADE_BY and s["Random seed"] == "7" and s["Years recorded"] == "6"
+    assert s["Made by"] == MADE_BY and s["Random seed"] == SEED and s["Years recorded"] == "6"
     assert s["Consent to an HIV test (%)"] == "75"
     dic = duck(blob, 'SELECT * FROM "Data_Dictionary"')
     have = {(r[0], r[1]): r[2] for r in dic}
@@ -732,7 +743,8 @@ def test_scenarios_download():
             assert x["births_mean"] == "" and float(x["people_mean"]) > 0
     readme = files["README.txt"].decode()
     assert readme.startswith(MADE_BY + ": Scenarios: ")
-    assert setting(readme, "Seeds (the same for A and B)") == "11, 12"
+    assert setting(readme, "First seed") == "11"
+    assert setting(readme, "Seeds of the runs (the same for A and B)") == "11, 12"
     assert setting(readme, "Runs of each scenario") == "2"
     assert setting(readme, "Years") == "5"
     a, b = readme.index("Scenario A: levers"), readme.index("Scenario B: levers")

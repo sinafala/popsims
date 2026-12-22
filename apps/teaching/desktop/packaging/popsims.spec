@@ -6,7 +6,8 @@
 # POPSIMS_NOTICES, POPSIMS_ICON and POPSIMS_FONTS, and on macOS the signing identity in POPSIMS_SIGN_IDENTITY (empty: unsigned).
 #
 # - The app's modules (apps/teaching/app/*.py) are top-level modules of the program, found on
-#   `pathex` and named in `hiddenimports` (the launcher imports `app` by name at run time).
+#   `pathex` and named in `hiddenimports` (the launcher imports `app` by name at run time);
+#   popsims/ is the package they share with the API.
 # - Their data go beside them, where they look for it: engine_data/ (spehs_rust.py),
 #   spehs/data/spehr/ (the SPEHR metadata, spehs/spehr.py) and www/ (Plotly, common.py; the
 #   paper, guide.py).
@@ -36,11 +37,15 @@ ICON = os.environ.get("POPSIMS_ICON") or None
 SIGN = os.environ.get("POPSIMS_SIGN_IDENTITY") or None
 
 app_modules = sorted(p.stem for p in APP.glob("*.py"))
+# the package the app shares with the API (popsims/); its data files go with it
+app_modules += ["popsims"] + ["popsims." + p.stem for p in sorted((APP / "popsims").glob("*.py"))
+                              if p.stem != "__init__"]
 spehs_modules = ["spehs." + m for m in ("hdss", "history", "output", "population", "spehr",
                                         "spehr_sql", "study")]
 
 datas = []
 datas += [(str(APP / "engine_data"), "engine_data")]
+datas += [(str(p), "popsims") for p in sorted((APP / "popsims").glob("*.json"))]
 datas += [(str(APP / "spehs" / "data" / "spehr"), "spehs/data/spehr")]
 # Plotly, for the 3D views without the internet (vendor/README.md): app/common.py looks in www/
 datas += [(str(DESKTOP / "vendor" / "plotly-2.35.2.min.js"), "www")]

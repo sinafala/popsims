@@ -22,12 +22,12 @@ sys.path[:0] = [str(HERE.parent / "app"), str(HERE.parent / "tests"),
 import numpy as np  # noqa: E402
 
 import episodes_audit as AU  # noqa: E402
-import observation as O  # noqa: E402
-import spehs_hdss  # noqa: E402
-import spehs_rust  # noqa: E402
-import spehs_spehr as RS  # noqa: E402
+from popsims import observation as O  # noqa: E402
+from popsims import spehs_hdss  # noqa: E402
+from popsims import spehs_rust  # noqa: E402
+from popsims import spehs_spehr as RS  # noqa: E402
 from params import svd_params  # noqa: E402
-from rust import demog  # noqa: E402
+from popsims.rust import demog  # noqa: E402
 
 # the SPEHS tab: (years, burn-in, migration rate, fieldwork)
 SPEHS = {

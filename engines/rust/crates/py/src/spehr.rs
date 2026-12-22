@@ -1,6 +1,6 @@
 //! `spehs_rs.spehr`: the `spehr` crate, the SPEHR databases of a SPEHS run (was the app's
 //! `spehs/output.py` `build_truth`, `build_observed` and `rounds_table`, with the tables of
-//! `spehs/spehr.py`). The app's helper `apps/teaching/app/spehs_spehr.py` extracts the run's
+//! `spehs/spehr.py`). The app's helper `apps/teaching/app/popsims/spehs_spehr.py` extracts the run's
 //! arrays (`record`) and returns what the Python returned.
 //!
 //! `analyse` (module `spehr_analysis`) runs the SPEHR analyses in Rust, written from the

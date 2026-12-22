@@ -65,8 +65,9 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[pyfunction]
 fn life_table<'py>(py: Python<'py>, mx: In1<'py>, n: f64) -> PyResult<Bound<'py, PyDict>> {
     let mx = vec1(&mx);
-    if mx.len() < 2 {
-        return Err(value_error("a life table needs at least two age groups"));
+    mortality_ok(&mx)?;
+    if !(n.is_finite() && n > 0.0) {
+        return Err(value_error("the age groups' width must be positive"));
     }
     lt_dict(py, demog::life_table(&mx, n))
 }
@@ -79,8 +80,11 @@ fn survival_ratios<'py>(
     n: f64,
 ) -> PyResult<(Bound<'py, PyArray1<f64>>, f64)> {
     let table = lt_from_dict(lt)?;
-    if table.big_lx.len() < 2 {
-        return Err(value_error("survival ratios need at least two age groups"));
+    let g = table.big_lx.len();
+    if g < 2 || table.tx.len() != g || table.lx.len() != g {
+        return Err(value_error(
+            "survival ratios need Lx, Tx and lx of one length, at least two age groups",
+        ));
     }
     let (s, b) = demog::survival_ratios(&table, n);
     Ok((arr1(py, s), b))
@@ -119,6 +123,7 @@ fn group_mx<'py>(
     n: usize,
 ) -> PyResult<Bound<'py, PyArray1<f64>>> {
     let single = single_ages(&single)?;
+    mortality_ok(&single)?;
     Ok(arr1(py, demog::ages::group_mx(&single, width(n)?)))
 }
 
@@ -147,6 +152,10 @@ fn single_year<'py>(
     if ages.len() != values.len() {
         return Err(value_error("ages and values differ in length"));
     }
+    finite("ages", &ages)?;
+    if ages.windows(2).any(|w| w[1] <= w[0]) {
+        return Err(value_error("ages must increase"));
+    }
     Ok(arr1(py, demog::ages::single_year(&ages, &values)))
 }
 
@@ -168,6 +177,7 @@ fn svd_mx<'py>(py: Python<'py>, z: In1<'py>, n: usize) -> PyResult<Bound<'py, Py
 
 fn three(z: &In1) -> PyResult<[f64; 3]> {
     let v = vec1(z);
+    finite("weights", &v)?;
     v.try_into()
         .map_err(|_| value_error("expected three weights"))
 }
@@ -188,6 +198,8 @@ fn svd_fx(
     z3: f64,
     n: usize,
 ) -> PyResult<Bound<'_, PyArray1<f64>>> {
+    rates_ok("the total fertility rate", &[tfr])?;
+    finite("weights", &[z2, z3])?;
     Ok(arr1(py, demog::svd::fx_groups(tfr, z2, z3, width(n)?)))
 }
 
@@ -352,6 +364,7 @@ fn project<'py>(
     if k0.iter().any(|r| r.len() != sch.groups()) {
         return Err(value_error("K0 must have one count per age group"));
     }
+    rates_ok("starting counts", k0.iter().flatten())?;
     let pr = match &inp {
         Inputs::Same(sch) => demog::ccpm::project(sch, &k0, steps),
         Inputs::ByStep(path) => demog::ccpm::project_path(path, &k0),
@@ -578,6 +591,17 @@ fn run_replicates<'py>(
         .any(|&v| v < 0.0 || v.fract() != 0.0 || !v.is_finite())
     {
         return Err(value_error("K0 must hold whole, non-negative counts"));
+    }
+    if reps > MAX_REPS {
+        return Err(value_error(format!(
+            "at most {MAX_REPS} replicates, got {reps}"
+        )));
+    }
+    let start: f64 = k0.iter().flatten().sum();
+    if start > max_alive as f64 {
+        return Err(value_error(format!(
+            "K0 holds {start} people; a run holds at most {max_alive} (max_alive)"
+        )));
     }
     let k0: [Vec<u64>; 2] = [FEMALE, MALE].map(|s| k0[s].iter().map(|&v| v as u64).collect());
     let runs = py.allow_threads(|| match &inp {

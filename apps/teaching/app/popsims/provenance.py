@@ -25,14 +25,13 @@ import textwrap
 
 import numpy as np
 
-import dictionary
-import exporters
-from common import LABELS5
+from popsims import dictionary, exporters, seeds
+from popsims.base import LABELS5
 
 APP = "popsims"
 # the release this code belongs to: the same as the desktop program's
 # (desktop/src/popsims_desktop/__init__.py; tests/test_download_records.py keeps them equal)
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 SETTINGS_TABLE, DICTIONARY_TABLE, README = "Run_Settings", "Data_Dictionary", "README.txt"
 WIDTH = 100
@@ -90,19 +89,15 @@ def _clicks(k, by_sex=True):
     return "; ".join(out) or "none"
 
 
-def _file(input, prefix):
-    files = input[f"{prefix}_file"]()
+def _file(v, prefix):
+    files = v(f"{prefix}_file")
     return files[0]["name"] if files else "(no file)"
 
 
-ALL_KINDS = ("fertility", "mortality", "migration")
-
-
-def schedule_inputs(input, mystery, nudges, srb, n, kinds=ALL_KINDS, series=None):
-    """What made Projection & forecast's input schedules in `kinds`, read from the inputs as
-    the server reads them (srv_core: `fert_model`, `mort_at`, `mig_at`, `params`), so it reads
-    only the inputs those schedules depend on. `mystery`: `mystery_spec()`; `nudges`: the click
-    counts as arrays (mx, fx, nu, nu_in); `srb`: the sex ratio at birth in use (fertility);
+def schedule_inputs(v, mystery, nudges, srb, n, series=None):
+    """What made Projection & forecast's input schedules, read by `v(id)` as projection.Model
+    reads them. `mystery`: `mystery_spec()`; `nudges`: the click counts
+    as arrays (mx, fx, nu, nu_in); `srb`: the sex ratio at birth in use (fertility);
     `n`: the width in years of the schedules' age groups.
 
     Inputs that change over the projection (paths.py): `series`, {page: rows} for the pages
@@ -115,47 +110,42 @@ def schedule_inputs(input, mystery, nudges, srb, n, kinds=ALL_KINDS, series=None
     out = {"mystery": None}
     series = series or {}
 
-    def v(i):
-        return float(input[i]())
-
     if mystery:
         spec, name = mystery
-        out["mystery"] = {"code": input.code() or "demo", "name": name, "spec": dict(spec)}
+        out["mystery"] = {"code": v("code") or "demo", "name": name, "spec": dict(spec)}
         for k in ("fertility", "mortality"):
-            if k in kinds:
-                out[k] = [("Schedule from", "the mystery population")]
+            out[k] = [("Schedule from", "the mystery population")]
     else:
-        if "fertility" in kinds:
-            if input.fx_src() == "upload" and input.fx_file():
-                fert = [("Schedule from", "my own file"), ("File", _file(input, "fx"))]
-            else:
-                fert = [("Schedule from", "model (sliders)"),
-                        ("Total fertility rate (level)", float(input.s_tfr())),
-                        ("Timing", float(input.s_zf2())),
-                        ("Spread", float(input.s_zf3()))]
-            out["fertility"] = fert + series.get("fx", []) + [
-                ("Sex ratio at birth (males per female)", float(srb)),
-                ("Nudges (clicks; each 0.01 births per woman-year)",
-                 _clicks(nudges["fx"], by_sex=False))]
-        if input.mx_src() == "upload" and input.mx_file():
-            mort = [("Schedule from", "my own file"), ("File", _file(input, "mx"))]
+        if v("fx_src") == "upload" and v("fx_file"):
+            fert = [("Schedule from", "my own file"), ("File", _file(v, "fx"))]
+        else:
+            fert = [("Schedule from", "model (sliders)"),
+                    ("Total fertility rate (level)", float(v("s_tfr"))),
+                    ("Timing", float(v("s_zf2"))),
+                    ("Spread", float(v("s_zf3")))]
+        out["fertility"] = fert + series.get("fx", []) + [
+            ("Sex ratio at birth (males per female)", float(srb)),
+            ("Nudges (clicks; each 0.01 births per woman-year)",
+             _clicks(nudges["fx"], by_sex=False))]
+        if v("mx_src") == "upload" and v("mx_file"):
+            mort = [("Schedule from", "my own file"), ("File", _file(v, "mx"))]
         else:
             mort = [("Schedule from", "model (sliders)"),
-                    ("Level", v("s_zm1")),
-                    ("Child vs. adult", v("s_zm2")),
-                    ("Young adult vs. old age", v("s_zm3"))]
+                    ("Level", float(v("s_zm1"))),
+                    ("Child vs. adult", float(v("s_zm2"))),
+                    ("Young adult vs. old age", float(v("s_zm3")))]
             mort += series.get("mx", [])
         out["mortality"] = mort + [("Nudges (clicks; each x1.1 or /1.1)",
                                     _clicks(nudges["mx"]))]
-    if input.nu_src() == "upload" and input.nu_file():
-        mig = [("Schedule from", "my own file"), ("File", _file(input, "nu"))]
+    if v("nu_src") == "upload" and v("nu_file"):
+        mig = [("Schedule from", "my own file"), ("File", _file(v, "nu"))]
     else:
         mig = [("Schedule from", "model (sliders)"),
-               ("Peak out-migration rate (per 1,000 per year)", v("g_out")),
-               ("Peak in-migration rate (per 1,000 residents per year)", v("g_in")),
-               ("Age at the labour-migration peak", float(input.g_peak())),
-               ("Child migration at birth (relative to the peak)", float(input.g_child())),
-               ("Female rate as a share of the male rate", float(input.g_ratio()))]
+               ("Peak out-migration rate (per 1,000 per year)", float(v("g_out"))),
+               ("Peak in-migration rate (per 1,000 residents per year)", float(v("g_in"))),
+               ("Age at the labour-migration peak", float(v("g_peak"))),
+               ("Child migration at birth (relative to the peak)", float(v("g_child"))),
+               ("Female rate as a share of the male rate", float(v("g_ratio")))]
         mig += series.get("nu", [])
     out["migration"] = mig + [
         ("Age groups of the rates (years)", int(n)),
@@ -210,7 +200,7 @@ def projection_rows(made, hidden, n, steps, n0, init, suffix=""):
 
 def runs_rows(reps, seed, run=None):
     """The stochastic runs' settings; `run` (from 0) for a one-run table."""
-    rows = [("Number of forecast runs", int(reps)), ("Random seed", int(seed))]
+    rows = [("Number of forecast runs", int(reps)), *seeds.rows(seed)]
     if run is not None:
         rows.append(("Run in this file", int(run) + 1))
     return _rows("Forecast runs", rows)
@@ -261,7 +251,7 @@ def spehs_rows(pop, group="SPEHS run"):
     rows = _rows(group, [
         ("Starting population (copies of the 2,524 people)", int(p.scale)),
         ("Years recorded", int(p.years)),
-        ("Random seed", int(p.seed)),
+        *seeds.rows(getattr(pop, "seed_text", p.seed)),
         ("HIV at the start, ages 15-49 (%; each person by chance)", 100.0 * p.seed_prevalence),
         # in the slider's unit, which is a scenario's lever's too
         ("Infection from outside (per 10,000 a month, ages 15-48)",

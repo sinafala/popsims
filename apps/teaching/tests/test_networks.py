@@ -14,7 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 import networks  # noqa: E402
-import spehs_spehr as RS  # noqa: E402
+from popsims import spehs_spehr as RS  # noqa: E402
 from spehs import spehr  # noqa: E402
 from test_spehr_analysis import edge_cases  # noqa: E402
 

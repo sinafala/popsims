@@ -6,6 +6,7 @@ A_Time_Age_Mothers) come from the Rust analyses with 1-year periods and 5-year a
 module only sums their cells and draws."""
 
 import numpy as np
+from matplotlib.ticker import MaxNLocator
 
 COL_F, COL_M, GREY = "#c2410c", "#1d4ed8", "#6b7280"
 COL_TRUE, COL_REC = "#111827", "#2563eb"
@@ -43,23 +44,34 @@ def pyramid_counts(A, year):
     return groups, out["Female"], out["Male"]
 
 
+def two_sided(ax, xlabel="People", lim=None):
+    """Finish a pyramid's axes: age in years up the side, plain counts either way from zero,
+    and the two sides named."""
+    ax.set_yticks(np.arange(0, 101, 10))
+    ax.tick_params(labelsize=8)
+    ax.set_ylabel("Age")
+    lim = lim or max(1.0, max(abs(v) for v in ax.get_xlim()))
+    ticks = [t for t in MaxNLocator(nbins=6, integer=True).tick_values(-lim, lim)
+             if abs(t) <= lim]
+    ax.set_xticks(ticks, [f"{abs(int(t)):,}" for t in ticks])
+    ax.set_xlim(-lim, lim)
+    ax.set_xlabel(xlabel)
+    ax.axvline(0, color=GREY, lw=0.6)
+    for x, ha, name in ((0.02, "left", "Men"), (0.98, "right", "Women")):
+        ax.text(x, 0.97, name, transform=ax.transAxes, va="top", ha=ha, fontsize=9)
+
+
 def draw_pyramid(ax, A, year, title, xmax=None):
     """Women to the right, men to the left, by 5-year age group."""
     groups, w, m = pyramid_counts(A, year)
     n = w.sum() + m.sum()
-    y = np.arange(len(groups))
-    ax.barh(y, -m, color=COL_M, height=0.85, label="Men")
-    ax.barh(y, w, color=COL_F, height=0.85, label="Women")
-    step, start = 4, starts(A)
-    ax.set_yticks(y[::step], [f"{start[g]:.0f}" for g in groups][::step], fontsize=8)
-    ax.set_ylabel("Age")
+    start = starts(A)
+    y = np.array([start[g] for g in groups]) + 2.5        # each bar spans its five years of age
+    ax.barh(y, -m, color=COL_M, height=4.3)
+    ax.barh(y, w, color=COL_F, height=4.3)
     lim = xmax or max(1.0, float(max(w.max(initial=0), m.max(initial=0)))) * 1.05
-    ax.set_xlim(-lim, lim)
-    ticks = ax.get_xticks()
-    ax.set_xticks(ticks, [f"{abs(int(t)):,}" for t in ticks], fontsize=8)
-    ax.set_xlim(-lim, lim)
-    ax.set_xlabel("People")
-    ax.axvline(0, color=GREY, lw=0.6)
+    two_sided(ax, lim=lim)
+    ax.set_ylim(0, 105)
     ax.set_title(f"{title}\n{int(n):,} people on 1 January {year}", fontsize=10)
     if not n:
         ax.text(0.5, 0.5, "No one recorded yet: the HDSS's first round\nhas not reached anyone",

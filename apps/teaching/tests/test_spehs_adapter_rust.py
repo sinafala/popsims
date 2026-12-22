@@ -15,9 +15,9 @@ import types
 import numpy as np
 import pytest
 
-import spehs_rust as SR
+from popsims import spehs_rust as SR
 import spehs_rust_build as REF          # tests/reference
-from rust import demog
+from popsims.rust import demog
 
 OUT, INR = demog.migration_rates(20, 16, 23, 0.3, 1.0, 5)
 MIG = (5, OUT, INR)

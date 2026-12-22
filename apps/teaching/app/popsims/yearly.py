@@ -10,6 +10,8 @@ record, for the complete history and for what the HDSS recorded.
 
 This module only sums the analyses' cells by period and formats them."""
 
+import json as _json
+
 import numpy as np
 
 # (key, heading, format): the columns of each table, in order
@@ -144,16 +146,29 @@ def plain_heading(h):
     return h.replace("–", "-").replace("‰", "per 1,000")
 
 
+def _plain(v, f):
+    """A value as the downloads write it: a plain number, empty where there is none."""
+    if f == "s":
+        return str(v)
+    if v is None or not np.isfinite(v):
+        return ""
+    return str(int(round(v))) if f == "n" else f"{v:.{max(int(f[1]), 3)}f}"
+
+
+def json(table, columns):
+    """The table as JSON text: an array of rows, with the CSV's headings and numbers (null
+    where there is no value)."""
+    def value(v, f):
+        p = _plain(v, f)
+        return p if f == "s" else None if p == "" else float(p) if "." in p else int(p)
+    return _json.dumps([{plain_heading(h): value(table[k][i], f) for k, h, f in columns}
+                        for i in range(len(table["year"]))], ensure_ascii=False)
+
+
 def csv(table, columns):
     """The table as CSV text: plain numbers, empty where there is no value; headings in plain
     ASCII (`plain_heading`)."""
-    def plain(v, f):
-        if f == "s":
-            return str(v)
-        if v is None or not np.isfinite(v):
-            return ""
-        return str(int(round(v))) if f == "n" else f"{v:.{max(int(f[1]), 3)}f}"
     lines = [",".join(f'"{plain_heading(h)}"' for _, h, _ in columns)]
     for i in range(len(table["year"])):
-        lines.append(",".join(plain(table[k][i], f) for k, _, f in columns))
+        lines.append(",".join(_plain(table[k][i], f) for k, _, f in columns))
     return "\n".join(lines) + "\n"

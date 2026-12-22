@@ -11,7 +11,7 @@ import platform
 import sys
 from pathlib import Path
 
-import provenance
+from popsims import provenance
 from common import IN_BROWSER, PAPER_TITLE, PAPER_URL, PLOTLY_FILE, REPOSITORY
 
 NAME = "Samuel J. Clark"

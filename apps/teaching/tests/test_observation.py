@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
-import observation as O
+from popsims import observation as O
 from params import svd_params
-from rust import demog
+from popsims.rust import demog
 
 BORN, DIED, EMIGRATED, IMMIGRATED = demog.BORN, demog.DIED, demog.EMIGRATED, demog.IMMIGRATED
 

@@ -11,7 +11,7 @@ import sys
 import zipfile
 
 if sys.platform == "emscripten":
-    _here = os.path.dirname(os.path.abspath(__file__))
+    _here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))    # the app's folder
     _wheels = sorted(glob.glob(os.path.join(_here, "wheels", "spehs_rs-*.whl")))
     if _wheels:
         _target = "/tmp/spehs_rs_wheel"
@@ -20,6 +20,6 @@ if sys.platform == "emscripten":
 
 import spehs_rs  # noqa: E402
 
-# One submodule per crate: `from rust import demog`, then demog.project(...), and so on.
+# One submodule per crate: `from popsims.rust import demog`, then demog.project(...), and so on.
 demog = spehs_rs.demog
 hdss = spehs_rs.hdss

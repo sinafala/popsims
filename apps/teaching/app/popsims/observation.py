@@ -32,7 +32,7 @@ turns its results into tables. observe() takes the integer seed fieldwork_seed(s
 
 import numpy as np
 
-from rust import demog, hdss, spehs_rs
+from popsims.rust import demog, hdss, spehs_rs
 
 ALIVE, BORN, DIED, EMIGRATED = demog.ALIVE, demog.BORN, demog.DIED, demog.EMIGRATED
 FEMALE, IMMIGRATED, INITIAL = demog.FEMALE, demog.IMMIGRATED, demog.INITIAL

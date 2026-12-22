@@ -38,7 +38,7 @@ def _described():
 
 
 def _source():
-    return "\n".join(p.read_text(encoding="utf-8") for p in sorted(APP.glob("*.py"))
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted([*APP.glob("*.py"), *APP.glob("popsims/*.py")])
                      if not p.name.startswith("guide"))
 
 
@@ -90,9 +90,10 @@ def test_controls_take_their_names_and_values_from_the_app():
                 name = c.label.split(" (of the database)")[0]
                 assert f'"{name}"' in src, (i, name)
         elif inp.label:
-            # the app's own (a hidden text box, the knots of a curve, has the Guide's words for
-            # its values)
-            assert c.label is None and (c.values is None or inp.kind == "text"), i
+            # the app's own; the Guide's words for the values of a text box, and of a choice too
+            # long to list
+            assert c.label is None and (c.values is None or inp.kind == "text"
+                                        or len(inp.choices) > 12), i
         else:
             assert c.label, i                                   # the app shows no label
         assert gp.label(i, PAGE) and c.what.endswith((".", ")")), i

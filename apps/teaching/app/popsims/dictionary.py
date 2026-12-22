@@ -9,8 +9,8 @@ The text is plain ASCII, so that it reads the same in Excel, R and any text edit
 
 from typing import NamedTuple
 
-import scenarios as SC
-import yearly
+from popsims import scenarios as SC
+from popsims import yearly
 
 
 _PLAIN = str.maketrans({"×": "x", "–": "-", "−": "-", "…": "...", "‰": "per 1,000", "≥": ">=",

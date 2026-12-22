@@ -5,7 +5,7 @@
 //! (`docs/design/app-rust.md`, step 5). And the SPEHS tab's household HDSS, observing a run's
 //! record of people, households and moves ([`households`]; `docs/design/spehs-tab-rust.md`).
 //!
-//! | Module | What | Was (`apps/teaching/app/observation.py`) |
+//! | Module | What | Was (`apps/teaching/app/popsims/observation.py`) |
 //! |---|---|---|
 //! | [`dates`] | Exact times of births, arrivals, deaths and departures: the run's own (`demog::stochastic`) | `event_times` |
 //! | [`fieldwork`] | Rounds of visits: who is found, enrolled, registered from birth; deaths recorded | `observe` |

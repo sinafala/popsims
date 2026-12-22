@@ -21,6 +21,57 @@ pub fn value_error(msg: impl Into<String>) -> PyErr {
     PyValueError::new_err(msg.into())
 }
 
+/// The most steps a projection or a forecast may take, far beyond any use: a mistaken number
+/// must raise an error, not fill the computer's memory.
+pub const MAX_STEPS: usize = 10_000;
+/// The most replicates of a forecast.
+pub const MAX_REPS: usize = 100_000;
+
+/// An error unless every value is finite (`what` names them).
+pub fn finite<'a>(what: &str, values: impl IntoIterator<Item = &'a f64>) -> PyResult<()> {
+    if values.into_iter().all(|v| v.is_finite()) {
+        Ok(())
+    } else {
+        Err(value_error(format!("{what} must be finite numbers")))
+    }
+}
+
+/// An error unless every value is finite and not negative (`what` names them).
+pub fn rates_ok<'a>(what: &str, values: impl IntoIterator<Item = &'a f64>) -> PyResult<()> {
+    if values.into_iter().all(|v| v.is_finite() && *v >= 0.0) {
+        Ok(())
+    } else {
+        Err(value_error(format!(
+            "{what} must be finite and not negative"
+        )))
+    }
+}
+
+/// An error unless `mx` are death rates a life table can be made of: at least two groups, finite,
+/// not negative, and positive in the last (open) group.
+pub fn mortality_ok(mx: &[f64]) -> PyResult<()> {
+    if mx.len() < 2 {
+        return Err(value_error("a life table needs at least two age groups"));
+    }
+    rates_ok("death rates", mx)?;
+    if mx[mx.len() - 1] <= 0.0 {
+        return Err(value_error(
+            "the open age group's death rate must be positive",
+        ));
+    }
+    Ok(())
+}
+
+/// An error if `steps` is more than [`MAX_STEPS`].
+pub fn steps_ok(steps: usize) -> PyResult<()> {
+    if steps > MAX_STEPS {
+        return Err(value_error(format!(
+            "at most {MAX_STEPS} steps, got {steps}"
+        )));
+    }
+    Ok(())
+}
+
 /// `d[key]`, or a `KeyError`.
 pub fn get<'py>(d: &Bound<'py, PyDict>, key: &str) -> PyResult<Bound<'py, PyAny>> {
     d.get_item(key)?
@@ -174,6 +225,15 @@ pub fn schedules(params: &Bound<'_, PyDict>) -> PyResult<demog::Schedules> {
             "schedules must have {g} age groups for width {n}"
         )));
     }
+    mortality_ok(&mx[0])?;
+    mortality_ok(&mx[1])?;
+    rates_ok("fertility rates", &fx)?;
+    if !(srb.is_finite() && srb > 0.0) {
+        return Err(value_error("the sex ratio at birth must be positive"));
+    }
+    if let Some(nu) = &nu {
+        finite("migration rates", nu.iter().flatten())?;
+    }
     Ok(demog::Schedules { n, mx, fx, srb, nu })
 }
 
@@ -199,6 +259,7 @@ impl Inputs {
 /// step) or a list of `steps` parameter dicts (the schedules of each step, all of one width).
 /// A dict that is the same Python object as the one before it is not read again.
 pub fn inputs(params: &Bound<'_, PyAny>, steps: usize) -> PyResult<Inputs> {
+    steps_ok(steps)?;
     if let Ok(d) = params.downcast::<PyDict>() {
         return Ok(Inputs::Same(schedules(d)?));
     }

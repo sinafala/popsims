@@ -18,9 +18,9 @@ the app does not have."""
 
 from dataclasses import dataclass
 
-import paths
+from popsims import paths
 import spehs_inputs
-from common import PF, PS, where
+from common import PS, where
 
 
 @dataclass(frozen=True)
@@ -45,7 +45,6 @@ class View:
     controls: tuple = ()
 
 
-_OBS = where(PF, "Observation")
 _BUTTON = "A button"
 
 
@@ -90,8 +89,10 @@ CONTROLS = {
                     "momentum does."),
     "reps": Control("How many times the forecast is run. With 2 or more, Results draws their "
                     "mean; with 10 or more, the band of the middle 90% of runs."),
-    "seed": Control("The start of the forecast's random numbers. The same seed and settings "
-                    "give the same runs."),
+    "seed": Control("The start of the forecast's random numbers: a number or any text, such "
+                    "as a phrase or an email address. The same seed and settings give the "
+                    "same runs. A text's number is shown under the box.",
+                    values="Any text; starts at 1"),
     "auto": Control("On: the forecast runs again after every change. Off: it runs only when "
                     "you press the button, and a yellow note says when its results are older "
                     "than the inputs (useful with large populations, where a run takes a "
@@ -257,12 +258,17 @@ CONTROLS = {
                         "up to 200 years in the desktop program (more than 60 only after two "
                         "warnings, and only if the computer appears able to hold the run), up "
                         "to 30 in the browser."),
-    "ps_seed": Control("The start of the simulation's random numbers. The fieldwork has "
-                       "random numbers of its own, made from this seed."),
+    "ps_seed": Control("The start of the simulation's random numbers: a number or any text, "
+                       "such as a phrase or an email address. The fieldwork has random "
+                       "numbers of its own, made from this seed.",
+                       values="Any text; starts at 1"),
     "ps_seedprev": Control("The percentage of residents aged 15–49 who are HIV-positive when "
                            "the record starts. Each is infected by chance with this "
-                           "probability, so the share that results is close to it, not equal. "
-                           "They have been infected for 1 to 120 months. 0 starts with no HIV. "
+                           "probability on average, so the share that results is close to it, "
+                           "not equal. Who they are, by sex and age, and how long they have been "
+                           "infected are like the infected people of the model's own epidemic "
+                           "once it has settled: few teenagers, most people in their late 20s "
+                           "and 30s, infected for about 4 years on average. 0 starts with no HIV. "
                            "The same setting as a scenario's lever on Scenarios."),
     "ps_outside": Control("The monthly probability of infection from outside the population, "
                           "per 10,000 people aged 15–48 who are not infected (the model's is "
@@ -347,8 +353,11 @@ CONTROLS = {
     "ps_db": Control("Which database every download of the view takes: the HDSS record, "
                      "the complete history, or both (a zip of the two)."),
     "ps_fmt": Control("The whole database's form."),
-    "ps_tab": Control("One analysis table to download on its own, from the database chosen "
-                      "above, with the periods and age groups of the sidebar."),
+    "ps_tab": Control("One table to download on its own, from the database chosen above: an "
+                      "analysis, with the periods and age groups of the sidebar, or "
+                      "Overview's year-by-year table.",
+                      values="The year-by-year table, and each analysis the views draw. "
+                             "Starts at: each life cut at every event"),
     "ps_tfmt": Control("The table's form (in a zip with a README.txt)."),
     # ------------------------------------------------- SPEHS: Scenarios
     "sc_run": Control("Runs scenario A, then scenario B, each the number of times set below; a "
@@ -358,10 +367,12 @@ CONTROLS = {
                         "population."),
     "sc_reps": Control("How many times each scenario is run. More runs narrow the bands of "
                        "chance and take longer."),
-    "sc_seed": Control("Run 1 of A and of B uses this seed, run 2 the next, and so on. So run "
+    "sc_seed": Control("A number or any text. Run 1 of A and of B uses this seed, run 2 the "
+                       "next number, and so on. So run "
                        "k of A and run k of B start with the same people and households "
                        "(and, where HIV at the start is the same, the same infections), "
-                       "and differ only by the levers."),
+                       "and differ only by the levers.",
+                       values="Any text; starts at 1"),
     # ------------------------------------------------- SPEHS: Mortality & migration inputs
     "sm_src": Control("Where the background death rates of every SPEHS run (One run's and both "
                       "scenarios') come from: the **Gwembe table**, the model's own, in its age "
@@ -599,11 +610,11 @@ VIEWS = {
     ),
     "ps_tabs": (
         View("Overview",
-             "Six panels by calendar year: people in the area and away; households and "
-             "their mean size; women 15–49 married and adults 15–49 in an affair; married men "
-             "with two or more wives; HIV prevalence at 15–49, the complete history (grey dashed) beside "
-             "the serosurvey's share positive among those tested (blue dots); and births, "
-             "deaths and HIV infections a year. Under them: the population at the start and "
+             "Six panels by calendar year, each from zero: people in the area and away; "
+             "households; births, deaths and HIV infections a year; births and deaths per "
+             "1,000 person-years; women 15–49 married and adults 15–49 in an affair; and HIV "
+             "prevalence at 15–49, the complete history (grey dashed) beside the serosurvey's "
+             "share positive among those tested (blue dots). Under them: the population at the start and "
              "the end, the events of the whole record (births, pregnancy losses, deaths and "
              "those from AIDS, marriages, separations, affairs, infections, moves out and "
              "in), and the **year-by-year table** with its download.", ("ps_ytab",)),
@@ -614,11 +625,10 @@ VIEWS = {
              "their mother, and the share whose mother has died. On 1 January of the first "
              "year the HDSS has seen nobody, so its first pyramid is empty.", ("ps_syear",)),
         View("Partnerships",
-             "At the end of the run, from the complete history: the shares married and in an "
-             "affair by age and sex; married men by number of wives; households by size (a count "
-             "of households, where Structure counts people by their household's size); and "
-             "how long the marriages and affairs that ended by separation had lasted (60 "
-             "months or more in the last bar). Then, "
+             "From the complete history: the share of women and men in an affair by age, and "
+             "married men by number of wives, at the end of the run; and how long the marriages "
+             "and affairs that ended by separation had lasted (60 months or more in the last "
+             "step). Then, "
              "complete history beside record: the proportion married by age on 1 January of the year "
              "chosen, against the Gwembe sample of 1957–95 (black bars); and by year the "
              "share of women 15–49 married, polygyny, the singulate mean age at marriage "
@@ -672,9 +682,9 @@ VIEWS = {
              "and done."),
         View("Export",
              "Three things to know first (how to link the two databases, births counted for "
-             "both parents, the empty first period); then one choice of database for four "
-             "downloads: the whole SPEHR database, one analysis table, the year-by-year table "
-             "and the network. Under them, the rows of each database and what the files hold; "
+             "both parents, the empty first period); then one choice of database for three "
+             "downloads: the whole SPEHR database, one table (any analysis the views draw, or "
+             "Overview's year-by-year table) and the network. Under them, the rows of each database and what the files hold; "
              "what else the databases hold is folded.", ("ps_db", "ps_fmt", "ps_tab", "ps_tfmt")),
     ),
     "sc_tabs": (
@@ -731,9 +741,8 @@ DOWNLOADS = {
          "DuckDB file, JSON or a zip of CSV tables: the schema's own tables and every analysis "
          "table for the sidebar's periods and age groups."),
         (_view("One run", "Export"), "Download table",
-         "One analysis table on its own, as CSV or JSON."),
-        (_view("One run", "Export"), "Download year by year (CSV, in a zip)",
-         "Overview's year-by-year table, for the database chosen (both: two CSVs)."),
+         "One table on its own, as CSV or JSON: any analysis the views draw, or Overview's "
+         "year-by-year table (for both databases: two files)."),
         (_view("One run", "Export"), "Download the network (GraphML, in a zip)",
          "The graph of persons, relations and partnerships, for Gephi or Cytoscape."),
         (_view("Scenarios", "By year"), "Download by year (CSV, in a zip)",

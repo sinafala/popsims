@@ -5,6 +5,7 @@ import functools
 import inspect
 import itertools
 import json
+import re
 import sys
 from pathlib import Path
 import traceback
@@ -13,28 +14,28 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.layout_engine import ConstrainedLayoutEngine  # noqa: E402
-from matplotlib.ticker import MaxNLocator  # noqa: E402
+from matplotlib.ticker import MaxNLocator, ScalarFormatter  # noqa: E402
 import numpy as np
 import warnings
 from shiny import reactive, ui
 from shiny.session import get_current_session
 
+from popsims import seeds
+from popsims.base import (DB_LIMIT_GB, IN_BROWSER, NUMBERS, OB_LIMIT_PY,  # noqa: F401
+                          SMALLER_FORECAST, FEMALE, LABELS5, MALE, MAX_ALIVE, MAX_KEEP_MICRO,
+                          OB_FOUND, PF, PG, PS, PS_SCALE_MAX, PS_YEARS_MAX, N0_MAX, clamp,
+                          database_gb, run_person_years, where)
 
-# render.download still works in every Shiny version we target; silence its deprecation note
-warnings.filterwarnings("ignore", message=".*render.download is deprecated.*")
 
 # fixed dpi: shiny sizes the image in pixels from it, so text size is the same everywhere
 plt.rcParams.update({"figure.dpi": 96, "font.size": 10, "axes.titlesize": 11,
                      "axes.labelsize": 10, "legend.fontsize": 9, "xtick.labelsize": 9,
                      "ytick.labelsize": 9})
 
-FEMALE, MALE = 0, 1
 COL_F, COL_M = "#c2410c", "#1d4ed8"
 COL_DET, COL_STO = "#111827", "#2563eb"
 GREY = "#6b7280"
-MAX_KEEP_MICRO = 20
 RUN_TOKENS = itertools.count()
-MAX_ALIVE = 400_000
 # Plotly (the rotatable 3D views): the desktop program carries a copy in `www/` beside the
 # app's modules (apps/teaching/desktop/vendor), so that it works without the internet; the
 # browser version and a run from the source load the same version from Plotly's CDN
@@ -45,7 +46,6 @@ PLOTLY_JS = f"www/{PLOTLY_FILE}" if PLOTLY_LOCAL else f"https://cdn.plot.ly/{PLO
 
 # schedule plots: axes fill this fraction of the width, and the nudge buttons line up with it
 AX_LEFT, AX_RIGHT = 0.08, 0.99
-LABELS5 = [f"{a}-{a + 4}" for a in range(0, 100, 5)] + ["100+"]
 
 CSS = """
 .nudge-grid {display:grid; gap:0; margin-top:2px;}
@@ -81,6 +81,17 @@ CSS = """
 .sub-tabs .nav-link {padding:.25rem .45rem; font-size:.78rem;}
 .sub-tabs .cross-link {margin:0 0 .4rem;}
 .card .nav-tabs .nav-link {padding:.45rem .6rem;}   /* sub-tabs fit one row at 1,440 px */
+/* the top bar, the first level: larger and heavier than the pages' pills under it (16 px) and
+   the controls. The theme's 14 px made it the smallest text in the hierarchy (Sam, 2026-12-22) */
+.navbar .navbar-brand {font-size:1.5rem; font-weight:700; margin-right:1.75rem;}
+.navbar .navbar-nav .nav-link {font-size:1.2rem;}
+.navbar .navbar-nav .nav-link:not(:empty) {font-weight:600 !important;}   /* the theme's selected one is 500 */
+.navbar .navbar-nav {column-gap:.6rem;}
+@media (max-width: 1099px) {   /* still on one row in a narrower window */
+  .navbar .navbar-brand {font-size:1.25rem; margin-right:1rem;}
+  .navbar .navbar-nav .nav-link {font-size:1.1rem;}
+  .navbar .navbar-nav {column-gap:.2rem;}
+}
 /* a section's pages (the second level, under the top bar): a row of pills above the page */
 .section-pages > .nav-pills {margin-bottom:.75rem; gap:.25rem; flex-wrap:wrap;
                              border-bottom:1px solid #dee2e6; padding-bottom:.5rem;}
@@ -88,6 +99,11 @@ CSS = """
 .cross-link {font-size:0.8rem; color:#4b5563; margin:-.4rem 0 .6rem;}
 /* a Lexis diagram narrower than its card (a short run: lives at 45 degrees) sits in the middle */
 .lexis-plot {text-align:center;}
+/* and keeps its proportions: when a sidebar's or card's width changes, bslib sets every plot's
+   image to the full width, which stretched it (SPEHS's, seen by the smoke test 2026-12-22) */
+.lexis-plot img {object-fit:contain; max-width:100%;}
+.data-table {font-size:0.82rem;}
+.data-table td.date {white-space:nowrap;}
 /* long tables scroll in a box, their header kept in view */
 .scroll-box {overflow:auto; border-bottom:1px solid #dee2e6; margin-bottom:.75rem;}
 .scroll-box table {margin-bottom:0;}
@@ -194,7 +210,6 @@ document.addEventListener('click', function (e) {
 # and, within pages, the views: res_tabs, ob_tabs, ps_tabs, sc_tabs. Save & load (settings.py)
 # and About (about.py) are sections without pages: saving and loading every setting, and who
 # made the app, its licences and what this copy runs on.
-PF, PS, PG = "Projection & forecast", "SPEHS", "Guide"
 PAGES = {PF: ("pf_pages", ("Fertility", "Mortality", "Migration", "Results", "Observation",
                            "Export")),
          PS: ("ps_pages", ("One run", "Scenarios", "Mortality & migration inputs")),
@@ -207,11 +222,6 @@ PAPER_TITLE = ("The popsims simulators: the cohort-component projection, the sto
                "forecast, and SPEHS")
 REPOSITORY = "https://github.com/sinafala/popsims"
 PAPER_URL = f"{REPOSITORY}/blob/main/{PAPER_FILE}"
-
-
-def where(section, page):
-    """How the texts name a page of another section: "Projection & forecast › Mortality"."""
-    return f"{section} › {page}"
 
 
 def goto(section, page):
@@ -228,79 +238,22 @@ def section_pages(section, *panels):
 # ----------------------------------------------------------------------------- helpers
 
 def html_table(headers, rows):
-    head = "".join(f"<th>{h}</th>" for h in headers)
-    body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
-    return ui.HTML(f'<table class="table table-sm table-striped" style="font-size:0.82rem">'
-                   f"<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>")
+    """A table of text. A cell that starts with a date does not wrap (CSS: td.date)."""
+    def cell(c):
+        dated = isinstance(c, str) and re.match(r"(\d+: )?\d{4}-\d\d-\d\d$", c)
+        # (numpy's numbers are not text to htmltools)
+        return ui.tags.td(c.item() if isinstance(c, np.generic) else c,
+                          class_="date" if dated else None)
+
+    return ui.tags.table(
+        ui.tags.thead(ui.tags.tr(*[ui.tags.th(h) for h in headers])),
+        ui.tags.tbody(*[ui.tags.tr(*[cell(c) for c in r]) for r in rows]),
+        class_="table table-sm table-striped data-table")
 
 
 def age_labels(ages, n):
     return [f"{a}+" if i == len(ages) - 1 else (f"{a}" if n == 1 else f"{a}-{a + n - 1}")
             for i, a in enumerate(ages)]
-
-
-# The number boxes: id -> (smallest, largest, default, step). A box's min and max guide its
-# arrows but not typing (a negative seed reached the Rust as an unsigned number and ended the
-# session: found by tools/explore.py, 2026-12-04). So every box is made by number(), its value
-# is read through num(), which clamps it, and keep_numbers() puts a clamped value back in the box.
-SEED_MAX = 2**31 - 1
-# In a browser (Pyodide) the app has much less memory than a desktop program (a few gigabytes
-# at most), so the largest sizes are lower there.
-IN_BROWSER = sys.platform == "emscripten"
-N0_MAX = 20_000 if IN_BROWSER else 200_000        # starting population of a projection
-# years of a SPEHS record; on the desktop, more than 60 (resources.PS_YEARS_USUAL) only after
-# two warnings, and not where the computer appears unable to hold it (Sam, 2026-12-10)
-PS_YEARS_MAX = 30 if IN_BROWSER else 200
-PS_SCALE_MAX = 4 if IN_BROWSER else 8             # copies of the SPEHS base population
-# The Observation tab's chance of being found in a round (%, each round's drawn from it). With
-# one round a year (`ob_rpy` below) this leaves a gap between the record and the complete history that the
-# first view shows (2026-12-07; until then 90 to 98% in two rounds a year, which observed 99.1%
-# of the default run's person-years). SPEHS's HDSS keeps its own defaults.
-OB_FOUND = (70, 90)
-NUMBERS = {
-    "years": (5, 300, 100, 5), "n0": (10, N0_MAX, 1000, 100), "reps": (1, 100, 10, 1),
-    "seed": (0, SEED_MAX, 1, 1), "sf_run": (1, 100, 1, 1), "sp_run": (1, 100, 1, 1),
-    "rep_show": (1, 100, 1, 1), "sr_run": (1, 100, 1, 1),
-    "ob_rpy": (1, 12, 1, 1), "ob_npeople": (5, 200, 40, 5), "ob_draw": (1, 10**6, 1, 1),
-    "ob_pid": (0, 10**9, 0, 1),
-    "ps_years": (1, PS_YEARS_MAX, 15, 1), "ps_seed": (0, SEED_MAX, 1, 1),
-    "ps_rpy": (1, 12, 2, 1), "ps_sero": (0, 12, 2, 1), "ps_npeople": (5, 200, 30, 5),
-    "ps_draw": (1, 10**6, 1, 1), "ps_pid": (0, 10**9, 0, 1), "ps_gpid": (0, 10**9, 0, 1),
-    "sc_years": (5, 40, 20, 1), "sc_seed": (0, SEED_MAX, 1, 1)}
-
-
-# A SPEHR database is built whole in memory, with a row for every event and every observation
-# of every person, so the memory it takes grows with the run's person-years: about 5 GB per
-# million person-years for JSON (less for DuckDB), on top of about 0.25 GB for the app
-# (measured 2026-12-06: 0.45 GB at 43,000 person-years, 7.6 to 10.4 GB at 2.0 million). Above
-# the limit the database is not offered, nor a table that is read from it; the other tables are.
-# The browser's limit was measured 2026-12-07 (Chrome; the WebAssembly heap is at most 4 GB):
-# just under it the heap peaks at 1.7 to 1.9 GB, and a SPEHS database (both, JSON) is built at
-# 681,000 person-years (3.8 GB) and not at 747,000. docs/reviews/2026-12-07_browser-memory.md.
-DB_GB_BASE, DB_GB_PER_MILLION_PY = 0.25, 5.0
-DB_LIMIT_GB = 1.75 if IN_BROWSER else 4.0
-# The Observation tab holds the observed run's people, events and visits in memory. In the
-# browser (same measurement) that took 1.2 GB at 5.0 million person-years and 2.7 GB at 13.3
-# million; at about 23.5 million (20,000 people over 300 years) the heap ran out and the page
-# stopped for good. Above the limit the tab, and the Export's HDSS tables, show a note. The
-# desktop program has no limit (not measured there).
-OB_LIMIT_PY = 10e6 if IN_BROWSER else None
-SMALLER_FORECAST = "Use a smaller starting population or fewer years, and run again."
-
-
-def database_gb(person_years):
-    """About how much memory building a SPEHR database of a run takes, in GB."""
-    return DB_GB_BASE + DB_GB_PER_MILLION_PY * float(person_years) / 1e6
-
-
-def run_person_years(res, r):
-    """The person-years lived in run `r` of the forecast `res` (the mean of each step's two
-    ends, over the steps the run reached); None if the run is not there."""
-    if not 0 <= r < res["counts"].shape[0]:
-        return None
-    total = res["counts"][r].sum(axis=(1, 2)).astype(float)
-    total = total[np.isfinite(total)]
-    return res["params"]["n"] * float(((total[:-1] + total[1:]) / 2).sum())
 
 
 def database_refused(person_years, smaller, table=False):
@@ -310,14 +263,14 @@ def database_refused(person_years, smaller, table=False):
     need = database_gb(person_years)
     if need <= DB_LIMIT_GB:
         return None
-    where = "a browser" if IN_BROWSER else "this program"
+    here = "a browser" if IN_BROWSER else "this program"
     what, rest = ("this table, which is read from the run's SPEHR database. ",
                   "The tables that are not SPEHR's can still be downloaded.") if table else \
         ("a database download. ", "The tables on their own can still be downloaded.")
     return ui.div(
         ui.strong(f"This run is too large for {what}"),
         f"The run has {person_years:,.0f} person-years, and building its database would take "
-        f"about {need:.1f} GB of memory; the limit in {where} is {DB_LIMIT_GB:g} GB. "
+        f"about {need:.1f} GB of memory; the limit in {here} is {DB_LIMIT_GB:g} GB. "
         f"{smaller} {rest}",
         class_="alert alert-warning mt-2", style="font-size:0.85rem")
 
@@ -522,16 +475,46 @@ def number(id, label):
 
 
 def num(input, id):
-    """A number box's value as the app uses it: a whole number in its range; the default if the
-    box is empty or holds something else."""
-    lo, hi, default, _ = NUMBERS[id]
-    try:
-        v = float(input[id]())
-    except (TypeError, ValueError):
-        return default
-    if not np.isfinite(v):
-        return default
-    return int(max(lo, min(hi, round(v))))
+    """A number box's value as the app uses it (base.clamp)."""
+    return clamp(id, input[id]())
+
+
+# The seeds' text boxes: a seed is any text (seeds.py). The box is read when the typing is over
+# (Enter, or leaving the box), so that a forecast is not run again at every letter.
+SEEDS = ("seed", "ps_seed", "sc_seed")
+
+
+def seed_box(id, label):
+    """A seed's box, and under it the number a text stands for (seed_notes)."""
+    return ui.TagList(ui.input_text(id, label, str(seeds.DEFAULT), update_on="blur"),
+                      ui.output_ui(f"{id}_number"))
+
+
+def seed_text(input, id):
+    """A seed's box as the app uses and records it (seeds.text)."""
+    return seeds.text(input[id]())
+
+
+def seed_notes(input, output):
+    """The note under each seed's box (once, from app.server)."""
+    from shiny import render
+
+    def note(i):
+        @output(id=f"{i}_number")
+        @render.ui
+        def _():
+            typed = input[i]() or ""
+            if not typed.strip():
+                return ui.help_text(f"Blank: the seed is {seeds.DEFAULT}.")
+            if seeds.is_number(typed):
+                return None
+            cut = (f" Only its first {seeds.LENGTH} characters count."
+                   if len(" ".join(typed.split())) > seeds.LENGTH else "")
+            return ui.help_text(f"This text is the number {seeds.number(typed)}: either gives "
+                                f"the same runs.{cut}")
+
+    for i in SEEDS:
+        note(i)
 
 
 def guarded(fn):
@@ -629,6 +612,18 @@ def grid(rows, cols, **kw):
         fig, axes = plt.subplots(rows * cols, 1, layout=constrained(), **kw)
         return fig, np.asarray(axes).reshape(rows, cols) if rows > 1 else np.asarray(axes)
     return plt.subplots(rows, cols, layout=constrained(), **kw)
+
+
+class _Thousands(ScalarFormatter):
+    def __call__(self, x, pos=None):
+        return f"{x:,.0f}" if abs(x) >= 1000 else super().__call__(x, pos)
+
+
+def thousands(*axes):
+    """Write counts of 1,000 and more on the vertical axes with a separator, as the app's
+    texts do."""
+    for ax in axes:
+        ax.yaxis.set_major_formatter(_Thousands(useOffset=False))
 
 
 def plural(n, word, words=None):

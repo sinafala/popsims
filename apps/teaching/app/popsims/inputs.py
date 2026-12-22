@@ -12,10 +12,11 @@ upload files.
 
 import csv
 import io
+import math
 
 import numpy as np
 
-from rust import demog
+from popsims.rust import demog
 
 N5 = demog.N5                     # five-year groups 0..100+
 FERT_NUDGE = list(range(2, 11))   # groups 10-14 .. 50-54 get fertility nudge buttons
@@ -34,6 +35,29 @@ UPLOAD_COLUMNS = {
 LEGACY_MIGRATION = ["age", "nu_female", "nu_male"]   # net rates, as in version 2
 
 
+# The highest rate per person-year (births per woman-year) a file may hold, well above any real
+# population's. Rates given per 1,000 are caught here: run as they are, they would multiply the
+# population a thousandfold in a step.
+HIGHEST = {"fertility": 1.0, "mortality": 5.0, "migration": 1.0}
+SRB_RANGE = (0.5, 2.0)
+
+
+def read_text(files):
+    """The text of a file input's (first) file. A spreadsheet program can save a CSV as UTF-8, as
+    UTF-16 ("Unicode text") or in Windows' own encoding: all are read. A program may give the
+    text itself, in place of a file ("text": api.py)."""
+    if "text" in files[0]:
+        return files[0]["text"]
+    with open(files[0]["datapath"], "rb") as fh:
+        raw = fh.read()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
+
+
 def _number(row, k, column, name, decimal_comma):
     """The number in `column` of data row `k` (1 is the first), or a message a student can act
     on."""
@@ -41,10 +65,13 @@ def _number(row, k, column, name, decimal_comma):
     if decimal_comma:
         raw = raw.replace(",", ".")
     try:
-        return float(raw)
+        v = float(raw)
     except ValueError:
+        v = math.nan
+    if not math.isfinite(v):                # float() also reads "nan" and "inf"
         what = f"'{raw}' is not a number" if raw else "the cell is empty"
-        raise ValueError(f"row {k}, column {name}: {what}") from None
+        raise ValueError(f"row {k}, column {name}: {what}")
+    return v
 
 
 def read_upload(text, kind, n):
@@ -81,6 +108,12 @@ def read_upload(text, kind, n):
     out = {"ages": ages}
     for c in need[1:]:
         v = column(c)
+        if np.max(np.abs(v)) > HIGHEST[kind]:
+            k = int(np.argmax(np.abs(v)))
+            raise ValueError(
+                f"row {k + 1}, column {c}: {v[k]:g} is too high for a {kind} rate per person per "
+                f"year (at most {HIGHEST[kind]:g}). If the rates are per 1,000, divide them by "
+                "1,000")
         single = demog.single_year(ages, v)
         if kind == "fertility":
             # ages not listed get zero: below the first row (single_year) and above the last
@@ -106,7 +139,11 @@ def read_upload(text, kind, n):
     if kind == "fertility":
         out["fx"][demog.age_groups(n) >= 100] = 0.0
         if "srb" in cols and rows[0][cols["srb"]].strip():
-            out["srb"] = float(rows[0][cols["srb"]])
+            srb = _number(rows[0], 1, cols["srb"], "srb", comma)
+            if not SRB_RANGE[0] <= srb <= SRB_RANGE[1]:
+                raise ValueError(f"row 1, column srb: {srb:g} is not a sex ratio at birth; give "
+                                 "boys per girl, such as 1.05")
+            out["srb"] = srb
     return out
 
 

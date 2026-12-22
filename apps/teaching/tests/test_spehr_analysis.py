@@ -28,10 +28,10 @@ from dataclasses import dataclass
 import numpy as np
 import pytest
 
-import spehs_hdss as RH
-import spehs_rust as SR
-import spehs_spehr as RS
-from rust import spehs_rs
+from popsims import spehs_hdss as RH
+from popsims import spehs_rust as SR
+from popsims import spehs_spehr as RS
+from popsims.rust import spehs_rs
 from spehs import hdss, spehr, study
 
 # ----------------------------------------------------------------------------- comparison

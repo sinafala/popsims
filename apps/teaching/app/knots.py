@@ -22,11 +22,10 @@ its middle year).
   ends.
 """
 
-import json
 
 from shiny import ui
 
-import paths
+from popsims import paths
 
 JS = r"""
 (function () {
@@ -361,15 +360,6 @@ def editor(i, label, lo, hi, step):
                style="display:none"),
         class_="knot-editor", data_for=k, data_lo=f"{lo:g}", data_hi=f"{hi:g}",
         data_step=f"{step:g}", data_label=label)
-
-
-def read(text, lo, hi):
-    """The knots an editor holds (its input's JSON), made safe (paths.clean_knots)."""
-    try:
-        raw = json.loads(text or "[]")
-    except (TypeError, ValueError):
-        return ()
-    return paths.clean_knots(raw if isinstance(raw, list) else (), lo, hi)
 
 
 def frame(i, a, b, start, end, n, steps):

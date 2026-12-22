@@ -9,7 +9,6 @@ def test_app_imports():
     app = importlib.import_module("app")
     assert app.app is not None
     for name in ("srv_core", "srv_inputs", "srv_results", "srv_observation", "srv_export",
-                 "spehs_tab", "about", "common", "inputs", "observation",
-                 "exporters", "mystery", "dictionary", "provenance", "scenarios_tab",
-                 "resources"):
+                 "spehs_tab", "about", "common", "settings", "spehs_inputs",
+                 "scenarios_tab", "popsims"):
         importlib.import_module(name)

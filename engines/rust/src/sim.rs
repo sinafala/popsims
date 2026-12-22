@@ -11,6 +11,7 @@ use crate::model::{Flag, Model};
 use crate::params::Params;
 use crate::prob;
 use crate::rng::{Rng, uniform_from_raw};
+use crate::seed::{Epidemic, SeedRule};
 use crate::state::{
     MONTH_LIMIT, NewLife, Pregnancy, Sex, State, UnionKind, check_month, event, hiv_duration,
 };
@@ -615,34 +616,49 @@ impl Simulation {
     }
 
     /// HIV at the start of the record (the teaching app's seed prevalence, as the Python
-    /// engine's `seed_infections`): each living life aged 180 to 599 months at the current month
-    /// `t`, resident if the households add-on is on and not yet infected, is infected with
-    /// probability `share`, `1 + floor(120 u)` months before `t` (at most the months since age
-    /// 15, at least one, so the infection is prevalent at `t`). Its draws come from a third
-    /// stream (`seed XOR "SEEDHIV0"`), so the model's and the add-on's streams are unchanged.
-    /// Returns the number infected.
-    pub fn seed_hiv(&mut self, share: f64, seed: u64) -> u64 {
+    /// engine's `seed_infections`). Of the living aged 180 to 599 months at the current month
+    /// `t`, resident if the households add-on is on and not yet infected, about the share
+    /// `share` is infected, each by chance; `rule` gives each person's chance and month of
+    /// infection. That month is before `t`, so the infection is prevalent at `t`, and not before
+    /// age 15 (but for people in their first month of age 15). With `SeedRule::Epidemic` a chance
+    /// stops at 1, which shares under 0.4 do not reach. Two draws a person, from a third stream
+    /// (`seed XOR "SEEDHIV0"`), so the model's and the add-on's streams are unchanged. Returns the
+    /// number infected.
+    pub fn seed_hiv(&mut self, share: f64, seed: u64, rule: SeedRule) -> u64 {
         let t = self.t;
-        let mut rng = Rng::new(seed ^ 0x5345_4544_4849_5630);
-        let mut chosen = Vec::new();
+        let epidemic = Epidemic::new(&self.params);
+        // the people, each with the months since their 15th birthday and a relative chance
+        let mut people = Vec::new();
         for &p in &self.state.ix.living {
             let life = &self.state.tables.lives[p];
             let age = t - life.dob;
             let resident = self.addon.as_ref().is_none_or(|a| !a.away(p));
             if (180..600).contains(&age) && resident && life.doi.is_none() {
-                let u = rng.uniform();
-                let back = rng.uniform();
-                if u < share {
-                    // at least a month before t, so the infection is prevalent at t
-                    let months = (1 + (back * 120.0).floor() as i64).min(age - 180).max(1);
-                    chosen.push((p, t - months));
-                }
+                let since_15 = (age - 180) as usize;
+                let chance = match rule {
+                    SeedRule::Epidemic => epidemic.prevalence(life.sex, since_15),
+                    SeedRule::Even => 1.0,
+                };
+                people.push((p, life.sex, since_15, chance));
             }
         }
-        for &(p, doi) in &chosen {
-            self.state.infect(p, doi, None);
+        let mean = people.iter().map(|x| x.3).sum::<f64>() / people.len().max(1) as f64;
+        let mut rng = Rng::new(seed ^ 0x5345_4544_4849_5630);
+        let mut infected = 0;
+        for (p, sex, since_15, chance) in people {
+            let (u, back) = (rng.uniform(), rng.uniform());
+            if u < share * (chance / mean) {
+                let months = match rule {
+                    SeedRule::Epidemic => epidemic.months(sex, since_15, back),
+                    SeedRule::Even => (1 + (back * 120.0).floor() as i64)
+                        .min(since_15 as i64)
+                        .max(1),
+                };
+                self.state.infect(p, t - months, None);
+                infected += 1;
+            }
         }
-        chosen.len() as u64
+        infected
     }
 
     /// The population now (the start of the next month): residents (everyone living without the

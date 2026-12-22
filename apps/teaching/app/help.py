@@ -111,7 +111,7 @@ HELP = {
              "or 1 years), the years to project (default {years}), the starting size (default "
              "{n0}) and age structure.",
              "Set the number of forecast runs (default {reps}, at most {reps_max}) and the "
-             "seed; the runs follow the inputs unless **Re-run when inputs change** is off. A "
+             "seed (a number or any text); the runs follow the inputs unless **Re-run when inputs change** is off. A "
              "line above the views says whether they are up to date.",
              "Choose a view. On **Age pyramid**, move the year and show the stable shape; on "
              "the 3D views, drag to rotate.",
@@ -174,8 +174,9 @@ HELP = {
         limits=("Fertility comes from the model's coital acts and fecundability (Gwembe "
                 "parameters), not from an input schedule. The base population "
                 "is in the model's steady state with no HIV, so with HIV the first years change: marriages "
-                "break up, and the share married, fertility and household size fall. That is "
-                "the model's result, not a quirk of the start. The rates "
+                "break up, and the share married, fertility and household size fall. The "
+                "burst of divorces and infections in the first years comes from the "
+                "start; the levels after it are the model's result. The rates "
                 "are fixed over time (no treatment or prevention yet). The population grows "
                 "(it more than doubles in 50 years at the defaults), so a long run grows "
                 "large: 200 years of one copy needs about 9 GB of memory.")),

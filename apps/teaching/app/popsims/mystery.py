@@ -8,7 +8,7 @@ import hashlib
 
 import numpy as np
 
-import svd_components as C
+from popsims import svd_components as C
 
 
 def mystery_pick(code):

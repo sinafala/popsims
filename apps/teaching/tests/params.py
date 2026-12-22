@@ -2,7 +2,7 @@
 
 import schedules  # tests/reference: the Siler/Brass and beta schedules, a test-only generator
 
-from rust import demog
+from popsims.rust import demog
 
 
 def base_params(n=5, **kw):

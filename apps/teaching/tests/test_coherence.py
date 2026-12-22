@@ -12,7 +12,7 @@ from shiny.testserver import test_server
 
 import app as App
 import common
-import scenarios as SC
+from popsims import scenarios as SC
 from test_downloads import download, table
 from test_guides import _browser_start, _html
 
@@ -87,7 +87,7 @@ def test_the_page_draws_the_gwembe_table_a_run_uses():
     """SPEHS › Mortality & migration inputs draws the Gwembe table, by its own age groups,
     before any run: the table a run uses when it is given no background schedule."""
     import spehs_inputs
-    import spehs_rust
+    from popsims import spehs_rust
     pop = spehs_rust.simulate(model="v0.3", years=1, seed=1, scale=1, seed_prevalence=0.0,
                               random_incidence=True, background=None, migration=None)
     assert pop.p.background_mx is None

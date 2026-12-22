@@ -128,8 +128,35 @@ fn i64s(py: Python<'_>, v: Vec<usize>) -> Bound<'_, PyArray1<i64>> {
 /// replicate `run` (was `observation.seeds`, which gave numpy generators for the dates and the
 /// fieldwork; the run now draws its own exact times).
 #[pyfunction]
-fn fieldwork_seed(seed: u64, run: usize) -> u64 {
-    hdss::fieldwork_seed(seed, run)
+fn fieldwork_seed(seed: u64, run: usize) -> PyResult<u64> {
+    if run >= MAX_REPS {
+        return Err(value_error(format!(
+            "a run has at most {MAX_REPS} replicates, got {run}"
+        )));
+    }
+    Ok(hdss::fieldwork_seed(seed, run))
+}
+
+/// The longest record the fieldwork can visit, in years.
+const MAX_YEARS: f64 = 50_000.0;
+
+/// An error unless the rounds can be laid out: at most one a day, each of a positive length, over
+/// a horizon that is finite and not negative.
+fn fieldwork_ok(rounds_per_year: f64, round_months: f64, horizon: f64) -> PyResult<()> {
+    // each test is false for NaN
+    let ok = rounds_per_year > 0.0
+        && rounds_per_year <= 366.0
+        && round_months > 0.0
+        && round_months.is_finite()
+        && (0.0..=MAX_YEARS).contains(&horizon);
+    if ok {
+        Ok(())
+    } else {
+        Err(value_error(
+            "rounds per year must be positive and at most 366, months per round positive, and \
+             the horizon 0 to 50,000 years",
+        ))
+    }
 }
 
 /// `observe(times, micro, horizon, seed, rounds_per_year=2, round_months=3.0,
@@ -149,12 +176,7 @@ fn observe<'py>(
 ) -> PyResult<Bound<'py, PyDict>> {
     let m = micro(micro_d)?;
     let t = times(times_d, m.len())?;
-    let positive = |x: f64| x > 0.0; // false for NaN
-    if !positive(rounds_per_year) || !positive(round_months) || horizon.is_nan() || horizon < 0.0 {
-        return Err(value_error(
-            "rounds per year, months per round and the horizon must be positive",
-        ));
-    }
+    fieldwork_ok(rounds_per_year, round_months, horizon)?;
     let how = Fieldwork {
         rounds_per_year,
         round_months,
@@ -301,8 +323,10 @@ fn population_over_time<'py>(
     Bound<'py, PyArray1<i64>>,
     Bound<'py, PyArray1<i64>>,
 )> {
-    if step.is_nan() || step <= 0.0 {
-        return Err(value_error("step must be positive"));
+    if !(step >= 1.0 / 366.0 && (0.0..=MAX_YEARS).contains(&horizon)) {
+        return Err(value_error(
+            "step must be at least a day, and the horizon 0 to 50,000 years",
+        ));
     }
     let people = get(times_d, "entry")?.extract::<In1>()?.as_array().len();
     let t = times(times_d, people)?;
@@ -646,12 +670,7 @@ fn observe_households<'py>(
     uniforms: Option<In1<'py>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let rec = RecordCols::from_dict(record)?;
-    let positive = |x: f64| x > 0.0; // false for NaN
-    if !positive(rounds_per_year) || !positive(round_months) || !rec.horizon.is_finite() {
-        return Err(value_error(
-            "rounds per year and months per round must be positive, the horizon finite",
-        ));
-    }
+    fieldwork_ok(rounds_per_year, round_months, rec.horizon)?;
     let how = Fieldwork {
         rounds_per_year,
         round_months,

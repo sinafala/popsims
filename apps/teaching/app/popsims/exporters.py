@@ -17,10 +17,10 @@ from xml.sax.saxutils import escape
 
 import numpy as np
 
-from rust import demog
+from popsims.rust import demog
 
 
-def _clean(v):
+def clean(v):
     if isinstance(v, (np.bool_, bool)):
         return bool(v)
     if isinstance(v, np.integer):
@@ -41,12 +41,12 @@ def to_csv(table):
     w = csv.writer(buf)
     w.writerow(cols)
     for r in rows:
-        w.writerow(["" if (c := _clean(v)) is None else c for v in r])
+        w.writerow(["" if (c := clean(v)) is None else c for v in r])
     return buf.getvalue()
 
 
 def _txt(v):
-    v = _clean(v)
+    v = clean(v)
     if v is None:
         return "."
     if isinstance(v, bool):
@@ -73,7 +73,7 @@ def to_fixed_width(table):
 
 def to_records(table):
     cols, rows = table
-    return [{c: _clean(v) for c, v in zip(cols, r)} for r in rows]
+    return [{c: clean(v) for c, v in zip(cols, r)} for r in rows]
 
 
 def to_json(tables):
@@ -109,7 +109,7 @@ def _col(i):
 
 
 def _cell(ref, v, bold=False):
-    v = _clean(v)
+    v = clean(v)
     st = ' s="1"' if bold else ""
     if v is None:
         return ""

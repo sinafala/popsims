@@ -1,4 +1,4 @@
-"""The year-by-year table (app/yearly.py): its yearly sums add up to the whole record's totals
+"""The year-by-year table (app/popsims/yearly.py): its yearly sums add up to the whole record's totals
 (the SPEHR analyses with one period), its stocks are the run's yearly snapshots, and the CSV
 reads back."""
 
@@ -8,10 +8,10 @@ import io
 import numpy as np
 import pytest
 
-import spehs_hdss as RH
-import spehs_rust as SR
-import spehs_spehr as RS
-import yearly
+from popsims import spehs_hdss as RH
+from popsims import spehs_rust as SR
+from popsims import spehs_spehr as RS
+from popsims import yearly
 
 
 @pytest.fixture(scope="module")

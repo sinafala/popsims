@@ -17,28 +17,20 @@ from matplotlib.lines import Line2D
 from shiny import reactive, render, ui
 from shiny.types import SilentException
 
-from spehs import hdss, spehr, study
-from spehs import population as S
-
 import fertility_view
 import networks
-import spehs_hdss
-import spehs_rust
 import nuptiality_view
-import provenance
-import resources
-import scenarios as SC
-import spehs_spehr
-import structure_view
-import yearly
 import spehs_inputs
-from common import (PS, PS_SCALE_MAX, calendar_axis, constrained, database_refused,
-                    decimal_year, goto, grid, guarded, legend_cols, lexis_figure, lexis_layout,
-                    link, narrow, num, number)
+import structure_view
+from common import (COL_DET, COL_F, COL_M, COL_STO, FEMALE, GREY, MALE, PS, PS_SCALE_MAX,
+                    calendar_axis, constrained, database_refused, decimal_year, fmt, goto, grid,
+                    guarded, html_table, legend_cols, lexis_figure, lexis_layout, link, narrow,
+                    num, number, seed_box, thousands)
+from popsims import provenance, resources, spehs_run, spehs_rust, spehs_spehr, yearly
+from popsims.spehs_run import TABLE_GROUPS, YEARLY, person_years
 from scenarios_tab import lever_slider
-
-# the model the tab runs: the latest (Sam, 2026-12-04: no choice of version in the app)
-MODEL = "v0.3"
+from spehs import population as S
+from spehs import spehr
 
 # legends inside the axes: a light frame without a border, so lines do not run through the text
 LEGEND = dict(framealpha=0.85, edgecolor="none")
@@ -52,51 +44,8 @@ SOURCES = (("spouse", "Spouse", "#0d9488"), ("affair partner", "Affair partner",
            ("mother", "Mother (at birth)", "#7c3aed"), ("outside", "Outside", "#9ca3af"),
            ("other", "Other", "#d1d5db"))
 
-COL_F, COL_M = "#c2410c", "#1d4ed8"
-COL_DET, COL_STO, GREY = "#111827", "#2563eb", "#6b7280"
 COL_TRUE = "#9ca3af"
-FEMALE, MALE = 0, 1
-# from either database (the choice above them on Export): no database in their names
-TABLES = {"episodes": "Event history (A_Observed_Episodes)",
-          "intervals": "Observed intervals (A_Observed_Intervals)",
-          "histories": "Event histories (A_Observed_Event_Histories)",
-          "rates": "Fertility and mortality (A_Time_Sex_Age_Rates)",
-          "event_rates": "Rates of every event (A_Time_Sex_Age_Event_Rates)",
-          "hiv_prevalence": "HIV prevalence (A_HIV_Prevalence)",
-          "hiv_incidence": "HIV incidence (A_HIV_Incidence)",
-          "relations": "Relations between persons (A_Relations)",
-          "kin": "Ancestors (A_Kin)",
-          "partners": "Partners (A_Partners)",
-          "networks": "Partner networks (A_Partner_Networks)"}
-
-
-def html_table(headers, rows):
-    head = ui.tags.thead(ui.tags.tr(*[ui.tags.th(h) for h in headers]))
-    body = ui.tags.tbody(*[ui.tags.tr(*[ui.tags.td(c) for c in r]) for r in rows])
-    return ui.tags.table(head, body, class_="table table-sm table-striped")
-
-
-def fmt(x, d=2):
-    return "—" if x is None or not np.isfinite(x) else f"{x:,.{d}f}"
-
-
-def log(pop):
-    """The run's event log as arrays (ev_type, ev_time, roles, ev_cause, ...): the Rust run's
-    own (`log_arrays`), or made from the Python engine's lists."""
-    if hasattr(pop, "log_arrays"):
-        return pop.log_arrays
-    return {"ev_type": np.asarray(pop.ev_type, dtype=np.int64),
-            "ev_time": np.asarray(pop.ev_time, dtype=float),
-            "roles": np.array(pop.roles, dtype=np.int64).reshape(-1, 3),
-            "ev_cause": np.array(list(pop.ev_cause.items()), dtype=np.int64).reshape(-1, 2)}
-
-
-def event_counts(pop):
-    """Events by type; births exclude the recorded births of in-migrants born elsewhere."""
-    L = log(pop)
-    ev = np.bincount(L["ev_type"].astype(np.intp), minlength=15)
-    ev[S.EV_BIRTH] -= int(np.count_nonzero(L["roles"][:, 2] == S.R_NEWCOMER))
-    return ev
+COL_HIV = "#7c3aed"
 
 
 def fertility_title(label, truth, observed):
@@ -124,7 +73,7 @@ def page(head=None):
         ui.input_slider("ps_scale", "Starting population (copies of the 2,524 people of the "
                         "SPEHS Gwembe base population)", 1, PS_SCALE_MAX, 1, step=1),
         number("ps_years", "Years recorded"),
-        number("ps_seed", "Random seed"),
+        seed_box("ps_seed", "Random seed (a number or any text)"),
         # the run's HIV: the same two settings, in the same form and units, as a scenario's
         # levers on SPEHS › Scenarios (until 2026-12-08 infection from outside was a tick box
         # here, "0.00015 a month", and a slider there, "per 10,000 a month")
@@ -199,7 +148,7 @@ def page(head=None):
                    ui.output_plot("ps_households", height="320px"),
                    ui.output_plot("ps_structure", height="470px"),
                    ui.output_ui("ps_structure_note"))),
-        ui.nav_panel("Partnerships", ui.div(ui.output_plot("ps_partners", height="620px"),
+        ui.nav_panel("Partnerships", ui.div(ui.output_plot("ps_partners", height="340px"),
                                             ui.hr(),
                                             ui.output_ui("ps_nyear_ui"),
                                             ui.output_plot("ps_married_by_age", height="340px"),
@@ -264,21 +213,18 @@ def page(head=None):
                             # the button, or a note when the run is too large (common.py)
                             ui.output_ui("ps_dl_ui")),
                     ui.card(ui.card_header("One table"),
-                            ui.input_radio_buttons("ps_tab", "Table", TABLES),
+                            ui.input_select("ps_tab", "Table", TABLE_GROUPS,
+                                            selected="episodes", width="100%"),
                             ui.input_radio_buttons("ps_tfmt", "Format",
                                                    {"csv": "CSV",
                                                     "json": "JSON (an array of rows)"},
                                                    inline=True),
                             ui.download_button("ps_tdl", "Download table", class_="btn-primary")),
-                    ui.card(ui.card_header("The year-by-year table"),
-                            ui.p("Overview's table, as CSV.", class_="small"),
-                            ui.download_button("ps_ydb", "Download year by year (CSV, in a zip)",
-                                               class_="btn-primary")),
                     ui.card(ui.card_header("The network"),
                             ui.p("The people and their relations and partnerships, as GraphML "
                                  "for Gephi or Cytoscape.", class_="small"),
                             ui.output_ui("ps_net_ui")),
-                    col_widths={"sm": (12, 12, 12, 12), "lg": (6, 6, 6, 6)}, fill=False)),
+                    col_widths={"sm": (12, 12, 12), "lg": (3, 6, 3)}, fill=False)),
                 ui.output_ui("ps_export_note"))),
         id="ps_tabs",
     )
@@ -336,21 +282,10 @@ def server(input, take):
     def ps_uses():
         return spehs_inputs.block(take)
 
-    def outside():
-        """Infection from outside, per 10,000 a month (the slider's unit)."""
-        v = input.ps_outside()
-        return SC.DEFAULTS["outside"] if v is None else float(v)
-
-    def start_date():
-        d = input.ps_start()
-        return str(d) if d else "2025-01-01"
-
-    def run_settings():
-        """Everything the simulation depends on, as it is set now (to say when the results
-        are out of date). The HDSS's settings are not here: they apply at once."""
-        return (num(input, "ps_years"), num(input, "ps_seed"),
-                int(input.ps_scale() or 1), float(input.ps_seedprev() or 0), outside(),
-                *spehs_inputs.fingerprint(take()))
+    # the run's inputs, and what follows from a run (popsims/spehs_run.py)
+    inputs = spehs_run.Inputs(lambda i: input[i](), take)
+    start_date, fieldwork, ad_args = \
+        inputs.start_date, inputs.fieldwork, inputs.periods_and_ages
 
     def stop(why):
         """A run stopped by the failsafe: say why, and keep the last complete run, if any."""
@@ -366,30 +301,14 @@ def server(input, take):
     @reactive.calc
     @reactive.event(go)
     def sim():
-        p = take()
-        # by single years of age, so that infant mortality is not averaged over ages 0-4, nor
-        # a migration peak over its 5-year group; None: the Gwembe table, no migration
-        background, migration = spehs_inputs.engine(p)
-        # infection from outside is a parameter of the model: the tables with the slider's
-        # value, as a scenario's are made (the model's own tables at its own value)
-        tables = None if outside() == SC.DEFAULTS["outside"] else \
-            SC.params_dir({"outside": outside()}, MODEL)
-        ran_with = run_settings()
-        years, scale = num(input, "ps_years"), int(input.ps_scale() or 1)
         t = time.time()
         with ui.Progress() as bar:
             bar.set(message="Simulating the population",
                     detail="large or long runs take a while")
             # the bar moves year by year, and the failsafe may stop the run (resources.py)
-            on_year, state = resources.run_failsafe(years, scale, bar)
+            on_year, state = resources.run_failsafe(inputs.years(), inputs.scale(), bar)
             try:
-                pop = spehs_rust.simulate(model=MODEL, years=years,
-                                          burnin=0,     # the start is the model's steady state
-                                          seed=num(input, "ps_seed"), scale=scale,
-                                          seed_prevalence=float(input.ps_seedprev() or 0) / 100,
-                                          random_incidence=True, params_dir=tables,
-                                          background=background, migration=migration,
-                                          on_year=on_year)
+                pop = inputs.simulate(on_year)
             except spehs_rust.Stopped as e:
                 return stop(f"The run was {e}: {state['why']}.")
         # its results (the HDSS, the databases, the analyses) are computed from it next: the
@@ -400,75 +319,12 @@ def server(input, take):
             return stop(f"The run was stopped: {why}.")
         stopped.set(None)
         pop.wall = time.time() - t
-        pop.ran_with = ran_with
-        pop.app_params = p or {}       # the schedules it was given, with their record
         last_run["pop"] = pop
         return pop
 
-    def fieldwork():
-        """The fieldwork as it is set now: what the HDSS uses, and what the downloads record."""
-        lo, hi = input.ps_found() or (90, 98)
-        k = num(input, "ps_sero")
-        return study.Fieldwork(
-            rounds_per_year=max(1, min(num(input, "ps_rpy"), 12)),
-            round_months=float(input.ps_months() or 3.0), found=(lo / 100.0, hi / 100.0),
-            start_date=start_date(),
-            sero=hdss.Serosurvey(every=max(k, 1), enabled=k > 0,
-                                 consent=float(input.ps_consent() or 80) / 100.0),
-            va=hdss.VerbalAutopsy(completion=float(input.ps_va() or 0) / 100.0,
-                                  sensitivity=float(input.ps_va_sens() or 80) / 100.0,
-                                  specificity=float(input.ps_va_spec() or 90) / 100.0,
-                                  enabled=float(input.ps_va() or 0) > 0))
-
-    def big(pop):
-        """Show a progress window for the computing after a run: from about a million
-        person-years it takes seconds (resources.py, measured)."""
-        return person_years(pop) >= resources.BUSY_PY
-
-    @reactive.calc
-    def ob():
-        pop = sim()
-        fw = fieldwork()
-        # the household HDSS in Rust (spehs_hdss), on the fieldwork's own random stream
-        with resources.busy("Observing the run with the HDSS", show=big(pop)):
-            ob = spehs_hdss.observe(pop, fw.rounds_per_year, fw.round_months,
-                                    tuple(fw.found), fw.sero, fw.va,
-                                    # the run's own seed: the box may have changed since Run
-                                    seed=spehs_hdss.stream_seed(int(pop.seed)))
-        ob["start_date"] = fw.start_date
-        return ob
-
-    @reactive.calc
-    def dbs():
-        # the SPEHR tables in Rust (spehs_spehr), one record of the run for both databases
-        pop, o, start = sim(), ob(), start_date()
-        with resources.busy("Building the SPEHR databases", "the complete history and the "
-                            "HDSS record", show=big(pop)):
-            rec = spehs_spehr.record(pop)
-            return {"truth": spehs_spehr.build_truth(pop, start, rec=rec)[0],
-                    "observed": spehs_spehr.build_observed(pop, o, start, rec=rec)[0]}
-
-    def ad_args():
-        return int(input.ps_period() or 0), input.ps_ages() or "standard"
-
-    def ad(tabs):
-        # the periods and age groups as rows, for the DuckDB export (the SQL's own driver)
-        return study.ad(tabs, *ad_args())
-
-    # the SPEHR analyses in Rust (Sam, 2026-12-03); the SQL equivalents (spehs/spehr_sql.py)
-    # are kept equal by tests/test_spehr_analysis.py and write the DuckDB export's views
-    @reactive.calc
-    def truth_a():
-        d = dbs()
-        with resources.busy("Computing the results", "from the complete history",
-                            show=big(sim())):
-            return spehs_spehr.analyse(d["truth"], *ad_args())
-
-    @reactive.calc
-    def obs_a():
-        d = dbs()
-        with resources.busy("Computing the results", "from the HDSS record", show=big(sim())):
-            return spehs_spehr.analyse(d["observed"], *ad_args())
+    results = spehs_run.Results(sim, inputs, reactive.calc)
+    ob, dbs, truth_a, obs_a, yearly_a = (results.ob, results.databases, results.truth,
+                                         results.observed, results.by_year)
 
     def period():
         """The period shown: (its position, its label in the observed database). The periods
@@ -495,11 +351,6 @@ def server(input, take):
 
     # ---------------------------------------------------------------- status and overview
 
-    def person_years(pop):
-        """Resident person-years of the record (from the yearly counts)."""
-        r = np.array([s_["residents"] for s_ in pop.series], float)
-        return float(((r[:-1] + r[1:]) / 2).sum()) if len(r) > 1 else float(r.sum())
-
     # Past the usual limit, the download is offered after two warnings, if the computer
     # appears able to build it, and never in a limited deployment (resources.gated_download;
     # Sam, 2026-12-10). The prepared file is offered only for the run and choices it was made
@@ -509,13 +360,13 @@ def server(input, take):
         lambda: resources.database_need(person_years(sim()),
                                         both=(input.ps_db() or "observed") == "both",
                                         fmt=input.ps_fmt() or "duckdb"),
-        lambda check: db_download(input.ps_fmt() or "duckdb", check),
-        lambda: dl_name(), lambda: (go(), input.ps_db(), input.ps_fmt()))
+        lambda check: results.file(*db_choice(), check=check),
+        lambda: results.filename(*db_choice()), lambda: (go(), input.ps_db(), input.ps_fmt()))
     big_net = resources.gated_download(
         input, "ps_net_big", "the network",
         lambda: resources.network_need(person_years(sim())),
-        lambda check: db_download("graphml", check),
-        lambda: dl_name("graphml"), lambda: (go(), input.ps_db()))
+        lambda check: results.file(*network(), check=check),
+        lambda: results.filename(*network()), lambda: (go(), input.ps_db()))
 
     @render.ui
     def ps_dl_ui():
@@ -570,7 +421,7 @@ def server(input, take):
                     f"start, {pop.series[-1]['residents']:,} at the end. Its events are on "
                     "Overview.", class_="text-muted mt-2", style="font-size:0.85rem")
         try:
-            changed = pop.ran_with != run_settings()
+            changed = pop.ran_with != inputs.run_settings()
         except Exception:  # noqa: BLE001 - a file with a fault on the schedules' page: the line
             changed = True  # under the settings says what it is, and the run cannot be repeated
         if changed:
@@ -589,12 +440,17 @@ def server(input, take):
             return None
         return ui.input_select("ps_tsel", "Period shown", labels, selected=labels[0])
 
-    @render.plot(alt="SPEHS overview: people, households, partnerships, polygyny, HIV prevalence and events per year over the record")
+    @render.plot(alt="SPEHS overview: people, households, partnerships, HIV prevalence, events "
+                     "per year, and birth and death rates over the record")
     def ps_overview():
         pop, o = sim(), ob()
         S_ = pop.series
         t = np.array([s["t"] for s in S_])
         g = lambda k: np.array([s[k] for s in S_], float)  # noqa: E731
+        # the year-by-year table's counts: events in the area, by calendar year of the record
+        H = yearly.history(pop, yearly_a()["truth"])
+        Y = len(H["year"]) - 1                         # the years; the last row is "End"
+        mid = np.arange(Y) + 0.5
         fig, axes = grid(3, 2, figsize=(10, 7.4))
         ax = axes[0, 0]
         ax.plot(t, g("residents"), color=COL_DET, lw=2, label="Living in the area")
@@ -603,22 +459,24 @@ def server(input, take):
         ax.legend(**LEGEND)
         ax = axes[0, 1]
         ax.plot(t, g("households"), color=COL_DET, lw=2)
-        ax.set_title("Households and mean size (orange)" if narrow() else
-                     "Households (black) and mean size (orange)")
-        ax2 = ax.twinx()
-        ax2.plot(t, g("mean_hh_size"), color=COL_F, lw=1.4)
+        ax.set_title("Households")
+        ax = axes[1, 0]
+        for key, col, lab in (("births", COL_F, "Births"), ("deaths", COL_DET, "Deaths"),
+                              ("infections", COL_HIV, "HIV infections")):
+            ax.plot(mid, H[key][:Y], color=col, lw=1.6, label=lab)
+        ax.set_title("Events a year in the area")
+        ax = axes[1, 1]
+        for key, col, lab in (("cbr", COL_F, "Births"), ("cdr", COL_DET, "Deaths")):
+            ax.plot(mid, H[key][:Y], color=col, lw=1.6, label=lab)
+        ax.set_title("Births and deaths per 1,000 person-years")
         with np.errstate(divide="ignore", invalid="ignore"):
-            ax = axes[1, 0]
+            ax = axes[2, 0]
             ax.plot(t, 100 * g("married_women_15_49") / g("women_15_49"), color=COL_F, lw=2,
                     label="Women 15–49 married")
-            ax.plot(t, 100 * g("in_affair_15_49") / g("adults_15_49"), color=COL_M, lw=1.6,
+            ax.plot(t, 100 * g("in_affair_15_49") / g("adults_15_49"), color=COL_DET, lw=1.6,
                     label="Adults 15–49 in an affair")
             ax.set_title("Partnerships (%)")
-            ax.legend(**LEGEND)
-            ax = axes[1, 1]
-            ax.plot(t, 100 * g("polygynous_men") / g("married_men"), color=COL_M, lw=2)
-            ax.set_title("Married men with 2+ wives (%)")
-            ax = axes[2, 0]
+            ax = axes[2, 1]
             ax.plot(t, 100 * g("hiv_15_49") / g("adults_15_49"), color=COL_TRUE, lw=2,
                     ls="--", label="Complete history")
         ts = o["tests"]
@@ -633,21 +491,17 @@ def server(input, take):
                     100 * pos[k] / tested[k], color=COL_STO, lw=1.6, marker="o", ms=3,
                     label="Recorded (serosurvey)")
         ax.set_title("HIV prevalence, ages 15–49 (%)")
-        ax.legend(**LEGEND)
-        ax = axes[2, 1]
-        # the year-by-year table's counts: events in the area, by calendar year of the record
-        H = yearly.history(pop, yearly_a()["truth"])
-        Y = len(H["year"]) - 1                         # the years; the last row is "End"
-        for key, col, lab in (("births", COL_F, "Births"), ("deaths", COL_DET, "Deaths"),
-                              ("infections", "#7c3aed", "HIV infections")):
-            ax.plot(np.arange(Y) + 0.5, H[key][:Y], color=col, lw=1.6, label=lab)
-        ax.set_title("Events per year in the area (complete history)")
-        ax.set_ylim(0, ax.get_ylim()[1] * 1.35)        # room for the legend above the lines
-        ax.legend(**LEGEND, loc="upper center", ncol=legend_cols(3))
+        thousands(*np.ravel(axes))
         y0 = decimal_year(start_date())
         for a in axes.ravel():
             a.grid(alpha=0.25)
             calendar_axis(a, y0, 0.0, float(t[-1]))
+            # every panel from zero, so that a small change does not look like a large one, with
+            # room for the legend above the lines
+            a.set_ylim(0, max(a.get_ylim()[1], 1.0) * (1.3 if a.get_legend_handles_labels()[0]
+                                                       else 1.05))
+        for a in axes.ravel()[2:]:
+            a.legend(**LEGEND, loc="upper center", ncol=legend_cols(3))
         return fig
 
     @render.ui
@@ -684,63 +538,58 @@ def server(input, take):
 
     # ---------------------------------------------------------------- partnerships
 
-    @render.plot(alt="SPEHS partnerships at the end of the run by age and sex")
+    @render.plot(alt="Partnerships in the complete history: the share of women and men in an "
+                     "affair by age and married men by number of wives, at the end of the run, "
+                     "and the length of the marriages and affairs that ended by separation")
     def ps_partners():
         pop = sim()
-        P, H, U = pop.P, pop.H, pop.U
+        P, U = pop.P, pop.U
         res = P.view("status") == S.RES
         sex = P.view("sex")
         age = pop.t - P.view("dob")
-        fig, axes = grid(2, 2, figsize=(10, 6.2))
-        ax = axes[0, 0]
+        fig, axes = grid(1, 3, figsize=(10, 3.4))
+        ax = axes[0]
         edges = np.arange(10, 85, 5)
         for s, col, lab in ((FEMALE, COL_F, "Women"), (MALE, COL_M, "Men")):
             sel = res & (sex == s)
             tot = np.histogram(age[sel], edges)[0]
-            for k, ls, what in (("n_marr", "-", "married"), ("n_aff", ":", "in an affair")):
-                yes = np.histogram(age[sel & (P.view(k) > 0)], edges)[0]
-                with np.errstate(divide="ignore", invalid="ignore"):
-                    ax.plot(edges[:-1] + 2.5, 100 * yes / tot, color=col, lw=2, ls=ls,
-                            label=f"{lab}, {what}")
-        ax.set_title("By age at the end (%)")
+            yes = np.histogram(age[sel & (P.view("n_aff") > 0)], edges)[0]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                ax.plot(edges[:-1] + 2.5, 100 * yes / tot, color=col, lw=1.8, marker="o", ms=3,
+                        label=lab)
+        ax.set_title("In an affair, at the end (%)", fontsize=10)
         ax.set_xlabel("Age")
-        # below the axes: inside, the legend sat on the curves
-        ax.legend(**LEGEND, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2)
-        ax = axes[0, 1]
+        ax.set_ylim(0, max(ax.get_ylim()[1], 1.0) * 1.15)
+        ax.legend(**LEGEND, loc="upper right")
+        ax = axes[1]
         nw = P.view("n_marr")[res & (sex == MALE) & (P.view("n_marr") > 0)]
         if len(nw):
             k = np.bincount(nw)[1:]
-            ax.bar(np.arange(1, len(k) + 1), k, color=COL_M, alpha=0.7)
+            ax.bar(np.arange(1, len(k) + 1), k, color=COL_M, width=0.75)
             # whole wives only (the UI audit, SP-9: the axis had half-integer ticks)
             ax.set_xticks(np.arange(1, len(k) + 1))
-        ax.set_title("Married men by number of wives, at the end")
+        ax.set_title("Married men by number of wives, at the end", fontsize=10)
         ax.set_xlabel("Wives")
         ax.set_ylabel("Men")
-        ax = axes[1, 0]
-        sz = H.view("size")[H.view("size") > 0]
-        if len(sz):
-            k = np.bincount(sz)
-            ax.bar(np.arange(len(k)), k, color=COL_DET, alpha=0.6)
-            # it counts households (Structure's panel counts people, by their household's size:
-            # the UI audit, SP-9)
-            ax.set_title(f"Households by size at the end (mean {sz.mean():.1f})")
-        ax.set_xlabel("People in the household")
-        ax.set_ylabel("Households")
-        ax = axes[1, 1]
+        thousands(ax)
+        ax = axes[2]
         rec = U.view("start_ev") >= 0
         ended = rec & ~np.isnan(U.view("end")) & (U.view("end_type") == S.SEPARATED)
-        for typ, col, lab in ((S.MARRIAGE, COL_DET, "Marriages"), (S.AFFAIR, COL_M, "Affairs")):
+        for typ, col, lab in ((S.MARRIAGE, COL_DET, "Marriages"), (S.AFFAIR, COL_STO, "Affairs")):
             k = ended & (U.view("type") == typ)
             d = (U.view("end") - U.view("start"))[k] * 12
             if len(d):
-                ax.hist(np.minimum(d, 60), bins=np.arange(0, 62, 2), histtype="step", lw=1.6,
-                        color=col, label=f"{lab} ({k.sum():,} ended)", density=True)
-        # the last bar holds every length of 60 months or more, and says so (the UI audit, SP-9)
-        ax.set_xticks([0, 12, 24, 36, 48, 61], ["0", "12", "24", "36", "48", "60+"])
+                # shares of all that ended, in 6-month groups; the last holds 60 months or more
+                n = np.histogram(np.minimum(d, 60), bins=np.arange(0, 72, 6))[0]
+                ax.stairs(100 * n / len(d), np.arange(0, 72, 6), lw=1.8, color=col,
+                          label=f"{lab} ({len(d):,} ended)")
+        ax.set_xticks([0, 12, 24, 36, 48, 63], ["0", "12", "24", "36", "48", "60+"])
         ax.set_xlabel("Months")
-        ax.set_title("Ended by separation: length (months)")
+        ax.set_ylabel("% of those that ended")
+        ax.set_ylim(bottom=0)
+        ax.set_title("Length, if ended by separation", fontsize=10)
         ax.legend(**LEGEND)
-        for a in axes.ravel():
+        for a in axes:
             a.grid(alpha=0.25)
         return fig
 
@@ -750,9 +599,7 @@ def server(input, take):
     def ps_hiv():
         kp, label = period()
         At, Ao = truth_a(), obs_a()
-        ag = Ao["AD_Age_Groups"]
-        lab = list(ag["Age_Group"])
-        x = np.arange(len(lab))
+        x = age_middles(Ao)
         fig, axes = plt.subplots(3, 1, figsize=(10, 9.5), layout=constrained())
         pt, po = rows(At, "A_HIV_Prevalence", kp), rows(Ao, "A_HIV_Prevalence", kp)
         # with no serosurvey the record has no test: no line of it is drawn, or named
@@ -781,12 +628,10 @@ def server(input, take):
                         label=f"{s}s, serosurvey")
         ax.set_title(f"HIV incidence by age (per 1,000 person-years at risk), {label}{none}")
         ax.legend(**LEGEND, ncol=2)
-        # with single years of age there are too many groups to label each one
-        every = max(1, len(lab) // 25)
         for a in axes[:2]:
-            a.set_xticks(x[::every])
-            a.set_xticklabels([v.replace(" Years", "") for v in lab][::every], rotation=60,
-                              fontsize=7)
+            a.set_xlim(0, 105)
+            a.set_xticks(np.arange(0, 101, 10))
+            a.set_xlabel("Age")
             a.grid(alpha=0.25)
             # no HIV: an axis from 0, not one centred on a line of zeros
             a.set_ylim(0, max(a.get_ylim()[1], 1.0))
@@ -805,6 +650,7 @@ def server(input, take):
         ax.bar(xx + 0.2, ov, 0.4, color=COL_STO, label=va)
         ax.set_xticks(xx)
         ax.set_xticklabels(["AIDS", "Other causes"])
+        ax.set_ylabel("Deaths")
         ax.set_title(f"Deaths by cause, {label}")
         ax.legend(**LEGEND)
         ax.grid(alpha=0.25, axis="y")
@@ -958,9 +804,10 @@ def server(input, take):
                 q = -np.log1p(-pop.p.mx[s_]) * 12
                 ax.stairs(q[:len(g) - 1], g, baseline=None, color=COL_DET, lw=2.6,
                           label="Background mortality: Gwembe table")
-            for r, kw in ((rt, dict(color=COL_TRUE, lw=1.3, ls="--",
+            # the history is drawn over the record, dashed: where they agree both show
+            for r, kw in ((rt, dict(color=COL_TRUE, lw=1.3, ls="--", zorder=3,
                                     label="Complete history")),
-                          (ro, dict(color=col, lw=1.4, label="Recorded"))):
+                          (ro, dict(color=col, lw=1.8, label="Recorded"))):
                 y = by_age(r, sex, "Mx_per_1000")
                 ax.stairs(np.where(y > 0, y, np.nan), edges, baseline=None, **kw)
             ax.set_yscale("log")
@@ -971,9 +818,10 @@ def server(input, take):
             ax.grid(alpha=0.25)
         ax = axes[2]
         tfr = {}
-        for name, r, kw in (("truth", rt, dict(color=COL_TRUE, lw=1.3, ls="--",
-                                                label="Complete history")),
-                            ("observed", ro, dict(color=COL_F, lw=1.4, label="Recorded"))):
+        for name, r, kw in (("truth", rt, dict(color=COL_TRUE, lw=1.3, ls="--", zorder=3,
+                                                label="Women, complete history")),
+                            ("observed", ro, dict(color=COL_F, lw=1.8,
+                                                  label="Women, recorded"))):
             y = np.nan_to_num(by_age(r, "Female", "Fx_per_1000"))
             ax.stairs(y, edges, **kw)
             tfr[name] = float(np.sum(y * np.diff(edges)))
@@ -983,7 +831,7 @@ def server(input, take):
         ax.set_xlim(10, 75)
         ax.set_title(fertility_title(label, tfr["truth"], tfr["observed"]))
         ax.set_xlabel("Age")
-        ax.set_ylabel("Births per woman-year")
+        ax.set_ylabel("Births per person-year")
         ax.legend(**LEGEND)
         ax.grid(alpha=0.25)
         return fig
@@ -1022,9 +870,7 @@ def server(input, take):
         kp, label = period()
         kind = input.ps_kind()
         At, Ao = truth_a(), obs_a()
-        ag = Ao["AD_Age_Groups"]
-        lab = list(ag["Age_Group"])
-        x = np.arange(len(lab))
+        x = age_middles(Ao)
         fig, ax = plt.subplots(figsize=(10, 4.2), layout=constrained())
         for A, ls, name in ((At, "--", "complete history"), (Ao, "-", "recorded")):
             r = rows(A, "A_Time_Sex_Age_Event_Rates", kp)
@@ -1032,9 +878,11 @@ def server(input, take):
                 m = (r["Sex"] == s) & (r["Event_Kind"] == kind)
                 if m.any():
                     ax.plot(x, _f(r["Rate_per_1000"][m]), color=col, ls=ls, lw=1.6,
-                            label=f"{s}s, {name}")
-        ax.set_xticks(x)
-        ax.set_xticklabels([v.replace(" Years", "") for v in lab], rotation=60, fontsize=7)
+                            marker="o", ms=3, label=f"{s}s, {name}")
+        ax.set_xlim(0, 105)
+        ax.set_xticks(np.arange(0, 101, 10))
+        ax.set_xlabel("Age")
+        ax.set_ylim(0, max(ax.get_ylim()[1], 1.0))
         ax.set_title(f"{kind}: events per 1,000 person-years, {label}")
         ax.legend(**LEGEND, ncol=2)
         ax.grid(alpha=0.25)
@@ -1157,22 +1005,9 @@ def server(input, take):
 
     # ---------------------------------------------------------------- year by year
 
-    @reactive.calc
-    def yearly_a():
-        """Both databases' analyses with 1-year periods (the tab's own when those are chosen:
-        the age groups do not change the sums)."""
-        if ad_args()[0] == 1:
-            return {"truth": truth_a(), "observed": obs_a()}
-        return {name: spehs_spehr.analyse(T, 1, "standard") for name, T in dbs().items()}
-
-    def year_table(db=None):
-        if (db or input.ps_ytab() or "truth") == "truth":
-            return yearly.history(sim(), yearly_a()["truth"]), yearly.HISTORY
-        return yearly.recorded(yearly_a()["observed"]), yearly.RECORDED
-
     @render.ui
     def ps_year_table():
-        t, cols = year_table()
+        t, cols = results.year_table(input.ps_ytab() or "truth")
         head, body = yearly.rows(t, cols)
         truth = (input.ps_ytab() or "truth") == "truth"
         note = ("The population on 1 January comes from the run's yearly snapshots (End: at the "
@@ -1197,47 +1032,9 @@ def server(input, take):
                       ui.p(f"{note} {once} counted for the woman, so once each.",
                            class_="text-muted", style="font-size:0.85rem"))
 
-    def record(title, filename, observed=True, yearly_periods=False):
-        """What made a download of this run (provenance.py): the run's own settings, the
-        fieldwork (its date only, for a download of the complete history alone) and the
-        analyses' periods and age groups."""
-        rows = provenance.spehs_rows(sim()) + \
-            provenance.fieldwork_rows(fieldwork(), observed)
-        rows += provenance.analysis_rows(1, "standard", fixed=True) if yearly_periods else \
-            provenance.analysis_rows(*ad_args())
-        return provenance.Record("SPEHS: " + title, filename, rows)
-
-    def ydl_name():
-        # a zip: the CSV and README.txt (the settings and what the columns mean)
-        return f"popsims_spehs_year_by_year_{input.ps_ytab() or 'truth'}_csv.zip"
-
-    @render.download(filename=ydl_name)
+    @render.download_button(filename=lambda: results.table_filename(YEARLY, input.ps_ytab() or "truth"))
     def ps_ydl():
-        t, cols = year_table()
-        db = input.ps_ytab() or "truth"
-        rec = record("year by year, " + provenance.DATABASES[db], ydl_name(),
-                     observed=db == "observed", yearly_periods=True)
-        name = f"popsims_spehs_year_by_year_{db}.csv"
-        yield rec.zip({name: yearly.csv(t, cols)},
-                      [(name, f"yearly_{db}", [h for _, h, _ in cols])])
-
-    def ydb_name():
-        return f"popsims_spehs_year_by_year_{input.ps_db() or 'observed'}_csv.zip"
-
-    @render.download(filename=ydb_name)
-    def ps_ydb():
-        """Export's year-by-year table: for the database chosen there (both: two CSVs)."""
-        chosen = input.ps_db() or "observed"
-        dbs_ = ("truth", "observed") if chosen == "both" else (chosen,)
-        rec = record("year by year, " + which_db()[1], ydb_name(), observed=chosen != "truth",
-                     yearly_periods=True)
-        files, described = {}, []
-        for db in dbs_:
-            t, cols = year_table(db)
-            name = f"popsims_spehs_year_by_year_{db}.csv"
-            files[name] = yearly.csv(t, cols)
-            described.append((name, f"yearly_{db}", [h for _, h, _ in cols]))
-        yield rec.zip(files, described)
+        yield results.table_file(YEARLY, input.ps_ytab() or "truth")
 
     # ---------------------------------------------------------------- nuptiality
 
@@ -1365,32 +1162,33 @@ def server(input, take):
         ys, by_y = sources_by(A, "Time_Interval")
         x = np.arange(len(ys))
         bottom = np.zeros(len(ys))
-        for s, label, col in SOURCES:
+        shown = [q for q in SOURCES if by_y[(q[0], "all")].sum()]     # no empty legend entry
+        for s, label, col in shown:
             axes[0].bar(x, by_y[(s, "all")], bottom=bottom, color=col, label=label, width=0.8)
             bottom += by_y[(s, "all")]
         step = max(1, -(-len(ys) // 8))           # at most 8 labels
         axes[0].set_xticks(x[::step], [y.split("-")[0] for y in ys][::step], fontsize=8)
         axes[0].set_title("New infections a year, by source", fontsize=10)
+        axes[0].set_ylabel("Infections")
         axes[0].grid(alpha=0.25, axis="y")
         A5 = structure_a()["truth"]
         ages, by_a = sources_by(A5, "Age_Group")
         start = structure_view.starts(A5)
         keep = [i for i, g in enumerate(ages) if start[g] < 65]     # few infections after 65
-        y = np.arange(len(keep))
+        y = np.array([start[ages[i]] for i in keep])
         for side, sex in ((-1, "Male"), (1, "Female")):
             left = np.zeros(len(keep))
-            for s, _label, col in SOURCES:
+            for s, _label, col in shown:
                 v = by_a[(s, sex)][keep] * side
-                axes[1].barh(y, v, left=left, color=col, height=0.85)
+                axes[1].barh(y + 2.5, v, left=left, color=col, height=4.3)
                 left += v
-        axes[1].set_yticks(y, [f"{start[ages[i]]:.0f}" for i in keep], fontsize=8)
-        axes[1].set_ylabel("Age")
-        axes[1].axvline(0, color=GREY, lw=0.6)
-        ticks = axes[1].get_xticks()
-        axes[1].set_xticks(ticks, [f"{abs(int(t))}" for t in ticks], fontsize=8)
-        axes[1].set_title("Over the record, by age: men left, women right", fontsize=10)
+        structure_view.two_sided(axes[1], xlabel="Infections")
+        axes[1].set_ylim(0, 65)
+        axes[1].set_title("Over the record, by age and sex", fontsize=10)
         handles, labels = axes[0].get_legend_handles_labels()
-        axes[1].legend(handles, labels, fontsize=8, frameon=False, loc="upper right")
+        if handles:
+            fig.legend(handles, labels, fontsize=8, frameon=False, loc="outside lower center",
+                       ncol=legend_cols(len(labels)))
         return fig
 
     @render.ui
@@ -1434,7 +1232,6 @@ def server(input, take):
         lim = structure_view.draw_pyramid(axes[0], A["truth"], y, "Complete history")
         structure_view.draw_pyramid(axes[1], A["observed"], y, "HDSS record",
                                     xmax=lim)
-        np.ravel(axes)[0].legend(fontsize=8, frameon=False, loc="upper right")
         return fig
 
     @render.plot(alt="People by the size of their household on 1 January of the chosen year: "
@@ -1634,67 +1431,37 @@ def server(input, take):
                 class_="text-muted small"))
 
     def db_choice():
-        db = input.ps_db() or "observed"
-        out = {}
-        if db in ("observed", "both"):
-            out["observed"] = (dbs()["observed"], obs_a)
-        if db in ("truth", "both"):
-            out["truth"] = (dbs()["truth"], truth_a)
-        return out
+        return input.ps_db() or "observed", input.ps_fmt() or "duckdb"
 
-    def which_db():
-        db = input.ps_db() or "observed"
-        return db, {"both": "the complete history and the HDSS record"}.get(
-            db, provenance.DATABASES.get(db, db))
+    def network():
+        return input.ps_db() or "observed", "graphml"
 
-    def dl_name(f=None):
-        # one DuckDB or JSON file holds its settings and dictionary as tables; anything else
-        # is a zip with README.txt (provenance.py)
-        db, f = input.ps_db() or "observed", f or input.ps_fmt() or "duckdb"
-        return f"popsims_spehs_{db}_{f}.zip" if db == "both" or f in ("csv", "graphml") else \
-            f"popsims_spehs_{db}.{f}"
+    def table_choice():
+        return input.ps_tab() or "episodes", input.ps_db() or "observed", input.ps_tfmt() or "csv"
 
-    def db_download(f, check=None):
-        db, which = which_db()
-        rec = record(("the network of " if f == "graphml" else "the SPEHR database, ") + which,
-                     dl_name(f), observed=db != "truth")
-        return provenance.spehr_download(spehr, rec, db_choice(), f, "popsims_spehs", ad,
-                                         check=check)
-
-    @render.download(filename=dl_name)
+    @render.download_button(filename=lambda: results.filename(*db_choice()))
     def ps_dl():
-        yield db_download(input.ps_fmt() or "duckdb")
+        yield results.file(*db_choice())
 
-    @render.download(filename=lambda: dl_name("graphml"))
+    @render.download_button(filename=lambda: results.filename(*network()))
     def ps_net():
-        yield db_download("graphml")
+        yield results.file(*network())
 
-    def tdl_name():
-        # a zip: the table (from each database chosen) and README.txt
-        db, t, f = input.ps_db() or "observed", input.ps_tab() or "episodes", \
-            input.ps_tfmt() or "csv"
-        return f"popsims_spehs_{t}_{f}.zip" if db == "both" else \
-            f"popsims_spehs_{db}_{t}_{f}.zip"
-
-    @render.download(filename=tdl_name)
+    @render.download_button(filename=lambda: results.table_filename(*table_choice()))
     def ps_tdl():
-        t, f = input.ps_tab() or "episodes", input.ps_tfmt() or "csv"
-        db, which = which_db()
-        table = study.KEY_TABLES[t]
-        rec = record(f"{TABLES[t]}, {which}", tdl_name(), observed=db != "truth")
-        files, described, lines = {}, [], {}
-        for name, (_tabs, analysis) in db_choice().items():
-            tab = analysis()[table]
-            fname = f"popsims_spehs_{name}_{t}.{f}"
-            files[fname] = spehr.table_csv(tab) if f == "csv" else spehr.table_json(tab)
-            described.append((fname, table, list(tab)))
-            lines[fname] = f"{table}, {provenance.DATABASES[name]}" + \
-                ("" if f == "csv" else ": a JSON array of rows")
-        yield rec.zip(files, described, lines=lines)
+        yield results.table_file(*table_choice())
 
     # what the guide's texts read (guides.FACTS["ps"])
     return {"sim": sim, "yearly_a": yearly_a, "structure_a": structure_a, "syear": syear,
             "nyear": nyear, "sources_by": sources_by}
+
+
+def age_middles(A):
+    """The middle of each age group of the analyses, in years (the open group's: 2.5 years
+    after its start), for a line over age on a true scale."""
+    lo, hi = np.asarray(A["AD_Age_Groups"]["Start_Age"], float), \
+        np.asarray(A["AD_Age_Groups"]["Stop_Age"], float)
+    return np.where(hi > 105, lo + 2.5, (lo + hi) / 2)
 
 
 def _f(a):

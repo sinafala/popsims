@@ -12,9 +12,9 @@ import numpy as np
 import pytest
 import schedules as ref_sch
 import svdmodel as ref_svd
-from mystery import mystery_spec
+from popsims.mystery import mystery_spec
 from params import base_params, svd_params, with_migration
-from rust import demog
+from popsims.rust import demog
 
 KEYS = ("mx", "qx", "ax", "lx", "dx", "Lx", "Tx", "ex")
 RTOL = 1e-12
@@ -105,7 +105,7 @@ def test_svd_slider_ranges():
 
 
 def test_svd_data_is_current():
-    """The Rust copy of app/svd_components.py's numbers (tools/svd_to_rust.py) is up to date."""
+    """The Rust copy of app/popsims/svd_components.py's numbers (tools/svd_to_rust.py) is up to date."""
     path = pathlib.Path(__file__).resolve().parents[1] / "tools" / "svd_to_rust.py"
     spec = importlib.util.spec_from_file_location("svd_to_rust", path)
     mod = importlib.util.module_from_spec(spec)
@@ -363,7 +363,7 @@ def observed_run(n, level=8.0, size=2000, years=40, seed=4, women=-0.8):
     """One Rust stochastic run with its exact times and fieldwork, for the comparisons. Women
     have net out-migration and men net in-migration (a negative women's ratio), so the run has
     emigrants and immigrants; with a positive ratio, women arrive too."""
-    import observation as O
+    from popsims import observation as O
     p = base_params(n)
     p["nu"] = ref_mig.nu_schedule(level, 23.0, 0.3, women, n)
     K0 = demog.initial_population(p, size, "stable")
@@ -385,14 +385,14 @@ def load_reference(name):
 
 
 def demog_hdss():
-    from rust import hdss
+    from popsims.rust import hdss
     return hdss
 
 
 @pytest.mark.parametrize("n", [1, 5])
 def test_rates_and_counts_match_the_python(n):
     """Given the same times and fieldwork, the rates and counts agree to 1e-12."""
-    import observation as O
+    from popsims import observation as O
     ref = load_reference("observation")
     p, res, micro, H, times, obs = observed_run(n)
     assert O.horizon_years(res["counts"][0], n) == ref.horizon_years(res["counts"][0], n)
@@ -540,7 +540,7 @@ def fieldwork_stats(ob):
 def test_fieldwork_matches_the_python_in_distribution(n, women):
     """One run, observed 25 times by each implementation (different random numbers): every
     summary of the fieldwork agrees as a two-sample z-score."""
-    import observation as O
+    from popsims import observation as O
     ref = load_reference("observation")
     reps = 25
     p, res, micro, H, times, _ = observed_run(n, size=1500, years=30, women=women)

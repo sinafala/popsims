@@ -28,7 +28,7 @@ from dataclasses import asdict
 
 import numpy as np
 
-from rust import hdss as _rs
+from popsims.rust import hdss as _rs
 from spehs import hdss as _py
 
 

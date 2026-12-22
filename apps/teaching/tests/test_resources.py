@@ -1,4 +1,4 @@
-"""The gate in front of large operations (app/resources.py; Sam, 2026-12-10): SPEHS runs of
+"""The gate in front of large operations (app/popsims/resources.py; Sam, 2026-12-10): SPEHS runs of
 more than 60 years and downloads past their usual limit ask twice, are refused where the
 computer appears unable to do them, and are refused outright in a limited deployment; a
 failsafe stops them as they go; and the engine's yearly callback can stop a run."""
@@ -13,8 +13,7 @@ from shiny.testserver import test_server
 
 import app as App
 import common
-import resources
-import spehs_rust
+from popsims import resources, spehs_rust
 from test_guides import _browser_start, _html
 
 # ---------------------------------------------------------------- the estimates

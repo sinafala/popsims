@@ -15,9 +15,8 @@ import pytest
 from shiny.testserver import test_server
 
 import app as App
-import exporters
-import inputs
-import settings
+from popsims import exporters, inputs
+from popsims import settings_file as settings
 from test_guides import _browser_start, _html
 
 PAGE = App.PAGE
@@ -61,6 +60,20 @@ def test_loading_a_saved_file_gives_the_same_settings():
     assert values["s_tfr"] == 5.5 and values["ob_found"] == (60, 80)
     assert all(np.array_equal(nudges[key], k[key]) for key in k)
     assert made["made_by"] == d["made_by"]
+
+
+def test_seeds_of_any_kind_come_back():
+    """A seed is any text (Sam, 2026-12-22); a file saved when it was a number still loads."""
+    for seed in ("007", "work@samclark.net", "=1+1", "été, \"日本\"; 1,5", "true", "1e5", "-3"):
+        for fmt in settings.FORMATS:
+            values, _, notes, _ = settings.parse(settings.to_file(saved({"seed": seed}), fmt, PAGE),
+                                                 PAGE)
+            assert values["seed"] == seed and notes == [], (fmt, seed)
+    d = saved()
+    d["inputs"].update(seed=12, ps_seed=7.0, sc_seed=[1])
+    values, _, notes, _ = settings.parse(json.dumps(d), PAGE)
+    assert values["seed"] == "12" and values["ps_seed"] == "7"
+    assert "sc_seed" not in values and len(notes) == 1
 
 
 def test_what_a_copy_cannot_take_is_left_and_said():
@@ -137,21 +150,27 @@ def test_each_format_gives_back_what_the_json_holds(fmt):
     type (a whole number stays an int, 0.0 a float, "1" text), for every input of the app."""
     d = full()
     want = json.loads(settings.dumps(d))
-    got = settings.loads(_bytes(settings.to_file(d, fmt)), PAGE)
+    got = settings.loads(_bytes(settings.to_file(d, fmt, PAGE)), PAGE)
     assert got == want
     assert json.dumps(got) == json.dumps(want)          # the types too
     assert set(got["inputs"]) == set(settings.kept(PAGE))
     # and what loading makes of it
-    assert settings.parse(_bytes(settings.to_file(d, fmt)), PAGE)[2] == []
+    assert settings.parse(_bytes(settings.to_file(d, fmt, PAGE)), PAGE)[2] == []
 
 
 def test_the_layouts():
     d = full()
-    rows = list(csv_rows(settings.to_csv(d)))
-    assert rows[:5] == [["setting", "value"], ["format", settings.FORMAT],
-                        ["format_version", str(settings.FORMAT_VERSION)],
-                        ["made_by", d["made_by"]], ["saved", d["saved"]]]
-    by = dict(rows[1:])
+    rows = list(csv_rows(settings.to_csv(d, PAGE)))
+    assert rows[:5] == [["setting", "value", "control"], ["format", settings.FORMAT, ""],
+                        ["format_version", str(settings.FORMAT_VERSION), ""],
+                        ["made_by", d["made_by"], ""], ["saved", d["saved"], ""]]
+    by = {p: v for p, v, _ in rows[1:]}
+    # the third column names each control, for the reader (Sam, 2026-12-10)
+    names = {p: c for p, _, c in rows[1:]}
+    assert names["inputs.s_tfr"] == "Fertility: Total fertility rate (level)"
+    assert names["inputs.sm_zm1"] == "SPEHS, inputs, mortality: Level"
+    assert names["nudges.mx.1.3"] == "Mortality: ▲▼ clicks, men, ages 15-19"
+    assert all(names[p] for p in list(names)[4:])
     assert by["inputs.s_tfr"] == "5.5" and by["inputs.ob_found"] == "[60, 80]"
     assert by["inputs.auto"] == "false" and by["inputs.width"] == "1"
     assert by["nudges.fx.3"] == "3" and by["nudges.mx.1.0"] == str(d["nudges"]["mx"][1][0])
@@ -159,12 +178,12 @@ def test_the_layouts():
     n = 4 + len(d["inputs"]) + sum(np.size(a) for a in d["nudges"].values()) \
         + len(d["files"]) + len(d["values_files"])
     assert len(rows) == 1 + n
-    book = settings.to_xlsx(d)
+    book = settings.to_xlsx(d, PAGE)
     with zipfile.ZipFile(io.BytesIO(book)) as z:
         assert 'name="settings"' in z.read("xl/workbook.xml").decode()
         assert 'name="README"' in z.read("xl/workbook.xml").decode()
     sheet = exporters.read_xlsx(book, "settings")
-    assert sheet[0] == ["setting", "value"] and len(sheet) == 1 + n
+    assert sheet[0] == ["setting", "value", "control"] and len(sheet) == 1 + n
     cells = {r[0]: (r[1] if len(r) > 1 else None) for r in sheet[1:]}
     assert cells["inputs.s_tfr"] == 5.5 and cells["format_version"] == 2
     assert cells["inputs.auto"] is False and cells["inputs.ob_found"] == "[60, 80]"
@@ -250,12 +269,12 @@ def test_a_workbook_saved_again_in_excel_loads():
     """Opened in Excel, changed by hand (a number, a ▲▼ change, a date typed again, which Excel
     keeps as a number of days), and saved: it loads, with the changes."""
     d = full()
-    _, rows = settings.table(d)
+    _, rows = settings.table(d, PAGE)
     rows = [list(settings.HEADER)] + [list(r) for r in rows]
     edits = {"inputs.s_tfr": 6.2, "nudges.fx.3": 4.0, "inputs.years": 60,
              "inputs.ps_start": (datetime.date(2012, 3, 4) - datetime.date(1899, 12, 30)).days,
              "inputs.width": 1}                # a choice's text typed as a number
-    rows = [[p, edits.get(p, v)] for p, v in rows]
+    rows = [[p, edits.get(p, v), c] for p, v, c in rows]
     for readme_first in (True, False):
         values, nudges, notes, made = settings.parse(_resaved(rows, readme_first), PAGE)
         assert notes == [] and made["made_by"] == d["made_by"]
@@ -266,7 +285,7 @@ def test_a_workbook_saved_again_in_excel_loads():
         assert values["auto"] is False and values["code"] == ""
         assert np.array_equal(nudges["mx"], d["nudges"]["mx"])
     # unchanged, it is the JSON's dict
-    _, rows = settings.table(d)
+    _, rows = settings.table(d, PAGE)
     assert settings.loads(_resaved([list(settings.HEADER)] + rows), PAGE) \
         == json.loads(settings.dumps(d))
 
@@ -278,7 +297,7 @@ def test_a_workbook_saved_again_by_another_program_loads():
     CSV with ";" between cells, give the JSON's dict with no notes, 0.0 coming back as 0.)"""
     openpyxl = pytest.importorskip("openpyxl")
     d = full()
-    wb = openpyxl.load_workbook(io.BytesIO(settings.to_xlsx(d)))
+    wb = openpyxl.load_workbook(io.BytesIO(settings.to_xlsx(d, PAGE)))
     wb.move_sheet("README", offset=-1)
     next(r for r in wb["settings"].iter_rows() if r[0].value == "inputs.s_tfr")[1].value = 6.2
     buf = io.BytesIO()
@@ -292,7 +311,7 @@ def test_a_workbook_saved_again_by_another_program_loads():
 
 def test_a_csv_changed_by_hand_loads():
     d = full()
-    text = settings.to_csv(d)
+    text = settings.to_csv(d, PAGE)
     lines = text.splitlines()
 
     def edit(path, value, sep=","):
@@ -310,7 +329,9 @@ def test_a_csv_changed_by_hand_loads():
                      "1,000 per year)."]
     # saved again by a spreadsheet: a mark first, ";" between cells and a decimal comma, a
     # date in its own spelling (refused, and said), a nudge as 4.0
-    semi = [ln.replace(",", ";", 1) for ln in text.splitlines()]
+    buf = io.StringIO()
+    csv.writer(buf, delimiter=";").writerows(csv_rows(text))
+    semi = buf.getvalue().splitlines()
     semi = [("inputs.s_tfr;6,2" if ln.startswith("inputs.s_tfr;") else
              "inputs.ps_start;7/1/2010" if ln.startswith("inputs.ps_start;") else
              "nudges.fx.3;4.0" if ln.startswith("nudges.fx.3;") else ln) for ln in semi]

@@ -93,12 +93,18 @@ const PTRS_FROM: f64 = 10.0;
 ///
 /// - `mean < 10`: inversion by sequential search, one uniform per draw: the smallest `k` with
 ///   `u < P(X ≤ k)`.
+/// - `mean ≥ 2^53` (infinity included): the mean itself, as far as a `u64` goes.
 /// - `mean ≥ 10`: Hörmann's transformed rejection with squeeze (PTRS; Hörmann 1993, "The
 ///   transformed rejection method for generating Poisson random variables", Insurance:
 ///   Mathematics and Economics 12, 39–45), two uniforms per trial.
 pub fn poisson(rng: &mut Rng, mean: f64) -> u64 {
     if mean.is_nan() || mean <= 0.0 {
         return 0;
+    }
+    // a double holds no whole number beyond 2^53 exactly, and here the spread is below one part
+    // in 10^7 of the mean; an infinite mean gives `u64::MAX`
+    if mean >= 9_007_199_254_740_992.0 {
+        return mean as u64;
     }
     if mean < PTRS_FROM {
         let u = rng.uniform();

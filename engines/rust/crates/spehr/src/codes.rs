@@ -1,6 +1,6 @@
 //! The codes of a SPEHS run's record (`spehs/population.py`): event types of the log, people's
 //! roles in events, statuses, entries, union types and ends, causes of death. The Rust engine's
-//! adapter (`apps/teaching/app/spehs_rust.py`) gives its runs in the same codes.
+//! adapter (`apps/teaching/app/popsims/spehs_rust.py`) gives its runs in the same codes.
 
 /// Status at the record's start: living in the area.
 pub const RES: i64 = 0;

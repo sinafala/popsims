@@ -6,7 +6,7 @@
 //! - migration: the out- or in-migration rate + [`NU_STEP`] · clicks, not below 0; the net rate
 //!   is then in − out.
 //!
-//! Port of `apps/teaching/app/inputs.py` (`apply_nudges`, `nudge_index`).
+//! Port of `apps/teaching/app/popsims/inputs.py` (`apply_nudges`, `nudge_index`).
 
 use crate::ages::age_groups;
 use crate::{BySex, FEMALE, MALE};

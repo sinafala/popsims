@@ -24,6 +24,7 @@ equations and algorithms, and checks what they produce. The app's Guide links to
 | **In your browser** (nothing to install; the first start takes a minute) | <https://sinafala.github.io/popsims/> |
 | **On a Mac** (Apple silicon or Intel) | [Releases](https://github.com/sinafala/popsims/releases/latest): `popsims-<version>-macos-arm64.dmg` (Apple silicon: M1 and later) or `…-macos-x86_64.dmg` (Intel) |
 | **On Windows** (10 or 11, 64-bit) | [Releases](https://github.com/sinafala/popsims/releases/latest): `popsims-<version>-windows-x64-setup.exe`, or the portable `…-windows-x64.zip`. Not yet signed, so Windows warns about it, and some computers block it; the browser version is the easier way on Windows |
+| **From your own programs** (Python 3.11 or later) | [Releases](https://github.com/sinafala/popsims/releases/latest): `popsims-<version>-cp311-abi3-<system>.whl`, a Python package and a command that run the same simulators and give the same files. [Its guide](apps/teaching/API.md) |
 
 The one-page [student guide](STUDENT-GUIDE.md) says how to install and start it on each system.
 
@@ -36,6 +37,7 @@ The one-page [student guide](STUDENT-GUIDE.md) says how to install and start it 
 | `engines/rust/` | The computation, in Rust: the projection and the forecast (`crates/demog`), the HDSS (`crates/hdss`), the SPEHS engine (the root crate) with its households and migration, the SPEHR databases and their analyses (`crates/spehr`), and the Python extension `spehs_rs` (`crates/py`) |
 | `apps/teaching/app/engine_data/` | The SPEHS parameters (Gwembe Tonga, Clark 2001) and its base populations (the one the app starts from, grown by the current model, and the original one) |
 | `python/spehs/spehs/data/spehr/` | The SPEHR metadata tables, which define the databases' semantics; the Rust compiles them in |
+| `apps/teaching/app/popsims/` | What the app computes, without its page: the package that other programs use (`API.md` is its guide) |
 | `apps/teaching/desktop/` | The desktop program: a local server and a native window, and its installers |
 | `apps/teaching/tests/` | The app's tests |
 

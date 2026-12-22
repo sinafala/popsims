@@ -16,20 +16,22 @@ import matplotlib
 matplotlib.use("Agg")
 
 import guide  # noqa: E402
+import guide_parts  # noqa: E402
 import guides  # noqa: E402
 import help  # noqa: E402
-import inputs  # noqa: E402
+from popsims import inputs  # noqa: E402
 import knots  # noqa: E402
-import page_inputs  # noqa: E402
-import paths  # noqa: E402
+from popsims import page_inputs  # noqa: E402
+from popsims import paths  # noqa: E402
 import scenarios_tab  # noqa: E402
 import settings  # noqa: E402
 import spehs_inputs  # noqa: E402
 import spehs_tab  # noqa: E402
-from rust import demog  # noqa: E402
+from popsims.rust import demog  # noqa: E402
 from shiny import App, ui  # noqa: E402
 from common import (AX_LEFT, AX_RIGHT, CSS, LABELS5, NAV_JS, OB_FOUND, PF, PG,  # noqa: E402
-                    PS, WWW, keep_numbers, number, section_pages)
+                    PS, WWW, keep_numbers, number, section_pages,
+                    seed_box, seed_notes)
 import srv_core  # noqa: E402
 import srv_export  # noqa: E402
 import srv_inputs  # noqa: E402
@@ -96,7 +98,7 @@ def sliders_shown(prefix):
     return f"output.{prefix}_from !== 'file'"
 
 
-def source_controls(prefix, kind, help_text):
+def source_controls(prefix, help_text):
     # a mystery population has its own fertility and mortality: while it is on, the controls
     # that would set them (the source, the file, the nudges) are not shown, since they would do
     # nothing (migration stays the student's)
@@ -238,7 +240,7 @@ def schedule_table(prefix, title, out=None):
 # ----------------------------------------------------------------------------- UI
 
 fert_controls = source_controls(
-    "fx", "fertility", "Columns: age, fx (births per woman-year), optional srb (it then replaces the "
+    "fx", "Columns: age, fx (births per woman-year), optional srb (it then replaces the "
     "slider below). Ages are "
     "lower bounds of 1- or 5-year groups; ages not listed get zero.") + [
     # a mystery population has its own fertility, mortality and sex ratio at birth: the
@@ -260,7 +262,7 @@ fert_controls = source_controls(
 ]
 
 mort_controls = source_controls(
-    "mx", "mortality", "Columns: age, mx_female, mx_male (deaths per person-year). Ages start "
+    "mx", "Columns: age, mx_female, mx_male (deaths per person-year). Ages start "
     "at 0 and are lower bounds of 1- or 5-year groups; the last row is the open group.") + \
     over_time("mx") + [
     ui.panel_conditional(
@@ -271,7 +273,7 @@ mort_controls = source_controls(
 ]
 
 mig_controls = source_controls(
-    "nu", "migration", "Columns: age, out_female, out_male, in_female, in_male (migrants per "
+    "nu", "Columns: age, out_female, out_male, in_female, in_male (migrants per "
     "resident person-year). Ages start at 0. A file with net rates (age, nu_female, nu_male) "
     "also works: positive values become in-migration, negative ones out-migration.") + \
     over_time("nu") + [
@@ -310,7 +312,7 @@ sidebar = ui.sidebar(
     ui.hr(),
     ui.h6("Forecast runs"),
     number("reps", "Number of forecast runs"),
-    number("seed", "Random seed"),
+    seed_box("seed", "Random seed (a number or any text)"),
     ui.input_checkbox("auto", "Re-run when inputs change", True),
     # while the forecast re-runs by itself the button would do nothing: not shown
     ui.panel_conditional(
@@ -519,6 +521,8 @@ app_ui = ui.page_navbar(
 )
 # the page's inputs, read once: the guides set them by their kinds and defaults
 PAGE = page_inputs.read(app_ui)
+PAGE.names = {i: guide_parts.label(i, PAGE) for i in guide_parts.CONTROLS
+              if i in PAGE.inputs and not PAGE.inputs[i].label}
 
 
 # ----------------------------------------------------------------------------- server
@@ -529,6 +533,7 @@ def server(input, output, session):
     `srv_*.py`, registered in this order)."""
     ctx = SimpleNamespace(page=PAGE)     # the page's inputs: their ranges and labels
     keep_numbers(input)          # a number typed out of range goes back to its range
+    seed_notes(input, output)    # the number a seed's text stands for
     srv_core.register(input, output, session, ctx)
     srv_inputs.register(input, output, session, ctx)
     srv_results.register(input, output, session, ctx)

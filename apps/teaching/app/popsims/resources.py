@@ -31,7 +31,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from common import IN_BROWSER, database_gb
+from popsims.base import IN_BROWSER, database_gb
 
 # memory as the systems report it (a "64 GB" Mac has 64 GiB); disk in decimal GB, as Finder
 # and Explorer show it. The measured constants below are decimal GB, so read as GiB they err
@@ -132,7 +132,7 @@ def spehs_run_need(years, scale):
 def database_need(person_years, both=True, fmt="duckdb", built=True):
     """A SPEHR database download: the memory it needs on top of what the program holds.
     `built`: the SPEHR tables and their analyses are held already (SPEHS › One run); else they
-    are built for it (the Export of a forecast run), and common.database_gb, the whole
+    are built for it (the Export of a forecast run), and base.database_gb, the whole
     program's peak, measured, is taken."""
     k = 1.0 if both else 0.5
     mpy = float(person_years) / 1e6
@@ -510,7 +510,7 @@ def gated_download(input, key, label, get_need, build, filename, source):
     def _file():
         return made.get()["path"]
     _file.__name__ = f"{key}_file"
-    render.download(filename=lambda: made.get()["name"])(_file)
+    render.download_button(filename=lambda: made.get()["name"])(_file)
 
     def ask_ui():
         if LIMITED:
@@ -551,7 +551,7 @@ def busy(message, detail=None, show=True):
     """A progress window while results are computed (Sam, 2026-12-10), like the one of a
     SPEHS run; nothing outside a session (tests, tools) or when `show` is false."""
     p = None
-    if show:
+    if show and "shiny" in sys.modules:       # a program that uses the API has no page
         try:
             from shiny import ui
             p = ui.Progress()

@@ -26,14 +26,14 @@ from shiny.types import SilentCancelOutputException, SilentException
 
 import fertility_view
 import nuptiality_view
-import page_inputs
-import scenarios as SC
+from popsims import page_inputs, paths
+from popsims import scenarios as SC
 import spehs_inputs
 import spehs_tab
 import structure_view
-import yearly
+from popsims import yearly
 from common import PF, PS, num
-from rust import demog
+from popsims.rust import demog
 
 
 @dataclass(frozen=True)
@@ -75,8 +75,11 @@ SCHEDULES = ("fx_src", "s_tfr", "s_zf2", "s_zf3", "srb", "mx_src", "s_zm1", "s_z
              # how each schedule changes when set to Changes: its form, years and end values
              "fx_form", "fx_span", "e_tfr", "e_zf2", "e_zf3", "k_tfr", "k_zf2", "k_zf3",
              "mx_form", "mx_span", "e_zm1", "e_zm2", "e_zm3", "k_zm1", "k_zm2", "k_zm3",
-             "nu_form", "nu_span", "e_out", "e_in", "k_out", "k_in")
-PROJECTION = ("years", "n0", "init", "reps", "seed", "auto")
+             "nu_form", "nu_span", "e_out", "e_in", "k_out", "k_in",
+             # the years projected cap the years of change: without them, a guide started after
+             # a short projection would wait for a value the sliders cannot take
+             "years")
+PROJECTION = ("n0", "init", "reps", "seed", "auto")
 RESULTS = ("logy", "rep_show", "pyr_scale", "show_stable")
 OBSERVATION = ("ob_rpy", "ob_months", "ob_found", "ob_start", "ob_npeople", "ob_draw", "ob_pid")
 SPEHS = ("ps_scale", "ps_years", "ps_seed", "ps_seedprev", "ps_outside",
@@ -579,8 +582,23 @@ def started_note(tab):
 
 def step_inputs(page, guide, i):
     """The inputs step `i` sets: the guide's base inputs at their defaults, then the step's own
-    values."""
-    return {**page.defaults(guide.base), **guide.steps[i].set}
+    values. The years between which a page changes stop at the years projected, as the page's
+    sliders do."""
+    values = {**page.defaults(guide.base), **guide.steps[i].set}
+    for k in paths.SPANS & values.keys():
+        values[k] = paths.within(values[k], values["years"])
+    return values
+
+
+def put(page, values):
+    """Set many inputs at once: {id: value}. A "Years of change" slider gets its new upper
+    end, the years projected (srv_inputs `_span_to_the_years`), with its value: otherwise the
+    browser cuts the value to the old end, before the new one arrives."""
+    for k, v in values.items():
+        if k in paths.SPANS and "years" in values:
+            ui.update_slider(k, value=v, max=values["years"])
+        else:
+            update(page, k, v)
 
 
 def update(page, id, value):
@@ -681,8 +699,7 @@ def _guide(input, session, page, ctx, tab, steps):
         with reactive.isolate():
             if clears_nudges(g):
                 clear_nudges()
-            for k, v in values.items():
-                update(page, k, v)
+            put(page, values)
             if s.show:
                 ui.update_navset(navset, selected=s.show)
             state["arrived"], state["armed"] = False, None

@@ -22,6 +22,7 @@ second at the end's. Nothing here touches Shiny; tests/test_paths.py.
 
 import csv
 import io
+import json
 
 import numpy as np
 
@@ -39,6 +40,15 @@ FORMS = {"line": "A straight line",
 MAX_KNOTS = 3
 #: knots stay this share of the years of change apart, and from the two ends
 KNOT_GAP = 0.04
+
+
+#: the inputs that hold the years between which a page changes ("Years of change")
+SPANS = {f"{prefix}_span" for prefix in SERIES}
+
+
+def within(span, years):
+    """The years of change, stopped at the years projected."""
+    return tuple(min(t, years) for t in span)
 
 
 def end_id(i):
@@ -100,6 +110,15 @@ def clean_knots(knots, lo, hi):
                 and tau <= 1 - KNOT_GAP + 1e-9:
             kept.append((tau, y))
     return tuple(kept)
+
+
+def read_knots(text, lo, hi):
+    """The knots an editor holds (its input's JSON), made safe (clean_knots)."""
+    try:
+        raw = json.loads(text or "[]")
+    except (TypeError, ValueError):
+        return ()
+    return clean_knots(raw if isinstance(raw, list) else (), lo, hi)
 
 
 def curve(start, end, a, b, knots, x):

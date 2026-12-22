@@ -1,6 +1,7 @@
 # The desktop program's installers, built on a version tag (v1.0.0, …) and attached to its GitHub
 # release: macOS for Apple silicon and for Intel (signed and notarized when the Apple secrets
-# below are set), and Windows (a setup program and a portable zip; not signed). Each build runs
+# below are set), and Windows (a setup program and a portable zip; not signed); and the Python
+# package for other programs, a wheel for each of the three and for Linux. Each build runs
 # the frozen program's self-test (apps/teaching/desktop/tools/build_installer.py).
 #
 # Repository secrets for macOS signing and notarization (Settings › Secrets and variables ›
@@ -119,6 +120,16 @@ jobs:
         if: runner.os == 'macOS'
         continue-on-error: true
         run: dist/popsims.app/Contents/MacOS/popsims --smoke-test --report dist/smoke.json --timeout 300
+      - name: The Python package (a wheel for this system, installed and run)
+        shell: bash
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          python apps/teaching/tools/build_wheel.py --out dist
+          python -m venv wheel-test
+          PY="$(ls wheel-test/bin/python wheel-test/Scripts/python.exe 2>/dev/null | head -1)"
+          "$PY" -m pip install dist/popsims-*.whl
+          "$PY" -m popsims spehs --set years=2 --seed "a phrase" --out wheel-test/out
       - name: Name the build report
         shell: bash
         run: cp dist/build-report.json "dist/build-report-${{ matrix.name }}.json"
@@ -129,11 +140,34 @@ jobs:
             dist/popsims-*.dmg
             dist/popsims-*-setup.exe
             dist/popsims-*.zip
+            dist/popsims-*.whl
             dist/build-report-*.json
           if-no-files-found: error
           retention-days: 14
+  wheel-linux:
+    # the Python package for Linux (x86_64, glibc 2.28 or later), built in Python's own container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: quay.io/pypa/manylinux_2_28_x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: The wheel, installed and run
+        run: |
+          /opt/python/cp313-cp313/bin/python -m venv build
+          build/bin/pip install maturin==1.16.0
+          build/bin/python apps/teaching/tools/build_wheel.py --out dist --maturin "$PWD/build/bin/maturin"
+          /opt/python/cp311-cp311/bin/python -m venv test
+          test/bin/pip install dist/popsims-*.whl
+          test/bin/popsims spehs --set years=2 --seed "a phrase" --out out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: popsims-linux-x86_64
+          path: dist/popsims-*.whl
+          if-no-files-found: error
+          retention-days: 14
   release:
-    needs: build
+    needs: [build, wheel-linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     steps:

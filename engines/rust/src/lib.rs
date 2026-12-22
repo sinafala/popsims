@@ -55,6 +55,7 @@ pub mod params;
 pub mod prob;
 pub mod rng;
 pub mod run;
+pub mod seed;
 pub mod sim;
 pub mod start;
 pub mod state;
@@ -65,6 +66,7 @@ pub use model::{Flag, Model, Preset};
 pub use params::Params;
 pub use rng::Rng;
 pub use run::{RunInfo, RunSpec, Start, run};
+pub use seed::{SEED_INCIDENCE, SeedRule};
 pub use sim::{Founders, Options, Simulation, Snapshot};
 pub use state::State;
 

@@ -17,7 +17,7 @@ from shiny.testserver import test_server
 import app as App
 import guides
 import help
-import page_inputs
+from popsims import page_inputs, paths
 from common import PAGES
 
 PAGE = App.PAGE
@@ -79,6 +79,30 @@ def test_every_step_is_valid():
             assert not s.run or run is not None, (tab, i)
             names = set(re.findall(r"\{(\w+)\}", s.text))
             assert names, (tab, i)                      # every step says something of the result
+
+
+def test_no_step_waits_for_years_of_change_past_the_projection():
+    """The browser cuts the "Years of change" sliders to the years projected, so a step that
+    asked for 10 to 50 of 20 years waited for ever at "…" (Observation's guide in 1.2.0; and
+    Fertility's, Mortality's and Migration's after a projection of under 50 years)."""
+    for tab, g in guides.GUIDES.items():
+        spans = paths.SPANS & set(g.base)
+        assert not spans or "years" in g.base, tab
+        for i in range(len(g.steps)):
+            values = guides.step_inputs(PAGE, g, i)
+            for k in spans:
+                assert max(values[k]) <= values["years"], (tab, i, k)
+
+
+def test_years_of_change_go_with_their_new_upper_end(monkeypatch):
+    """A slider's value sent without its new upper end is cut to the old one: a settings file
+    of 100 years loaded over a projection of 20 lost its years of change (1.2.0)."""
+    sent = {}
+    monkeypatch.setattr(guides.ui, "update_slider", lambda id, **kw: sent.update({id: kw}))
+    monkeypatch.setattr(guides.ui, "update_numeric", lambda id, **kw: sent.update({id: kw}))
+    guides.put(PAGE, {"fx_span": (30, 80), "years": 100, "s_tfr": 5.0})
+    assert sent == {"fx_span": {"value": (30, 80), "max": 100}, "years": {"value": 100},
+                    "s_tfr": {"value": 5.0}}
 
 
 def test_only_projection_guides_clear_the_nudges_and_the_first_step_says_so():

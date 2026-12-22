@@ -239,16 +239,16 @@ def _self_test():
                     report["paper"] = r.status == 200 and r.read(5) == b"%PDF-"
         finally:
             server.stop()
-        import spehs_rust
-        import spehs_spehr
+        from popsims import spehs_rust
+        from popsims import spehs_spehr
         pop = spehs_rust.simulate(model="v0.3", years=2, seed=1)
         rec = spehs_spehr.record(pop)
         T = spehs_spehr.build_truth(pop, "2025-01-01", rec=rec)[0]
         A = spehs_spehr.analyse(T, 1, "five")
         report["spehs_people"] = int(pop.series[-1]["residents"])
         report["analyses"] = len(A)
-        import observation
-        from rust import demog
+        from popsims import observation
+        from popsims.rust import demog
         mx = demog.svd_mx([0.0, 0.0, 0.0], 5)
         p = dict(n=5, ages=demog.age_groups(5), mx=mx, fx=demog.svd_fx(3.5, 0.0, 0.0, 5),
                  srb=1.05, nu=demog.migration_schedule(5.0, 23.0, 0.3, 0.8, 5), label="svd")

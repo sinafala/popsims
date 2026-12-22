@@ -1,12 +1,11 @@
 import numpy as np
 import pytest
 
-import exporters
-import inputs
+from popsims import exporters, inputs
 import schedules
-from mystery import mystery_spec
+from popsims.mystery import mystery_spec
 from params import base_params, svd_params, with_migration
-from rust import demog
+from popsims.rust import demog
 
 life_table = demog.life_table
 

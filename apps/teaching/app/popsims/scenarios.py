@@ -18,9 +18,7 @@ import warnings
 
 import numpy as np
 
-import spehs_rust
-import spehs_spehr
-import yearly
+from popsims import spehs_rust, spehs_spehr, yearly
 
 # (key, label, table, columns (a name, or a prefix ending in "*"), "scale" or "set", minimum,
 # maximum, default, step, unit): a slider's value v sets each column to v · unit ("set") or

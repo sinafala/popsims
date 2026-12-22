@@ -1,4 +1,4 @@
-"""REFERENCE ONLY (the Python the app used before the Rust port, kept for the tests): fieldwork and observed rates, now the `hdss` crate; the tables stay in app/observation.py.
+"""REFERENCE ONLY (the Python the app used before the Rust port, kept for the tests): fieldwork and observed rates, now the `hdss` crate; the tables stay in app/popsims/observation.py.
 
 A simulated HDSS or census that observes one stochastic run.
 

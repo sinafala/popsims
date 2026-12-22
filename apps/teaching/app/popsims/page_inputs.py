@@ -146,6 +146,8 @@ class Page:
 
     inputs: dict
     navsets: dict
+    #: {id: its name in the Guide} for the inputs the page shows without a label
+    names: dict = field(default_factory=dict)
 
     def defaults(self, ids):
         """{id: its value at the start} for `ids`."""
@@ -191,7 +193,7 @@ def valid(inp, value):
             return datetime.date.fromisoformat(value).isoformat() == value
         except (TypeError, ValueError):
             return False
-    return inp.kind == "text"
+    return inp.kind == "text" and isinstance(value, str)
 
 
 def same(kind, a, b):

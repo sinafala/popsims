@@ -29,9 +29,9 @@ from pathlib import Path
 def export(out):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
     import duckdb
-    import spehs_hdss as RH
-    import spehs_rust as SR
-    import spehs_spehr as RS
+    from popsims import spehs_hdss as RH
+    from popsims import spehs_rust as SR
+    from popsims import spehs_spehr as RS
     from spehs import spehr, spehr_sql, study
 
     pop = SR.simulate(model="v0.3", years=5, seed=1, seed_prevalence=0.1)

@@ -1,6 +1,6 @@
 """REFERENCE ONLY (the Python the app used before the Rust port, kept for the tests): the adapter's `_build`, which turned a finished Rust SPEHS run into the Python engine's record, now the `population` crate (engines/rust/crates/population) through `spehs_rs.spehs.Run.population()`.
 
-Copied unchanged from apps/teaching/app/spehs_rust.py (commit aba3bae): `_build`, its helpers
+Copied unchanged from apps/teaching/app/popsims/spehs_rust.py (commit aba3bae): `_build`, its helpers
 `_rows`, `_first` and `_at`, and the engine's event kinds and union end codes. One addition
 since (2026-12-07): `earlier`, the marriages that ended before the record of which one partner
 died before the run (the `population` crate's `Earlier`), in numpy as the rest. The codes of the
@@ -11,7 +11,7 @@ its lists, rec0, series, ...); tests/test_spehs_adapter_rust.py compares them wi
 
 import numpy as np
 
-from spehs_rust import (AFFAIR, BECAME_MARRIAGE, BORN, DEAD, EV_AFFAIR_END, EV_AFFAIR_START,
+from popsims.spehs_rust import (AFFAIR, BECAME_MARRIAGE, BORN, DEAD, EV_AFFAIR_END, EV_AFFAIR_START,
                         EV_BIRTH, EV_DEATH, EV_IN, EV_INFECTION, EV_INITIATE, EV_LOSS,
                         EV_OUT, EV_SEPARATION, EV_WEDDING, EV_CONCEPTION, F_CONC_BIRTH,
                         F_CONC_MISC, F_INIT, FEMALE_DIED, G_FIELDS, H_FIELDS, INITIAL,

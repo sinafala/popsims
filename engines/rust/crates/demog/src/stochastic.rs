@@ -63,6 +63,12 @@ pub const EMIGRATED: u8 = 2;
 /// Years above the open group's lower bound, at most, for someone in it at the start.
 pub const OPEN_EXTRA_CAP: f64 = 30.0;
 
+/// A step in which more than this many times `max_alive` people are ever present is abandoned:
+/// the run stops at the end of the step before. The limit on the people present is checked at the
+/// end of a step, and without this one a step whose rates are far too high (per 1,000 read as per
+/// person, say) would fill the computer's memory before it ended.
+pub const STEP_LIMIT: usize = 4;
+
 /// Person records, one column per field; a person's id is their index.
 #[derive(Clone, Debug, Default)]
 pub struct Micro {
@@ -120,6 +126,26 @@ impl Micro {
         self.t_exit[id] = at;
     }
 
+    /// Undo step `step`: drop the people who came in it (the records from `len` on), and bring
+    /// back those who left in it.
+    fn undo_step(&mut self, len: usize, step: i32) {
+        self.sex.truncate(len);
+        self.birth.truncate(len);
+        self.mother.truncate(len);
+        self.entry.truncate(len);
+        self.entry_int.truncate(len);
+        self.exit.truncate(len);
+        self.exit_int.truncate(len);
+        self.t_birth.truncate(len);
+        self.t_entry.truncate(len);
+        self.t_exit.truncate(len);
+        for id in 0..len {
+            if self.exit_int[id] == step {
+                self.leave(id, ALIVE, -1, f64::NAN);
+            }
+        }
+    }
+
     /// The number of people recorded.
     pub fn len(&self) -> usize {
         self.sex.len()
@@ -165,7 +191,8 @@ pub struct Run {
     pub emigrants: Vec<[f64; 2]>,
     /// Person records, when asked for.
     pub micro: Option<Micro>,
-    /// Whether the run stopped early because more than `max_alive` people were present.
+    /// Whether the run stopped early because more than `max_alive` people were present, or
+    /// because more than [`STEP_LIMIT`] times that many passed through one step.
     pub truncated: bool,
 }
 
@@ -358,7 +385,8 @@ fn simulate_with<'a>(
 
     // the people present in a step, and when they came: the step's start, birth or arrival
     let mut here: Vec<(Person, f64)> = Vec::new();
-    for k in 0..steps {
+    let most = max_alive.max(alive.len()).saturating_mul(STEP_LIMIT);
+    'steps: for k in 0..steps {
         let step = k as i32;
         let r = at(k);
         let (t0, t1) = (k as f64 * w, (k + 1) as f64 * w);
@@ -368,6 +396,14 @@ fn simulate_with<'a>(
         let mut immigrants = [0.0; 2];
         let mut emigrants = [0.0; 2];
 
+        let recorded = book.micro.as_ref().map_or(0, Micro::len);
+        // more came than one step may hold: the run ends as it was when the step began
+        let abandon = |run: &mut Run, book: &mut Book| {
+            run.truncated = true;
+            if let Some(m) = &mut book.micro {
+                m.undo_step(recorded, step);
+            }
+        };
         here.clear();
         here.extend(alive.iter().map(|&p| (p, t0)));
         let mut next: Vec<Person> = Vec::with_capacity(alive.len());
@@ -403,6 +439,10 @@ fn simulate_with<'a>(
             if bring.before > 0.0 || bring.after > 0.0 {
                 let mut t = from;
                 while let Some(a) = bring.reach(t, until, exp1(rng)) {
+                    if here.len() >= most {
+                        abandon(&mut run, &mut book);
+                        break 'steps;
+                    }
                     let id = book.add(p.sex, p.birth, -1, IMMIGRATED, step, p.born_at, a);
                     immigrants[s] += 1.0;
                     here.push((Person { id, ..p }, a));
@@ -414,6 +454,10 @@ fn simulate_with<'a>(
                 let c = cross.clamp(from, until);
                 for (lo, hi, gb) in [(from, c, g), (c, until, g1)] {
                     let count = poisson(rng, r.fx[gb] * (hi - lo));
+                    if count > most.saturating_sub(here.len()) as u64 {
+                        abandon(&mut run, &mut book);
+                        break 'steps;
+                    }
                     for _ in 0..count {
                         let t = lo + rng.uniform() * (hi - lo);
                         let sex = if rng.uniform() >= r.girls {
@@ -468,7 +512,8 @@ fn simulate_with<'a>(
 }
 
 /// One run from integer counts `k0` for `steps` steps. It stops early, after the step in which
-/// more than `max_alive` people are present. With `keep_micro`, it keeps every person's record.
+/// more than `max_alive` people are present, or before a step that more than [`STEP_LIMIT`] times
+/// as many pass through. With `keep_micro`, it keeps every person's record.
 pub fn simulate(
     sch: &Schedules,
     k0: &[Vec<u64>; 2],
@@ -842,6 +887,31 @@ mod tests {
         let cut = run_replicates(&sch, &k0, 20, 1, 99, &[], 320);
         assert!(cut[0].truncated);
         assert!(cut[0].counts[20][0][0].is_nan() && cut[0].births[19][0].is_nan());
+    }
+
+    /// Rates far too high stop the run inside the step, with the records as they were when the
+    /// step began. The limits here are small, so that a failure of this test cannot grow large.
+    #[test]
+    fn a_runaway_step_is_abandoned() {
+        let good = schedules(5, -5.0, 0.8);
+        let k0 = initial_population(&good, 300, InitialKind::Stable);
+        let mut births = good.clone();
+        births.fx.iter_mut().for_each(|f| *f *= 1000.0);
+        let mut arrivals = good.clone();
+        for r in arrivals.nu.as_mut().unwrap() {
+            r.iter_mut().for_each(|v| *v = 50.0);
+        }
+        for bad in [births, arrivals] {
+            let path = [good.clone(), good.clone(), bad];
+            let run = |path: &[Schedules]| {
+                run_replicates_path_on(path, &k0, 1, 7, &[0], 2_000, 1).remove(0)
+            };
+            let (cut, whole) = (run(&path), run(&path[..2]));
+            assert!(cut.truncated && !whole.truncated);
+            assert_eq!(cut.counts[..3], whole.counts[..]);
+            assert!(cut.counts[3][0][0].is_nan() && cut.births[2][0].is_nan());
+            assert_eq!(cut.micro, whole.micro);
+        }
     }
 
     /// Runs with people leaving and arriving, with their records: (records, schedules, steps).

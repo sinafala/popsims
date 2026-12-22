@@ -1,4 +1,4 @@
-"""The Scenarios tab's computation (app/scenarios.py): the levers write exactly the parameter
+"""The Scenarios tab's computation (app/popsims/scenarios.py): the levers write exactly the parameter
 values they name, a scenario with the same seed is the same run (common random numbers), and
 the replicates combine and draw as the design says (docs/design/scenarios.md)."""
 
@@ -9,8 +9,8 @@ import os
 import numpy as np
 import pytest
 
-import scenarios as SC
-import spehs_rust
+from popsims import scenarios as SC
+from popsims import spehs_rust
 import surfaces
 
 

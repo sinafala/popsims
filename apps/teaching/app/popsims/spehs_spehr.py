@@ -48,7 +48,7 @@ import itertools
 
 import numpy as np
 
-from rust import spehs_rs
+from popsims.rust import spehs_rs
 
 _rs = spehs_rs.spehr
 

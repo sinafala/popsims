@@ -37,6 +37,11 @@ KEY_TABLES = {
     "kin": "A_Kin",
     "partners": "A_Partners",
     "networks": "A_Partner_Networks",
+    "population": "A_Time_Sex_Age_Population",
+    "marital": "A_Time_Sex_Age_Marital_Status",
+    "households": "A_Time_Household_Sizes",
+    "mothers": "A_Time_Age_Mothers",
+    "sources": "A_Time_Sex_Age_Infection_Sources",
 }
 
 
