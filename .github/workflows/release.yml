@@ -127,7 +127,8 @@ jobs:
         run: |
           python apps/teaching/tools/build_wheel.py --out dist
           python -m venv wheel-test
-          PY="$(ls wheel-test/bin/python wheel-test/Scripts/python.exe 2>/dev/null | head -1)"
+          PY=wheel-test/bin/python                                  # Windows has it elsewhere
+          [ -x "$PY" ] || PY=wheel-test/Scripts/python.exe
           "$PY" -m pip install dist/popsims-*.whl
           "$PY" -m popsims spehs --set years=2 --seed "a phrase" --out wheel-test/out
       - name: Name the build report

@@ -1,5 +1,5 @@
 {
- "commit": "22d50d89bd3c771dd1fe121f80edcc170bb842ad",
+ "commit": "854a8b591f0634b21ba4f7a138cf38ebb01a22d9",
  "uncommitted_changes": false,
  "files": {
   "apps/teaching/app/about.py": {
@@ -108,7 +108,7 @@
   },
   "apps/teaching/app/popsims/cli.py": {
    "source": "apps/teaching/app/popsims/cli.py",
-   "sha256": "b2704a0586eca00c249fd659c1e34b6acc441241998d62d0bd39da209461a99b"
+   "sha256": "f800c6aed7d2b478518d0bff7e424c4fdb44c94361479aa2fe49b1ea19d36c94"
   },
   "apps/teaching/app/popsims/comparison.py": {
    "source": "apps/teaching/app/popsims/comparison.py",
@@ -932,7 +932,7 @@
   },
   "apps/teaching/tests/test_api.py": {
    "source": "apps/teaching/tests/test_api.py",
-   "sha256": "302005560709b8a2c6e8ea90beec14c792774e733f9881bd291750f3a36fc940"
+   "sha256": "1a340b50d6e1d658639e871156fe0324e6bb63d9d2b979fcab0c9f2c731d6315"
   },
   "apps/teaching/tests/test_paths.py": {
    "source": "apps/teaching/tests/test_paths.py",
@@ -1108,7 +1108,7 @@
   },
   ".github/workflows/release.yml": {
    "source": "apps/teaching/release/.github/workflows/release.yml",
-   "sha256": "b870f761d48732ea55f63796b3cc957ca23fb9d841417c55c01490a6f634895a"
+   "sha256": "03824ad13e2f0b8ab99983538becee11a1a1aa5a7fee6da080588a10d199775e"
   },
   ".github/workflows/tests.yml": {
    "source": "apps/teaching/release/.github/workflows/tests.yml",

@@ -2,6 +2,7 @@
 for byte; inputs checked; large runs refused; no Shiny."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -337,6 +338,14 @@ def test_command_line(tmp_path, capsys):
                 ["spehs", "--set", "years=100"]):
         assert cli.main(bad) == 1
         assert capsys.readouterr().err.startswith("popsims: ")
+
+
+def test_command_line_prints_where_the_output_is_ascii():
+    """The labels hold en dashes, which a pipe on Windows may not."""
+    r = subprocess.run([sys.executable, "-m", "popsims", "names", "spehs"], text=True, timeout=60,
+                       cwd=Path(App.__file__).parent, capture_output=True,
+                       env=dict(os.environ, PYTHONIOENCODING="ascii"))
+    assert r.returncode == 0 and "hiv_start" in r.stdout, r.stderr
 
 
 def test_names_say_what_an_input_takes():

@@ -147,6 +147,11 @@ def _run(args):
 
 
 def main(argv=None):
+    # an en dash in a label must not stop the command where the output cannot hold one (a pipe
+    # on Windows, in some languages)
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     args = _parser().parse_args(argv)
     try:
         _run(args)
