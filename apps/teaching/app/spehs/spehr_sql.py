@@ -257,12 +257,13 @@ CHAIN = [
     # §2.3: the influence rows the analyses use: their influence type and its action, event,
     # event type, timestamp, state, state type and observation action all known. Role: the
     # concept that says what the influence is to the analyses (1 Born, 4 In-migration,
-    # 5 Out-migration, 11 HIV infection, 12 HIV test); Kind: its concept in the event rates
+    # 5 Out-migration, 11 HIV infection, 12 HIV test, 13 Mother's death); Kind: its concept in the
+    # event rates
     ("table", "tmp_Influences", """
         WITH concepts AS (
             SELECT a.Influence_Type_ID,
                    MIN(a.Analysis_Concept_ID) FILTER (
-                       WHERE a.Analysis_Concept_ID IN (1, 4, 5, 11, 12)) AS Role,
+                       WHERE a.Analysis_Concept_ID IN (1, 4, 5, 11, 12, 13)) AS Role,
                    MIN(a.Analysis_Concept_ID) FILTER (WHERE c.In_Event_Rates = 1) AS Kind_ID
             FROM Analysis_Influence_Types a
             JOIN Analysis_Concepts c ON c.Analysis_Concept_ID = a.Analysis_Concept_ID
@@ -1022,17 +1023,24 @@ CHAIN = [
         GROUP BY t.Start_Date, t.ID, t.Time_Interval, s.Size
         ORDER BY t.Start_Date, t.ID, s.Size"""),
     # §4.16: the counted, by age group, by their mother (§4.8): here (counted in the same
-    # household), dead (DOD <= S), unknown (none recorded, or not in P), else elsewhere
+    # household), dead (DOD <= S; for a mother not in P, the earliest influence of the concept
+    # "Mother's death" on the person), unknown (neither), else elsewhere
     ("table", "A_Time_Age_Mothers", f"""
-        WITH m AS (
+        WITH lost AS (
+            SELECT State_ID, MIN(Event_Timestamp) AS Died FROM tmp_Influences
+            WHERE Role = 13 /* Mother's death */ GROUP BY State_ID),
+        m AS (
             SELECT c.Time_Interval_ID, c.Person_Sex, c.DOB, c.S,
-                   CASE WHEN mp.Person_ID IS NULL THEN 3
+                   CASE WHEN mp.Person_ID IS NULL AND l.State_ID IS NULL THEN 3
+                        WHEN mp.Person_ID IS NULL AND l.Died <= c.S THEN 2
+                        WHEN mp.Person_ID IS NULL THEN 1
                         WHEN mp.DOD <= c.S THEN 2
                         WHEN mh.Household_ID = c.Household_ID THEN 0
                         ELSE 1 END AS Mother
             FROM tmp_Counted_Households c
             LEFT JOIN tmp_Mothers mo ON mo.Person_ID = c.Person_ID
             LEFT JOIN tmp_Persons mp ON mp.Person_ID = mo.Mother_ID
+            LEFT JOIN lost l ON l.State_ID = c.Person_ID
             LEFT JOIN tmp_Counted_Households mh ON mh.Time_Interval_ID = c.Time_Interval_ID
              AND mh.Person_ID = mo.Mother_ID),
         n AS ({cell_counts_sql(

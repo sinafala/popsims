@@ -747,6 +747,10 @@ mod tests {
                 e_start: &[],
                 e_end: &[],
                 e_end_type: &[],
+                m_child: &[],
+                m_mother: &[],
+                m_mother_id: &[],
+                m_died: &[],
             }
         }
     }

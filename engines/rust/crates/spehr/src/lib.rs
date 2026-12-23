@@ -70,6 +70,10 @@
 //!     the other partner died before the run). The partners and networks extracts leave out a
 //!     union that stopped before the record began (spec 4.12), so they are still of the record.
 //!
+//! 13. (2026-12-23) A person living at the start of the record whose mother had died before it
+//!     has her death in the truth database ([`truth`], "Mothers who died before the record"), so
+//!     that the extract of the mothers (spec 4.16) counts her as dead and not as unknown.
+//!
 //! # Roles, counterparts and context (`docs/design/spehr-metadata.md`)
 //!
 //! - Each role has its own influence type: the mother (70) and the father (71) at a birth, the

@@ -164,7 +164,8 @@ names say *truth* and *observed*.
 
 **Time.** Projection & forecast (Results, Observation) counts years since the start. SPEHS
 uses calendar years on every figure and table, from One run's "Calendar date of year 0"
-(Scenarios: 1 January 2025); counts "on a date" there are on 1 January. Rates are per
+(Scenarios: 1 January 2025); counts "on a date" there are on 1 January. With another date,
+Overview and the year-by-year table count on that day of each year. Rates are per
 person-year unless a figure says per 1,000. The 3D surfaces can be dragged to rotate.
 """),
     Topic("seeds", "Seeds: the same run again", """
@@ -192,8 +193,8 @@ Where each seed is used:
   uses random numbers of its own, so observing a run never changes it.
 - A SPEHS simulation has its seed. Its HDSS draws random numbers of its own, set by the same
   seed, so changing the fieldwork observes the same population again and never changes it.
-- Scenarios A and B use the same seeds, run for run, so their difference comes from the levers
-  and not from chance.
+- Scenarios A and B use the same seeds, run for run, so each pair of runs starts alike. Once a
+  lever changes one event the two part, and their difference then carries chance too.
 
 Every download records its seeds and settings, and the number a text stands for.
 """),
@@ -621,8 +622,11 @@ rates and Fertility rates; SPEHS › One run › Rates.)
 - **A baby who is born and dies between two visits is recorded,** because the mother reports
   both. So infant mortality is not too low here. In a real HDSS such babies are easily left
   out, and it often is; in this respect the simulated HDSS is better than a real one.
-- **Dates are exact.** Whatever is recorded has its true date, so nothing is put in the wrong
-  age group or year. A real HDSS has reporting errors as well; this one has only omissions.
+- **Dates are exact.** Births, deaths, marriages and moves are recorded with their true dates. A
+  real HDSS has reporting errors as well; this one has only omissions. Two dates in the analyses
+  are not the event's own: an arrival counts from the first visit that sees the person, and an
+  HIV infection seen by the serosurvey is placed midway between the last negative test and the
+  first positive one.
 - **HIV prevalence from the serosurvey is unbiased** too: consent does not depend on HIV
   status, so the people tested are a fair sample of those found. (One run › Overview and HIV.)
 
@@ -777,9 +781,10 @@ HDSS recorded, so that each shows what observation kept and lost
 **Year by year** (in Overview): one row per calendar year, for the complete history or for what
 the HDSS recorded, with a download (the CSV in a zip with a README).
 
-- The complete history gives the population on 1 January (people in the area and away,
-  households, the shares married, in an affair, polygynous and HIV-positive) from the run's
-  yearly snapshots.
+- The complete history gives the population at the start of each year, on the day the record
+  began (1 January unless you change the calendar date of year 0): people in the area and away,
+  households, the shares married, in an affair, polygynous and HIV-positive. These come from the
+  run's yearly snapshots.
 - Both give the year's person-years, births, deaths, birth and death rates, migrations,
   marriages and separations, from the SPEHR analyses with 1-year periods, so the two count
   alike: events to people while they are observed (in the complete history, while in the area),
@@ -800,7 +805,8 @@ downloaded, with both sets of levers and the seeds.
 
 Each scenario runs several times with the seeds 1, 2, 3, ... (the first seed can be changed, to
 any number or text; the next runs' seeds are the numbers after it),
-and A and B use the same seeds, so their differences come from the levers rather than chance.
+and A and B use the same seeds, so each pair of runs starts alike. Once a lever changes one
+event the two runs part, and their difference then carries chance too: the bands show how much.
 The numbers come from each run's complete history, through the same SPEHR analyses as
 SPEHS › One run (1-year periods).
 
@@ -874,8 +880,15 @@ VL is viral load (0 to 1), SD sex drive (1 to 5, drawn at birth).
   woman) or 0.06 (woman to man); mother-to-child at birth 0.2 + 0.8·VL^0.75; death probability
   1 − (1 − background)(1 − VL³); infection from outside the population 0.00015 a month at ages
   15–48 (the slider's 1.5 per 10,000).
+- **Two of these are the simulator's assumptions, and strong ones.** Transmission per sex act,
+  averaged over the first eight years of infection, is about ten times what was measured in
+  couples in Rakai, Uganda (about 0.001 per act). And an infected partner makes a couple more
+  likely to separate from the first month of infection, years before anyone is ill. Both shape
+  every result with HIV.
 - **Background mortality:** the Gwembe table (the default), or the rates of SPEHS ›
-  Mortality & migration inputs by single years of age.
+  Mortality & migration inputs by single years of age. A run tests each person once a month,
+  from the month after birth, at the mean rate of an age group (0, 1–4, 5–9, …). The life
+  expectancy shown on that page is worked out the same way, so it is what a run without HIV has.
 
 The paper gives each of these as equations, with the parameter tables.
 """),
@@ -892,9 +905,23 @@ household), lowers births and raises deaths.
 and in-rates, by single years of age (so the peak is the slider's, not a 5-year group's
 mean). A
 migrant leaves alone and keeps their unions. Arrivals are former residents of the same sex and
-year of age first (someone who is away), then newcomers: about two arrivals in three are
-returners at the default rates. People away age, can die and be infected at random, and their
+year of age first (someone who is away), then newcomers. People away age, can die and be infected at random, and their
 unions can end, but they form no unions and have no coital acts.
+
+**Migration depends on the size of the population.** Someone returns only if a person of the
+right sex and year of age is away. In a larger population there more often is one. So more
+arrivals are returners, and fewer people stay away. After 15 years at the default settings:
+
+| Copies of the base population | Away, of the living | Returners, of all arrivals |
+|---:|---:|---:|
+| 1 | 3.4% | 45% |
+| 2 | 2.6% | 57% |
+| 4 | 1.9% | 69% |
+| 8 | 1.4% | 78% |
+
+The share of returners also grows with the years, as more people are away to return: over 40 years with one copy it is
+62%. This comes from the rule, and says nothing about real migration. Compare runs with the same
+number of copies.
 
 **Causes of death.** Each death is AIDS or other, by the share of its risk that came from HIV
 (a death that either cause could have brought counts as AIDS half the time).
@@ -909,6 +936,10 @@ starts.
 - So a simulation with no HIV and no migration starts in the model's steady state, and nothing
   in it settles first: 9% of women and 12% of men aged 15–49 are in an affair at the start, as
   in the long run.
+- Every run, whatever its seed, starts from the same 2,524 people, so its first year has their
+  peculiarities. Births by age show it: 44 per 1,000 women aged 45–49 in the first year and 18
+  later, and 223 at ages 25–29 against 306 (runs with no HIV and no migration). The total
+  fertility rate is the same, 6.2. For births by age, leave out the first year.
 - With the default migration a little does settle, since nobody is away at the start: over 20
   to 30 years about 4% of people come to be away and household size falls by about 0.3.
 - The people infected at the start are like the infected people of the model's settled epidemic,
@@ -1044,7 +1075,9 @@ before the first visit, so its count is empty: nobody is observed yet.
 - **A_Time_Household_Sizes:** households by size, a person's household being the one where
   their residence is current then (in the record, between the visits that saw it).
 - **A_Time_Age_Mothers:** everyone counted, by age and where their mother is: in their
-  household, alive elsewhere, dead, or not known.
+  household, alive elsewhere, dead, or not known. In the complete history a mother who died
+  before the record began is dead from the first day; the HDSS does not know of her, so in its
+  record she is not known.
 
 The **Structure** view of SPEHS › One run draws them, the complete history beside the record:
 pyramids, households by size, and by year the dependency ratio, the mean household size and

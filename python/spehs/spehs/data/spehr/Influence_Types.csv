@@ -78,3 +78,4 @@ Influence_Type_ID,Influence_Name,Influence_Description,Event_Type_ID,State_Type_
 77,"Conception, happens to father, person",A man's partner conceives by him,10,2,2,76
 78,"Birth, conceived in, union","The union in which the child was conceived, whether or not it continues to the birth",3,4,6,
 79,"End of record, ends observation of, person",The record ends while the person is observed,14,2,2,
+80,"Death, takes the mother of, person",A person's mother dies who is herself not in the record (she died before it began),4,2,2,

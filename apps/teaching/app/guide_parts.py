@@ -253,7 +253,10 @@ CONTROLS = {
                       "press it again (a yellow note says when the settings have changed since)."),
     "ps_scale": Control("The size of the population at the start: whole copies of the base "
                         "population. Copies are separate people, who can marry across copies. "
-                        "More copies give steadier rates and a longer run."),
+                        "More copies give steadier rates and a longer run. They also change "
+                        "migration: in a larger population more of those who arrive are "
+                        "returners, and fewer people are away (see the Guide, Households and "
+                        "migration)."),
     "ps_years": Control("How long the simulation runs, and so how long the HDSS's record is: "
                         "up to 200 years in the desktop program (more than 60 only after two "
                         "warnings, and only if the computer appears able to hold the run), up "
@@ -285,7 +288,10 @@ CONTROLS = {
                         "household that is found is seen, and nobody in one that is missed."),
     "ps_start": Control("Turns months since the start into calendar dates, in both databases "
                         "and in the names of the periods. With a date other than 1 January "
-                        "the yearly counts fall on that day of each year."),
+                        "the first and last calendar years are part-years, and Overview and the "
+                        "year-by-year table count the population on that day of each year; "
+                        "Structure and Partnerships count on 1 January (in the first year, on "
+                        "the day the record starts)."),
     "ps_sero": Control("A serosurvey in every k-th round: residents aged 15–49 who are found "
                        "are offered an HIV test. With 2 rounds a year and k = 2, once a year. "
                        "0 means no serosurvey, and so no HIV data at all in the record."),
@@ -365,13 +371,15 @@ CONTROLS = {
     "sc_years": Control("The years simulated, the same for A and B."),
     "sc_scale": Control("The size of the population at the start, in copies of the base "
                         "population."),
-    "sc_reps": Control("How many times each scenario is run. More runs narrow the bands of "
-                       "chance and take longer."),
+    "sc_reps": Control("How many times each scenario is run. More runs make each mean "
+                       "steadier and show more of the range that chance allows; they take "
+                       "longer."),
     "sc_seed": Control("A number or any text. Run 1 of A and of B uses this seed, run 2 the "
                        "next number, and so on. So run "
                        "k of A and run k of B start with the same people and households "
-                       "(and, where HIV at the start is the same, the same infections), "
-                       "and differ only by the levers.",
+                       "(and, where HIV at the start is the same, the same infections). "
+                       "Once a lever changes one event the two part, and their difference "
+                       "carries chance too.",
                        values="Any text; starts at 1"),
     # ------------------------------------------------- SPEHS: Mortality & migration inputs
     "sm_src": Control("Where the background death rates of every SPEHS run (One run's and both "
@@ -622,7 +630,8 @@ VIEWS = {
              "Complete history beside record. Two age pyramids on 1 January of the year chosen; people "
              "by the size of their household then; and four lines by year: the dependency "
              "ratio, the mean household size, the share of children under 15 living with "
-             "their mother, and the share whose mother has died. On 1 January of the first "
+             "their mother, and the share whose mother has died (in the record, only those "
+             "whose mother the HDSS saw). On 1 January of the first "
              "year the HDSS has seen nobody, so its first pyramid is empty.", ("ps_syear",)),
         View("Partnerships",
              "From the complete history: the share of women and men in an affair by age, and "
@@ -678,7 +687,8 @@ VIEWS = {
              "with the year). The record's chain is always empty.", ("ps_gpid",)),
         View("Rounds",
              "One row per round of the fieldwork: its dates, the chance of being found drawn for "
-             "it, the households visited and found (and their share), the people observed, and the HIV tests offered "
+             "it, the households visited and found (and their share; one that has emptied is still "
+             "visited, and counted, for 24 rounds), the people observed, and the HIV tests offered "
              "and done."),
         View("Export",
              "Three things to know first (how to link the two databases, births counted for "

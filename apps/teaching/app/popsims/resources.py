@@ -305,9 +305,11 @@ def confirm_server(input, key, get_need, on_go):
     second's checks the computer again and calls `on_go()`. `get_need()` gives the `Need`
     as it is now."""
     from shiny import reactive, ui
+    from common import guarded
 
     @reactive.effect
     @reactive.event(input[f"{key}_ok1"])
+    @guarded
     def _second():
         ui.modal_remove()
         need = get_need()
@@ -325,6 +327,7 @@ def confirm_server(input, key, get_need, on_go):
 
     @reactive.effect
     @reactive.event(input[f"{key}_ok2"])
+    @guarded
     def _go():
         ui.modal_remove()
         why = refusal(get_need())      # the computer may have changed since the first
@@ -460,6 +463,7 @@ def gated_download(input, key, label, get_need, build, filename, source):
     memory is not stopped; the check before the warnings is the main guard."""
     from shiny import reactive, render, ui
     from shiny.session import get_current_session
+    from common import guarded
     made = reactive.value(None)
     paths = []
 
@@ -477,6 +481,7 @@ def gated_download(input, key, label, get_need, build, filename, source):
 
     @reactive.effect
     @reactive.event(input[f"{key}_ask"])
+    @guarded
     def _ask():
         need = get_need()
         why = refusal(need)
@@ -485,8 +490,12 @@ def gated_download(input, key, label, get_need, build, filename, source):
             return
         confirm(key, need)
 
+    def failed(why):
+        refused(f"Preparing {label} failed: {why}. Nothing was saved.",
+                title="The download was not prepared")
+
     def prepare():
-        need = get_need()
+        need, path = get_need(), None
         try:
             with busy(f"Preparing {label}",
                       f"{describe_time(need.seconds)} on a fast computer"):
@@ -496,10 +505,22 @@ def gated_download(input, key, label, get_need, build, filename, source):
         except Stop as e:
             refused(f"Preparing {label} was stopped: {e}.", title="The download was stopped")
             return
-        fd, path = tempfile.mkstemp(prefix="popsims_", suffix="_" + filename())
-        paths.append(path)
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
+        except MemoryError:
+            failed("this computer ran out of memory")
+            return
+        except OSError as e:         # DuckDB writes its database to a temporary file
+            failed(f"a temporary file could not be written ({e.strerror or e})")
+            return
+        try:
+            fd, path = tempfile.mkstemp(prefix="popsims_", suffix="_" + filename())
+            paths.append(path)
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+        except OSError as e:         # a full disk ended the session (audit of 1.3.0)
+            if path:
+                _remove(path)
+            failed(f"a temporary file could not be written ({e.strerror or e})")
+            return
         old = made.get()
         if old:
             _remove(old["path"])

@@ -31,7 +31,7 @@ from popsims.base import LABELS5
 APP = "popsims"
 # the release this code belongs to: the same as the desktop program's
 # (desktop/src/popsims_desktop/__init__.py; tests/test_download_records.py keeps them equal)
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 SETTINGS_TABLE, DICTIONARY_TABLE, README = "Run_Settings", "Data_Dictionary", "README.txt"
 WIDTH = 100

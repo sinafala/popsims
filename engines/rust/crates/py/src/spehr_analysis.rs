@@ -251,6 +251,11 @@ fn params(ad: &Bound<'_, PyDict>) -> PyResult<Params> {
     let missing = || value_error("AD_Time_Intervals: a period with no Start_Date or Stop_Date");
     let (ids, labels) = (ints(&t, "ID")?, texts(&t, "Time_Interval")?);
     let (starts, stops) = (timestamps(&t, "Start_Date")?, timestamps(&t, "Stop_Date")?);
+    if [labels.len(), starts.len(), stops.len()] != [ids.len(); 3] {
+        return Err(value_error(
+            "AD_Time_Intervals: the columns differ in length",
+        ));
+    }
     let mut periods = Vec::with_capacity(ids.len());
     for k in 0..ids.len() {
         periods.push(TimeInterval {
@@ -263,6 +268,9 @@ fn params(ad: &Bound<'_, PyDict>) -> PyResult<Params> {
     let (ids, labels) = (ints(&a, "ID")?, texts(&a, "Age_Group")?);
     let (lo, hi) = (floats(&a, "Start_Age")?, floats(&a, "Stop_Age")?);
     let (lu, hu) = (texts(&a, "Start_Age_Unit")?, texts(&a, "Stop_Age_Unit")?);
+    if [labels.len(), lo.len(), hi.len(), lu.len(), hu.len()] != [ids.len(); 5] {
+        return Err(value_error("AD_Age_Groups: the columns differ in length"));
+    }
     let ages = (0..ids.len())
         .map(|k| AgeGroup {
             id: ids[k],

@@ -47,19 +47,36 @@ with np.errstate(divide="ignore"):
     GW_RATES = -np.log1p(-spehs_rust.load_mx(spehs_rust.data_dir("v0.3")
                                              / spehs_rust.PARAMS["v0.3"])) * 12
 GW_SINGLE = GW_RATES[:, np.searchsorted(GW_STARTS, np.arange(116), side="right") - 1]
-# the life table's stand-in for an infinite rate (115+): death on average half a month in
-OPEN_RATE = 24.0
 GW_LABELS = [f"{a}+" if k == len(GW_STARTS) - 1 else
              f"{a}" if a == 0 else f"{a}-{GW_STARTS[k + 1] - 1}" for k, a in enumerate(GW_STARTS)]
 
 
 def life(single):
-    """The life table of each sex from death rates by single years of age (the last group
-    open; an infinite rate, the Gwembe table's at 115+, as OPEN_RATE): {sex: demog.life_table's
-    dict}."""
+    """The life table a run gives each sex, without HIV, from death rates by single years of
+    age (the last group open), as the engine applies them (engines/rust/src/start.rs,
+    monthly_mx, and prob.rs, mortality): one test a month from the month after birth, so eleven
+    before the first birthday, at 1 - exp(-rate / 12), the rate the mean over the engine's age
+    group (0, 1-4, 5-9, ...); all die at 115. {sex: {"lx", "qx", "ex"}} by single years, 0 to
+    115. (Until 1.3.0 this was a life table of the rates themselves, whose infants die for
+    twelve months: 0.5 years of life expectancy less for the Gwembe table than a run has; the
+    audit of 2026-12-23.)"""
     single = np.asarray(single, float)
-    single = np.where(np.isfinite(single), single, OPEN_RATE)
-    return {s: demog.life_table(single[s], 1) for s in (FEMALE, MALE)}
+    last = int(GW_STARTS[-1])
+    group = np.searchsorted(GW_STARTS, np.arange(last), side="right") - 1
+    row = np.minimum(np.arange(last), single.shape[1] - 1)
+    out = {}
+    for s in (FEMALE, MALE):
+        rate = single[s][row]
+        mean = np.bincount(group, rate) / np.bincount(group)
+        # the test at each age in completed months: none at 0; at 115 all die
+        q = np.repeat(-np.expm1(-mean / 12)[group], 12)
+        q[0] = 0.0
+        alive = np.r_[1.0, np.cumprod(1 - q)]            # alive before the test at age a months
+        years = np.cumsum(alive[::-1])[::-1] / 12        # a death at the test at a: a months
+        lx = alive[::12]
+        ex = (years[::12] - lx / 12) / lx
+        out[s] = {"lx": lx, "ex": ex, "qx": np.r_[1 - lx[1:] / lx[:-1], 1.0]}
+    return out
 
 
 def shown_mx(p):

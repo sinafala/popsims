@@ -99,7 +99,7 @@ def clean_knots(knots, lo, hi):
     for k in knots or ():
         try:
             tau, y = float(k[0]), float(k[1])
-        except (TypeError, ValueError, IndexError):
+        except (TypeError, ValueError, LookupError, OverflowError):
             continue
         if np.isfinite(tau) and np.isfinite(y):
             out.append((min(max(tau, KNOT_GAP), 1 - KNOT_GAP), min(max(y, lo), hi)))

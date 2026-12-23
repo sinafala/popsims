@@ -61,9 +61,11 @@ def page(head=None):
         # chose its migration, and the mortality was always the Gwembe table)
         *spehs_inputs.sidebar_block("sc"),
         ui.help_text(FIXED),
-        ui.help_text("A and B use the same seeds, "
-                     "so the differences between them come from the settings, not from "
-                     "chance. More runs narrow the bands of chance within each scenario."),
+        ui.help_text("A and B use the same seeds, so each pair of runs starts alike. Once a "
+                     "lever changes one event the two runs part, and their difference then "
+                     "carries chance too: the bands show how much. More runs make each mean "
+                     "steadier and show more of the range that chance allows; they take "
+                     "longer."),
         title="Scenarios", id="sc_sidebar", width=320, open="desktop")
     levers = ui.layout_columns(
         ui.card(ui.card_header("Scenario A"), _sliders("a")),

@@ -135,6 +135,8 @@ pub const C_IN_MIGRATION: i64 = 4;
 pub const C_OUT_MIGRATION: i64 = 5;
 /// Analysis concept: the person is infected with HIV.
 pub const C_HIV_INFECTION: i64 = 11;
+/// Analysis concept: the person's mother, who is not in the record, dies.
+pub const C_MOTHER_DIES: i64 = 13;
 /// Analysis concept: the person is offered an HIV test.
 pub const C_HIV_TEST: i64 = 12;
 
@@ -904,6 +906,7 @@ mod tests {
             (C_OUT_MIGRATION, "Out-migration"),
             (C_HIV_INFECTION, "HIV infection"),
             (C_HIV_TEST, "HIV test"),
+            (C_MOTHER_DIES, "Mother's death"),
         ] {
             assert_eq!(name(&cs, c), Some(n));
         }

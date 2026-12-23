@@ -11,3 +11,4 @@ Analysis_Concept_ID,Analysis_Concept_Name,Analysis_Concept_Description,In_Event_
 10,Pregnancy loss,A woman's pregnancy ends in miscarriage,1
 11,HIV infection,The person is infected with HIV,1
 12,HIV test,The person is offered an HIV test,0
+13,Mother's death,"The person's mother, who is not in the record, dies",0

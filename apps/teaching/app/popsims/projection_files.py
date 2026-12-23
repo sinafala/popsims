@@ -170,11 +170,16 @@ class Files:
                                  lt["dx"][i], lt["Lx"][i], lt["Tx"][i], lt["ex"][i]])
         return ["year", "sex", "age", "n", "mx", "qx", "ax", "lx", "dx", "Lx", "Tx", "ex"], rows
 
+    def check_kept(self, run):
+        """Raise ValueError unless the forecast kept run `run`'s people (from 0)."""
+        micro = self.res()["micro"]
+        if run not in micro:
+            raise ValueError(f"run {run + 1}'s people were not kept: the forecast keeps the "
+                             f"person records of its first {len(micro)} runs")
+
     def _run_table(self, name, run):
         res, ob = self.res(), self.observer
-        if run not in res["micro"]:
-            raise ValueError(f"run {run + 1}'s people were not kept: the forecast keeps the "
-                             f"person records of its first {len(res['micro'])} runs")
+        self.check_kept(run)
         start = ob.start()
         if name == "micro":
             t = exporters.microdata_table(res["micro"][run], res["params"])
@@ -248,6 +253,11 @@ class Files:
         if fmt not in FORMATS:
             raise ValueError(f"no format {fmt!r}: use {', '.join(FORMATS)}")
         tables = {k: self.table(k, run) for k in self.names(name)}
+        long = exporters.too_long_for_excel(tables) if fmt == "xlsx" else None
+        if long is not None:       # the app's page says so before its button
+            raise ValueError(f"the table {long[0]} has {long[1]:,} rows, and an Excel sheet holds "
+                             f"at most {exporters.EXCEL_ROWS - 1:,} below its header: choose "
+                             "csv, json or txt")
         one_run = name in PER_RUN
         rec = provenance.Record(
             "Projection and forecast: " + DATASETS[name], self.filename(name, fmt, run),

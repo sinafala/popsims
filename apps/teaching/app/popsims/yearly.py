@@ -1,8 +1,10 @@
 """The SPEHS tab's year-by-year table (the app plan's item 1): one row per calendar year of the
 record, for the complete history and for what the HDSS recorded.
 
-- **The population on 1 January** (complete history only) comes from the run's yearly snapshots
-  (`pop.series`, the Rust engine's own).
+- **The population at the start of the year** (complete history only) comes from the run's yearly
+  snapshots (`pop.series`, the Rust engine's own): the day of each year on which the record began,
+  1 January unless the calendar date of year 0 is another. The events are always of calendar
+  years, so with another date the first and last rows' are of part of a year (`spans`).
 - **The year's events and rates**, in both databases, come from the SPEHR analyses with 1-year
   periods (Rust): events to people while observed (in the complete history, while in the area),
   over the person-years observed. The two tables count alike, so they can be compared row by
@@ -15,7 +17,7 @@ import json as _json
 import numpy as np
 
 # (key, heading, format): the columns of each table, in order
-STOCKS = (("people", "People in the area, 1 Jan", "n"), ("away", "Away, alive", "n"),
+STOCKS = (("people", "People in the area, start of year", "n"), ("away", "Away, alive", "n"),
           ("households", "Households", "n"), ("hh_size", "Mean household size", "f2"),
           ("married", "Women 15–49 married (%)", "f1"),
           ("affair", "Adults 15–49 in an affair (%)", "f1"),
@@ -41,6 +43,18 @@ def _by_period(A, table, column, where=None):
     lab = np.asarray(t["Time_Interval"], dtype=object)[keep]
     val = np.asarray(t[column], dtype=float)[keep]
     return np.array([val[lab == p].sum() for p in labels])
+
+
+def spans(A):
+    """The analysis's periods in years since the record's start: (their midpoints, their
+    lengths). With 1-year periods and a record that begins on 1 January, k + 0.5 and 1; with
+    another date the first and last are part of a year. A length within a week of a year is 1
+    (a calendar year has 365 or 366 days)."""
+    T = A["AD_Time_Intervals"]
+    a, b = (np.asarray(T[c]).astype("datetime64[s]").astype(np.int64) / (365.25 * 86400)
+            for c in ("Start_Date", "Stop_Date"))
+    size = b - a
+    return (a + b) / 2 - a[0], np.where(np.abs(size - 1) < 7 / 365.25, 1.0, size)
 
 
 def _kind(A, kind, women=False):

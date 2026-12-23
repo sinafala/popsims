@@ -389,9 +389,13 @@ TABLES.update({
          "infections has no time at risk: the HDSS records tests, not infections.", UNITS)),
     "A_Relations": Table(
         "A_Relations: relations between persons",
-        "one row per pair of people an event relates, from each person's side: mother and "
-        "child, father and child, wife and husband, two partners in an affair, the infected "
-        "and the person who infected them", (
+        "one row per person and counterpart in an event: mother and child, wife and husband "
+        "(at a wedding and at a separation), the two partners as an affair begins and as it "
+        "ends, the mother and the father at a conception, and the infected and the person who "
+        "infected them, a row from each person's side; father and child at a birth, the "
+        "father's row only; a widow, a widower or a surviving partner and the person who "
+        "died, the survivor's row only; and a child who moves with its mother at a wedding or "
+        "a separation, the child's row only", (
             ("Event_ID, Event_Timestamp", "the event (in Events) and when it happened"),
             ("Person_ID", "a person (a State_ID in this database)"),
             ("Influence_Type_ID", "what the event did to that person: a code of "
@@ -462,7 +466,7 @@ TABLES.update({
             ("Mother_Elsewhere", "those whose mother is alive but not counted in the same "
                                  "household"),
             ("Mother_Dead", "those whose mother has died"),
-            ("Mother_Unknown", "those with no mother in the record"),
+            ("Mother_Unknown", "those whose mother is not known"),
         ), (FIRST_INSTANT,)),
     "A_Time_Sex_Age_Marital_Status": Table(
         "A_Time_Sex_Age_Marital_Status: marital status at each period's start",
@@ -477,7 +481,8 @@ TABLES.update({
          "before the record began, so its statuses are the simulated population's own from "
          "the first day. The HDSS learns of a marriage only by observing a spouse while it "
          "lasts: in its record 'never married' includes people widowed or separated before it "
-         "first saw them, and 'formerly married' starts near zero and grows.")),
+         "first saw them, and 'formerly married' starts near zero and grows. A marriage "
+         "ended by a death ends in the record only if the HDSS recorded that death.")),
     "A_Time_Sex_Age_Infection_Sources": Table(
         "A_Time_Sex_Age_Infection_Sources: HIV infections by source",
         "one row per source, period, sex and age group", (
@@ -534,7 +539,9 @@ TABLES.update({
             ("Start_Timestamp, End_Timestamp", "the start and the end of the round's "
                                                "fieldwork"),
             ("Found_Rate", "the round's probability that a visit finds a household"),
-            ("Households_Visited, Households_Found", "households visited, and of them found"),
+            ("Households_Visited, Households_Found", "households visited, and of them found; a "
+                                                     "household that has emptied is still "
+                                                     "visited, and counted, for 24 rounds"),
             ("People_Observed", "people observed in the round"),
             ("Tests_Offered, Tests_Done", "HIV tests offered and done in the round (0 when "
                                           "the round has no serosurvey)"),
@@ -681,8 +688,9 @@ DUCKDB_ONLY = (
 # download uses the same measures
 MEASURES = {
     "year": "the calendar year of the record; End: the end of the record",
-    "people": "people living in the area at the start of the year (1 January, when the "
-              "calendar date of year 0 is 1 January); End: at the end of the record",
+    "people": "people living in the area at the start of the year (the day of the year on "
+              "which the record began: 1 January, unless the calendar date of year 0 is "
+              "another); End: at the end of the record",
     "away": "people who have moved away and are alive, then",
     "households": "households in the area, then",
     "hh_size": "people in the area / households, then",
@@ -738,8 +746,8 @@ TABLES["scenarios"] = Table(
     + tuple((", ".join(f"{SC.LINE_COLUMNS[k]}_{s}" for s in SC.STATS),
              f"{MEASURES[k]}: its mean, smallest and largest value over the runs")
             for k in SC.LINES),
-    ("A and B use the same seeds, so their differences come from the levers and not from "
-     "chance.",
+    ("A and B use the same seeds, so run k of A and run k of B start alike; once a lever "
+     "changes one event they part, and their difference then carries chance too.",
      "Each run's numbers come from its complete history: the population at the start of "
      "each year from the run's yearly snapshots, the year's events and rates from the SPEHR "
      "analyses with 1-year periods (events to people while they are in the area). The "

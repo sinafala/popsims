@@ -362,6 +362,7 @@ I_UNION_DIES = 22                                # "Death, stops, union"
 # a union's life, and what its events do to the partners
 SEP, AFFAIR_BEGINS, AFFAIR_ENDS = 7, 8, 9        # event types
 I_WED_STARTS, I_SEP_STOPS, I_SEP_WIFE, I_SEP_HUSBAND, I_WIDOWS = 34, 43, 74, 75, 21
+I_LOSES_MOTHER = 80                              # "Death, takes the mother of, person"
 I_AFFAIR_STARTS, I_AFFAIR_STOPS = 49, 51
 START, STOPSTART, STOP, NONE = 1, 2, 3, 4
 NAME, SEX, KEY, CAUSE, VA, RESULT = 1, 2, 6, 13, 14, 15
@@ -674,6 +675,14 @@ def edge_cases():
         (I_AFFAIR_STARTS, 12, 53, NONE), (I_AFFAIR_STOPS, 13, 53, NONE)], NUMS, TXT,
         members=[(50, 2, 2), (50, 3, 3), (51, 4, 2), (52, 4, 2), (52, 3, 3), (53, 2, 4),
                  (53, 5, 4)])
+    # Mothers who are not in the record (spec 4.16; the complete history carries the deaths of
+    # those who died before it, 2026-12-23). The mother of 2 and 3 died in 2020 (event 6); 4's
+    # mother dies in July 2025 (event 7), so she is alive elsewhere on 1 January 2025 and dead
+    # a year later; 5's is unknown.
+    e = BASE_EVENTS + [(6, DEATH, 1, "2020-06-01"), (7, DEATH, 7, "2025-07-01")]
+    cases["lost-mothers"] = tiny(STATES, e, BASE_BIRTHS + _observed(2, 3, 4, 5) + [
+        (I_LOSES_MOTHER, 6, 2, NONE), (I_LOSES_MOTHER, 6, 3, NONE),
+        (I_LOSES_MOTHER, 7, 4, NONE)], NUMS, TXT)
     return cases
 
 
@@ -875,6 +884,20 @@ def test_earlier_marriages():
     # relations are of every event in the database, whenever it happened: both weddings of
     # two people here, and both separations
     assert sorted(set(r["Event_ID"].tolist())) == [6, 7, 10, 11]
+
+
+def test_mothers_who_are_not_in_the_record():
+    """The lost-mothers case (both implementations, as test_edge_cases keeps them equal). Such a
+    death is an event of no one's record."""
+    a = RS.analyse(edge_cases()["lost-mothers"], 1, "standard")
+    m = a["A_Time_Age_Mothers"]
+    got = {y: tuple(int(m[c][m["Time_Interval"] == y].sum()) for c in (
+        "Persons", "Mother_Here", "Mother_Elsewhere", "Mother_Dead", "Mother_Unknown"))
+        for y in ("2025", "2026")}
+    assert got == {"2025": (4, 0, 1, 2, 1), "2026": (4, 0, 0, 3, 1)}
+    er = a["A_Time_Sex_Age_Event_Rates"]
+    assert er["Events"].sum() == 0 and a["A_Time_Sex_Age_Rates"]["Deaths_Observed"].sum() == 0
+    assert len(a["A_Relations"]["Event_ID"]) == 0
 
 
 def test_infection_sources():

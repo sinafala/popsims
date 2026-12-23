@@ -345,7 +345,7 @@ SPLIT_BY_SEX = {8: (70, 71), 32: (72, 73), 41: (74, 75), 55: (76, 77)}
 # metadata tables keyed by more than their first column
 _META_KEYS = {"State_Attributes": 2, "Event_Attributes": 2, "Analysis_Influence_Types": 2}
 # earlier versions of these metadata that upgrade() brings forward
-OLDER_VERSIONS = ("SPEHS-2", "SPEHS-3", "SPEHS-4")
+OLDER_VERSIONS = ("SPEHS-2", "SPEHS-3", "SPEHS-4", "SPEHS-5")
 
 
 def upgrade(con):
@@ -356,8 +356,8 @@ def upgrade(con):
     role's type by the person's sex (SPLIT_BY_SEX), and give the end of the record its own event
     type (END_OF_RECORD). A SPEHS-4 database gains the attribute "HIV infections" (17) of the
     Initiate event as rows of metadata only: nothing in it says whether it holds every HIV
-    infection, so no such text is written and it is analysed as before. Returns False if it is
-    already current."""
+    infection, so no such text is written and it is analysed as before. A SPEHS-5 database gains
+    the influence type 80 and its concept the same way. Returns False if it is already current."""
     have = {r[0] for r in con.execute("SELECT table_name FROM information_schema.tables")
             .fetchall()}
     if "Metadata_Version" in have:
@@ -541,6 +541,8 @@ def _as_records_table(tab):
             v = np.where(np.isnat(v), None, np.char.replace(s, "T", " ").astype(object))
         elif c.endswith("Event_ID") and v.dtype.kind in "iu":
             v = np.where(v < 0, None, v.astype(object))
+        elif c.endswith("_ID") and v.dtype.kind == "f":      # IDs with some missing (_meta)
+            v = np.array([None if np.isnan(x) else int(x) for x in v], dtype=object)
         data.append(v)
     return cols, [list(r) for r in zip(*data)]
 

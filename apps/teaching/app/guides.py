@@ -281,7 +281,7 @@ GUIDES = {
             "On 1 January {year}, {married}% of women 15–49 are married, and {married2024}% of "
             "women 20–24, against {gwembe2024}% in the Gwembe sample. {poly}% of married men "
             "have two or more wives, and the singulate mean age at marriage of women is {smam} "
-            "years. The Gwembe sample is from before HIV, and the model's marriage odds were "
+            "years. The Gwembe sample is mostly from before HIV, and the model's marriage odds were "
             "fitted without it. In this run HIV is present: an infected partner makes a "
             "couple much more likely to separate, so fewer are married than in Gwembe. Set "
             "HIV at the start and Infection from outside to 0 to see the fit."),
@@ -289,9 +289,10 @@ GUIDES = {
         Step("Fertility, as HIV arrives", (
             "This run's first-year TFR is {tfr0}; in later years it "
             "averages {tfr_later}. The base population has no HIV and is in the model's steady "
-            "state; HIV is put in when the record starts, and fertility then falls as infected "
-            "couples separate and infected women conceive less. Girls 10–14 have {f10} births "
-            "per 1,000 a year in the first year and {f10_later} later. The grey bands are "
+            "state; HIV is put in when the record starts, so fertility starts near its level "
+            "without HIV and falls over the first years, as infected couples separate and "
+            "infected women conceive less. One run's years also differ by chance. The grey "
+            "bands are "
             "the Gwembe sample's values. Leave the guide to keep these settings."),
             show="Rates", run=True),
     )),
@@ -300,7 +301,7 @@ GUIDES = {
             "Scenario B has half of A's affair activity; everything else is the same, and both "
             "use the same seeds. After {years} years, HIV prevalence at 15–49 is {hiv_a}% in A "
             "and {hiv_b}% in B (means of {reps} runs). Over the whole record, A has {inf_a} HIV "
-            "infections and B {inf_b}."),
+            "infections on average and B {inf_b}."),
             show="By year", run=True),
         Step("More runs", (
             "With {reps} runs of each, the means are steadier, and the bands (the range over "
@@ -310,8 +311,8 @@ GUIDES = {
             {"sc_reps": 8}, show="By year", run=True),
         Step("Transmission doubled in both", (
             "Transmission per sex act is now twice the model's in both scenarios. Prevalence at the "
-            "end is {hiv_a}% in A and {hiv_b}% in B, and B has {fewer} fewer infections than A "
-            "over the record ({inf_a} against {inf_b})."),
+            "end is {hiv_a}% in A and {hiv_b}% in B, and on average B has {fewer} infections than A "
+            "over the record ({inf_a} in A, {inf_b} in B)."),
             {"sc_a_transmission": 2.0, "sc_b_transmission": 2.0}, show="By year", run=True),
         Step("The surfaces", (
             "HIV prevalence by age and year, A and B side by side, and B − A below (blue where B "
@@ -511,14 +512,7 @@ def _ps(input, ctx, page):
             "poly": _n(N.polygyny(A, yn)), "smam": _f(N.smam(A, yn, "Female"))}
     # fertility by year
     yrs, fv = fertility_view.by_year(A)
-    labels = list(A["AD_Time_Intervals"]["Time_Interval"])
-
-    def f10(lab):
-        start, _, rate = fertility_view.asfr(A, lab)
-        return 1000 * rate[start == 10][0]
-
-    out |= {"tfr0": _f(fv["tfr"][0], 2), "tfr_later": _f(np.nanmean(fv["tfr"][1:]), 2),
-            "f10": _n(f10(labels[0])), "f10_later": _n(np.nanmean([f10(x) for x in labels[1:]]))}
+    out |= {"tfr0": _f(fv["tfr"][0], 2), "tfr_later": _f(np.nanmean(fv["tfr"][1:]), 2)}
     return out
 
 
@@ -536,10 +530,12 @@ def _sc(input, ctx, page):
             out["peak_a"] = _n(np.nanmax(Z)) if np.isfinite(Z).any() else "—"
     la, hb = R["a"]["lines"]["hiv"][1][-1], R["b"]["lines"]["hiv"][2][-1]
     ha, lb = R["a"]["lines"]["hiv"][2][-1], R["b"]["lines"]["hiv"][1][-1]
-    out["overlap"] = ("overlap, so chance alone could give either result" if lb <= ha and la <= hb
-                      else "do not overlap, so the difference is the lever's, not chance's")
+    out["overlap"] = ("overlap, so a single pair of runs could show no difference, or the "
+                      "opposite one" if lb <= ha and la <= hb else
+                      "do not overlap, so the difference is unlikely to be chance")
     inf = {s: np.nansum(R[s]["lines"]["infections"][0][:len(R[s]["years"]) - 1]) for s in "ab"}
-    out["fewer"] = _n(inf["a"] - inf["b"])
+    less = round(float(inf["a"] - inf["b"]))
+    out["fewer"] = f"{_n(abs(less))} {'fewer' if less >= 0 else 'more'}"
     return out
 
 
@@ -548,9 +544,12 @@ def _sm(input, ctx, page):
     p = ctx.spehs_take()
     lt = spehs_inputs.life(spehs_inputs.shown_mx(p))
     out = {"zm1": _f(float(input.sm_zm1()))}
+    # a run with no migration (its schedule "None") has no rates: the texts say 0
     if "out" in p:
         out |= {"out_m": _f(1000 * p["out"][1].max()), "in_m": _f(1000 * p["inr"][1].max()),
                 "peak": _n(p["ages"][np.argmax(p["out"][1])])}
+    else:
+        out |= {"out_m": _f(0.0), "in_m": _f(0.0), "peak": "any"}
     for i, s in ((0, "f"), (1, "m")):
         out |= {f"e0_{s}": _f(lt[i]["ex"][0]), f"q5_{s}": _n(1000 * (1 - lt[i]["lx"][5]))}
     return out

@@ -17,7 +17,7 @@ popsims needs Python 3.11 or later, numpy and duckdb; pandas is optional. Instal
 your computer:
 
 ```sh
-python -m pip install popsims-1.3.0-cp311-abi3-<your system>.whl
+python -m pip install popsims-1.3.1-cp311-abi3-<your system>.whl
 ```
 
 ## A first run
@@ -46,6 +46,8 @@ c.table().to_csv("scenarios.csv")
 
 Give inputs by name. Any left out has the app's starting value.
 
+- **`compare` starts both scenarios at the model's values:** a lever left out is the model's
+  own. (On the app's page, B opens with half of A's affairs.)
 - `popsims.names("forecast")`, `("spehs")` and `("scenarios")` list the names, what each is, the
   values it takes and its starting value. `project` and `forecast` share the first list.
 - **A wrong name or value is an error** (`SettingsError`) that says what is allowed. Nothing is

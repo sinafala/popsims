@@ -4,6 +4,7 @@ computer appears unable to do them, and are refused outright in a limited deploy
 failsafe stops them as they go; and the engine's yearly callback can stop a run."""
 
 import io
+import re
 import zipfile
 
 import pytest
@@ -202,7 +203,9 @@ def test_the_failsafe_stops_a_run_in_the_app_and_says_why(monkeypatch):
         assert 'id="ps_dl"' in _html(show(ts, "ps_dl_ui")[0])
         monkeypatch.undo()
         ts.set_inputs(ps_years=5, ps_run=4)
-        assert _html(show(ts, "ps_status")[0]) == people
+        seconds = r"Done in [\d.]+ s"           # which differ from run to run
+        assert re.sub(seconds, "", _html(show(ts, "ps_status")[0])) == \
+            re.sub(seconds, "", people)
         assert ts.is_ok, ts.error
 
 
@@ -282,6 +285,49 @@ def test_past_the_limit_the_export_database_downloads_after_two_warnings(monkeyp
         assert 'id="ex_spehr_big_file"' in _html(show(ts, "ex_spehr_dl_ui")[0])
         name, data = fetch(ts, "ex_spehr_big_file")
         assert name == "popsims_spehr_run1_observed.json" and data.startswith(b"{")
+        assert ts.is_ok, ts.error
+
+
+def test_a_prepared_file_is_offered_only_for_the_choices_it_was_made_from(monkeypatch):
+    """The fieldwork, the start date and the periods and ages change the results without a new
+    run: a file made before is no longer offered (it was, until 1.3.0)."""
+    monkeypatch.setattr(common, "DB_LIMIT_GB", 0.0)
+    with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
+        ts.set_inputs(**_browser_start())
+        ts.set_inputs(ps_years=2, ps_run=1, ps_fmt="json")
+        n = 0
+        for change in (dict(ps_consent=50), dict(ps_start="2020-01-01"), dict(ps_ages="single")):
+            show(ts, "ps_dl_ui", "ps_net_ui")
+            n += 1
+            for kind in ("dl", "net"):
+                for step in ("ask", "ok1", "ok2"):
+                    ts.set_inputs(**{f"ps_{kind}_big_{step}": n})
+                assert f'id="ps_{kind}_big_file"' in _html(show(ts, f"ps_{kind}_ui")[0]), kind
+            ts.set_inputs(**change)
+            for kind in ("dl", "net"):
+                assert f'id="ps_{kind}_big_ask"' in _html(show(ts, f"ps_{kind}_ui")[0]), change
+        assert ts.is_ok, ts.error
+
+
+@pytest.mark.parametrize("fault", [OSError(28, "No space left on device"), MemoryError()])
+def test_a_download_that_cannot_be_prepared_says_so(monkeypatch, fault):
+    """A full disk ended the session (the audit of 1.3.0, 2026-12-23)."""
+    monkeypatch.setattr(common, "DB_LIMIT_GB", 0.0)
+    said = []
+    monkeypatch.setattr(resources, "refused", lambda why, title="": said.append(why))
+    with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
+        ts.set_inputs(**_browser_start())
+        ts.set_inputs(ps_years=2, ps_run=1, ps_fmt="json")
+        show(ts, "ps_dl_ui")
+
+        def fails(*a, **k):
+            raise fault
+        monkeypatch.setattr(resources.tempfile, "mkstemp", fails) if isinstance(fault, OSError) \
+            else monkeypatch.setattr("popsims.provenance.spehr_download", fails)
+        for step in ("ask", "ok1", "ok2"):
+            ts.set_inputs(**{f"ps_dl_big_{step}": 1})
+        assert said and "failed" in said[-1]
+        assert 'id="ps_dl_big_file"' not in _html(show(ts, "ps_dl_ui")[0])
         assert ts.is_ok, ts.error
 
 

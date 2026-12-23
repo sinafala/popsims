@@ -239,20 +239,24 @@ def server(input, take):
     # ---------------------------------------------------------------- the run's gate
     # Runs approved: the Run button starts a run of up to 60 years at once; a longer one only
     # after the two warnings about the computer's resources, and not at all where it appears
-    # the computer cannot cope (resources.py; Sam, 2026-12-10). `ran()` says a run exists.
-    go = reactive.value(0)
+    # the computer cannot cope (resources.py; Sam, 2026-12-10). `ran()` says a run exists. None
+    # until then: an event waits for a value that is not None, and took the 0 that was here for
+    # a run (a page that opened ran SPEHS at its starting settings, under "Nothing simulated
+    # yet": found by the audit of 1.3.0, 2026-12-23).
+    go = reactive.value(None)
     stopped = reactive.value(None)   # why the last run was stopped by the failsafe, if it was
     last_run = {"pop": None}         # the last complete run: kept when a run is stopped
 
     def ran():
-        return go() > 0
+        return go() is not None
 
     def run_need():
         return resources.spehs_run_need(num(input, "ps_years"), int(input.ps_scale() or 1))
 
     def approve():
         stopped.set(None)
-        go.set(go() + 1)
+        with reactive.isolate():
+            go.set((go() or 0) + 1)
 
     @reactive.effect
     @reactive.event(input.ps_run)
@@ -354,19 +358,24 @@ def server(input, take):
     # Past the usual limit, the download is offered after two warnings, if the computer
     # appears able to build it, and never in a limited deployment (resources.gated_download;
     # Sam, 2026-12-10). The prepared file is offered only for the run and choices it was made
-    # from.
+    # from, and those include the fieldwork, the start date and the periods and ages, which
+    # change the results without a new run.
+    def observed_as():
+        return repr(inputs.fieldwork()), str(inputs.start_date()), repr(inputs.periods_and_ages())
+
     big_db = resources.gated_download(
         input, "ps_dl_big", "the SPEHR database",
         lambda: resources.database_need(person_years(sim()),
                                         both=(input.ps_db() or "observed") == "both",
                                         fmt=input.ps_fmt() or "duckdb"),
         lambda check: results.file(*db_choice(), check=check),
-        lambda: results.filename(*db_choice()), lambda: (go(), input.ps_db(), input.ps_fmt()))
+        lambda: results.filename(*db_choice()),
+        lambda: (go(), input.ps_db(), input.ps_fmt(), *observed_as()))
     big_net = resources.gated_download(
         input, "ps_net_big", "the network",
         lambda: resources.network_need(person_years(sim())),
         lambda check: results.file(*network(), check=check),
-        lambda: results.filename(*network()), lambda: (go(), input.ps_db()))
+        lambda: results.filename(*network()), lambda: (go(), input.ps_db(), *observed_as()))
 
     @render.ui
     def ps_dl_ui():
@@ -430,6 +439,16 @@ def server(input, take):
                               class_="alert alert-warning mt-2", style="font-size:0.8rem"))
         return done
 
+    def kept(i, choices, start=None):
+        """What the select `i` shows when its choices are drawn again: the choice it had, if it
+        is still there, else `start`, else the first."""
+        try:
+            with reactive.isolate():
+                had = input[i]()
+        except SilentException:       # not drawn yet
+            had = None
+        return next((x for x in (had, start) if x in choices), choices[0])
+
     @render.ui
     def ps_period_ui():
         if not ran():
@@ -438,7 +457,7 @@ def server(input, take):
         # a choice of one is no choice: the whole record is one period (the UI audit, SP-6)
         if len(labels) < 2:
             return None
-        return ui.input_select("ps_tsel", "Period shown", labels, selected=labels[0])
+        return ui.input_select("ps_tsel", "Period shown", labels, selected=kept("ps_tsel", labels))
 
     @render.plot(alt="SPEHS overview: people, households, partnerships, HIV prevalence, events "
                      "per year, and birth and death rates over the record")
@@ -450,7 +469,9 @@ def server(input, take):
         # the year-by-year table's counts: events in the area, by calendar year of the record
         H = yearly.history(pop, yearly_a()["truth"])
         Y = len(H["year"]) - 1                         # the years; the last row is "End"
-        mid = np.arange(Y) + 0.5
+        # a record that does not begin on 1 January has part-years at its ends: their events
+        # are drawn at their middle, as a number per year
+        mid, size = yearly.spans(yearly_a()["truth"])
         fig, axes = grid(3, 2, figsize=(10, 7.4))
         ax = axes[0, 0]
         ax.plot(t, g("residents"), color=COL_DET, lw=2, label="Living in the area")
@@ -463,7 +484,7 @@ def server(input, take):
         ax = axes[1, 0]
         for key, col, lab in (("births", COL_F, "Births"), ("deaths", COL_DET, "Deaths"),
                               ("infections", COL_HIV, "HIV infections")):
-            ax.plot(mid, H[key][:Y], color=col, lw=1.6, label=lab)
+            ax.plot(mid, H[key][:Y] / size, color=col, lw=1.6, label=lab)
         ax.set_title("Events a year in the area")
         ax = axes[1, 1]
         for key, col, lab in (("cbr", COL_F, "Births"), ("cdr", COL_DET, "Deaths")):
@@ -861,7 +882,7 @@ def server(input, take):
             return None
         kinds = sorted(set(obs_a()["A_Time_Sex_Age_Event_Rates"]["Event_Kind"]) |
                        set(truth_a()["A_Time_Sex_Age_Event_Rates"]["Event_Kind"]))
-        sel = "Marriage" if "Marriage" in kinds else kinds[0]
+        sel = kept("ps_kind", kinds, "Marriage")
         return ui.input_select("ps_kind", "Rate of (A_Time_Sex_Age_Event_Rates)", kinds,
                                selected=sel)
 
@@ -915,9 +936,16 @@ def server(input, take):
                        lambda i, key: ui.update_numeric(i, value=key))
 
     @reactive.effect
-    @reactive.event(sim)
     @guarded
     def _default_person():
+        # `sim` is read here, inside `guarded`, and not by reactive.event, which would read it
+        # outside: a run that fails (a file of rates with a fault) ended the session there
+        # (the audit of 1.3.0, 2026-12-23)
+        sim()
+        with reactive.isolate():
+            _show_default_person()
+
+    def _show_default_person():
         # after each run (only then: not when the periods change), show someone whose family,
         # partners and infection draw readably on Networks; if there is none, someone with a
         # full life: the most events in the complete history (marriages, births, affairs,
@@ -1010,8 +1038,9 @@ def server(input, take):
         t, cols = results.year_table(input.ps_ytab() or "truth")
         head, body = yearly.rows(t, cols)
         truth = (input.ps_ytab() or "truth") == "truth"
-        note = ("The population on 1 January comes from the run's yearly snapshots (End: at the "
-                "end of the record). The year's events and rates come from the SPEHR analyses "
+        note = ("The population at the start of the year comes from the run's yearly snapshots, on "
+                "the day of each year on which the record began (End: at the end of the "
+                "record). The year's events and rates come from the SPEHR analyses "
                 "of the complete history with 1-year periods: events to people while they are "
                 "in the area, per 1,000 person-years in the area. HIV infections include "
                 "mother-to-child ones." if truth else
@@ -1123,9 +1152,9 @@ def server(input, take):
         lost = fertility_view.lost(structure_a()["truth"])
         # the run's own setting, not the slider's now (it may have moved since the run)
         start = ("" if not sim().p.seed_prevalence else
-                 " HIV is put in when the record starts, so fertility is highest in the first "
-                 "year and falls as infected couples separate and infected women conceive "
-                 "less.")
+                 " HIV is put in when the record starts, so fertility starts near its level "
+                 "without HIV and falls over the first years, as infected couples separate and "
+                 "infected women conceive less; one run's years also differ by chance.")
         return ui.p("Fertility by year, from the age-specific rates of 5-year age groups (women "
                     "of every age): the total fertility rate, and the mean age of the fertility "
                     "schedule. The grey bands are the Gwembe Tonga sample's (Clark 2001, Table "

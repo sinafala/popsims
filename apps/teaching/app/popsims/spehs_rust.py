@@ -25,6 +25,11 @@ The surface
                                `end_type` (SEPARATED, FEMALE_DIED or MALE_DIED). The complete
                                history carries them (`spehs_spehr.record`), so that a person
                                widowed or separated before the record is formerly married in it.
+  pop.lost_mothers             nor this (2026-12-23): the mothers who died before the record
+                               began. A dict of columns, a row per child in P: `child`, `mother`
+                               (her index in P, -1 if she died before the run), `mother_id` (her
+                               Rust life ID) and `died` (years since the record's start). In the
+                               complete history the child's mother is dead, not unknown.
   pop.ev_type, pop.ev_time     the event log (lists): the Python's EV_* codes, times in years
                                since the record's start; event 0 is the initiation.
   pop.roles                    [(event, person, R_* role)]
@@ -434,7 +439,7 @@ def _build(self, run):
     self.P, self.U, self.H, self.G = (Table(f, d[k]) for f, k in (
         (P_FIELDS, "P"), (U_FIELDS, "U"), (H_FIELDS, "H"), (G_FIELDS, "G")))
     for key in ("omitted", "unmatched_pregnancy_ends", "life_id", "union_id", "rec0",
-                "earlier"):
+                "earlier", "lost_mothers"):
         setattr(self, key, d[key])
     self.log_arrays = {key: d[key] for key in LOG}
     for a in self.log_arrays.values():

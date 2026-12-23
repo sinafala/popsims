@@ -12,7 +12,7 @@ Two licences apply, by what you use:
 | What | Licence | Full text |
 |---|---|---|
 | **Software**: everything in `apps/teaching/` (but `apps/teaching/app/engine_data/` and `apps/teaching/app/spehs/data/`) and `engines/`, and the workflows in `.github/` | PolyForm Noncommercial License 1.0.0 | [`LICENSES/PolyForm-Noncommercial-1.0.0.md`](LICENSES/PolyForm-Noncommercial-1.0.0.md) |
-| **Data and documents**: the SPEHS parameters and base population (`apps/teaching/app/engine_data/`), the SPEHR metadata tables (`python/spehs/spehs/data/spehr/`, `apps/teaching/app/spehs/data/spehr/`), and the documents (`README.md`, `STUDENT-GUIDE.md`, the app's help and guided examples as text) | Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0) | [`LICENSES/CC-BY-NC-4.0.txt`](LICENSES/CC-BY-NC-4.0.txt) |
+| **Data and documents**: the SPEHS parameters and base population (`apps/teaching/app/engine_data/`), the SPEHR metadata tables (`python/spehs/spehs/data/spehr/`, `apps/teaching/app/spehs/data/spehr/`), and the documents (`README.md`, `STUDENT-GUIDE.md`, `popsims-simulators.pdf` (the paper), and the app's Guide, help and guided examples as text) | Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0) | [`LICENSES/CC-BY-NC-4.0.txt`](LICENSES/CC-BY-NC-4.0.txt) |
 
 ## Credit
 

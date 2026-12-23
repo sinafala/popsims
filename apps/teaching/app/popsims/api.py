@@ -110,7 +110,7 @@ def _held(inp, value):
 def _can_hold(inp, value):
     try:
         _held(inp, value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return False
     return True
 
@@ -241,7 +241,7 @@ class Settings:
             else:
                 try:
                     new[i] = _held(inp, value)
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
                     raise SettingsError(f"{name} ({_label(i)}) cannot be {value!r}: it takes "
                                         f"{_allowed(inp)}") from None
         if {"years", "width"} & given.keys() and new["years"] % int(new["width"]):
@@ -270,18 +270,23 @@ class Settings:
             raise SettingsError(f"{name}: the years of change ({a:g}, {b:g}) leave no room for "
                                 "a curve")
         shares = [((t - a) / (b - a), y) for t, y in pairs]
+        # what the page's editor would move, or drop, is refused here
+        gap = paths.KNOT_GAP
         if len(paths.clean_knots(shares, inp.lo, inp.hi)) != len(pairs) or \
-                any(not (0 < t < 1 and inp.lo <= y <= inp.hi) for t, y in shares):
+                any(not (gap - 1e-9 <= t <= 1 - gap + 1e-9 and inp.lo <= y <= inp.hi)
+                    for t, y in shares):
             raise SettingsError(
-                f"{name}: at most {paths.MAX_KNOTS} knots, apart from each other and between "
-                f"the years {a:g} and {b:g}, with values from {inp.lo:g} to {inp.hi:g}")
+                f"{name}: at most {paths.MAX_KNOTS} knots, between the years "
+                f"{a + gap * (b - a):g} and {b - gap * (b - a):g}, at least {gap * (b - a):g} "
+                f"years apart, with values from {inp.lo:g} to {inp.hi:g}")
         return json.dumps([[t, y] for t, y in sorted(shares)])
 
     def nudge(self, page, age, clicks, sex="both", rate="out"):
         """The app's ▲▼ buttons: move the schedule `page` ("fertility", "mortality" or
         "migration") at the 5-year age group that holds `age` by `clicks` (below 0: down).
         `sex` ("both", "female", "male") for mortality and migration; `rate` ("out", "in") for
-        migration. Clicks add up, to 40 either way. Returns these settings."""
+        migration. Fertility has buttons at ages 10 to 54 only. Clicks add up, to 40 either way.
+        Returns these settings."""
         if page not in vocabulary.PAGES or sex not in ("both", "female", "male") or \
                 rate not in ("out", "in"):
             raise SettingsError("nudge(page, age, clicks, sex, rate): page is fertility, "
@@ -291,6 +296,8 @@ class Settings:
         g, a = min(int(age) // 5, projection.inputs.N5 - 1), self.nudges[key]
         if int(age) < 0 or int(clicks) != clicks:
             raise SettingsError("nudge: age is 0 or more, and clicks a whole number")
+        if key == "fx" and g not in projection.inputs.FERT_NUDGE:
+            raise SettingsError(f"nudge: fertility changes at ages 10 to 54, not {int(age)}")
         rows = [()] if key == "fx" else {"both": [0, 1], "female": [0], "male": [1]}[sex]
         for r in rows:
             at = (g,) if r == () else (r, g)
@@ -601,6 +608,7 @@ class Forecast(Projection):
         record) or "truth" (the complete history)."""
         r = self._run(run)
         _one_of("db", db, ("observed", "truth"))
+        self._files.check_kept(r)
         _database_allowed(self._observer.person_years(r), self.large, True, "csv")
         tabs, analysis = self._observer.spehr(r)[db]
         return {k: Table(*spehr.table_rows(t)) for k, t in (tabs | analysis).items()}
@@ -610,6 +618,7 @@ class Forecast(Projection):
         "csv" (a zip) or "json"."""
         r = self._run(run)
         _one_of("db", db, ("observed", "truth", "both"))
+        self._files.check_kept(r)
         fmt = _form(path, fmt, projection_files.SPEHR_FORMATS)
         check = _database_allowed(self._observer.person_years(r), self.large, db == "both", fmt)
         name = self._files.spehr_filename(db, fmt, r)
@@ -686,7 +695,8 @@ class SpehsRun:
         return spehs_run.person_years(self._pop)
 
     def series(self):
-        """The population on 1 January of each year, as the engine counted it: a Table."""
+        """The population at the start of each year of the record (the day it began: 1 January
+        unless start_date is another), as the engine counted it: a Table."""
         rows = self._pop.series
         cols = [k for k, v in rows[0].items() if np.ndim(v) == 0]
         return Table(cols, [[r[c] for c in cols] for r in rows])

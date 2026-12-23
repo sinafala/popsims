@@ -166,7 +166,14 @@ def read(page):
 
 def valid(inp, value):
     """Whether `value` is one `inp` can hold: in its range and on its step, or among its
-    choices."""
+    choices. Raises TypeError or ValueError for a value of another kind."""
+    try:
+        return _valid(inp, value)
+    except OverflowError:      # a whole number too large for a float
+        return False
+
+
+def _valid(inp, value):
     if inp.kind == "numeric":
         # a box takes any number in its range (its step guides only its arrows); whole
         # numbers where the step is whole

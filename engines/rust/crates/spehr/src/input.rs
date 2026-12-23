@@ -72,6 +72,15 @@ pub struct Record<'a> {
     pub e_end: &'a [f64],
     /// How it ended: [`SEPARATED`], [`FEMALE_DIED`] or [`MALE_DIED`].
     pub e_end_type: &'a [i64],
+    /// Mothers who died before the record began (`sim.lost_mothers`; none from the Python
+    /// engine). The child, a person of the run.
+    pub m_child: &'a [i64],
+    /// The mother, a person of the run; -1 if she died before the run began.
+    pub m_mother: &'a [i64],
+    /// The run's own ID of the mother (as `e_partner_id`).
+    pub m_mother_id: &'a [i64],
+    /// When she died (before the record: negative).
+    pub m_died: &'a [f64],
 }
 
 /// Whether `i` is an index numpy accepts for an array of `n`.
@@ -158,6 +167,12 @@ impl Record<'_> {
             self.e_end_type.len(),
         ];
         lengths("earlier marriages", &ec, self.e_person.len())?;
+        let mc = [
+            self.m_mother.len(),
+            self.m_mother_id.len(),
+            self.m_died.len(),
+        ];
+        lengths("lost mothers", &mc, self.m_child.len())?;
         if self
             .e_end_type
             .iter()
@@ -176,6 +191,8 @@ impl Record<'_> {
         person("union men", self.u_male)?;
         person("infected at the start", self.hiv0)?;
         person("earlier marriages' partners", self.e_person)?;
+        person("children of lost mothers", self.m_child)?;
+        indices("lost mothers", self.m_mother.iter().map(|&m| m.max(0)), n)?;
         indices("fathers", self.father.iter().map(|&f| f.max(0)), n)?;
         indices("household ends", self.h_end_ev.iter().map(|&x| x.max(0)), e)?;
         indices("union starts", self.u_start_ev.iter().map(|&x| x.max(0)), e)?;

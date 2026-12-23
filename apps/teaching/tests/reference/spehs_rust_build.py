@@ -3,7 +3,8 @@
 Copied unchanged from apps/teaching/app/popsims/spehs_rust.py (commit aba3bae): `_build`, its helpers
 `_rows`, `_first` and `_at`, and the engine's event kinds and union end codes. One addition
 since (2026-12-07): `earlier`, the marriages that ended before the record of which one partner
-died before the run (the `population` crate's `Earlier`), in numpy as the rest. The codes of the
+died before the run (the `population` crate's `Earlier`), in numpy as the rest; another
+(2026-12-23): `lost_mothers` (its `LostMothers`). The codes of the
 Python engine and the tables' fields are the adapter's (unchanged). `_build(obj, run)` sets on
 `obj` every attribute `spehs_rust.RustPopulation` has from the run (P, U, H, G, the event log and
 its lists, rec0, series, ...); tests/test_spehs_adapter_rust.py compares them with the Rust's.
@@ -387,6 +388,12 @@ def _build(self, run):
     np.maximum.at(last_t, mlife[ok], etime[mk[ok]])
     is_dead = ~np.isnan(L["dod"])
     K = kept
+    # Nor in the app's old `_build` (added 2026-12-23, the crate's `LostMothers`): the mothers
+    # who died before the record began, by child
+    mr = _rows(lid, L["mother"][K])
+    c = np.flatnonzero((mr >= 0) & (_at(L["dod"], mr, np.nan) < rs))
+    self.lost_mothers = {"child": c.astype(np.intp), "mother": row2p[mr[c]].astype(np.intp),
+                         "mother_id": L["mother"][K][c].astype(np.int64), "died": dod[mr[c]]}
     self.P = Table(P_FIELDS, {
         "sex": L["sex"][K], "dob": dob[K], "sex_drive": L["sex_drive"][K],
         "circ": np.zeros(len(K)), "mother": person(L["mother"][K]),

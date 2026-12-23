@@ -473,6 +473,8 @@ pub enum Role {
     Infection,
     /// Concept "HIV test".
     Test,
+    /// Concept "Mother's death": the death of a mother who is not in the record.
+    MotherDies,
     /// Any other influence type.
     Other,
 }
@@ -559,6 +561,8 @@ impl Codes {
                 Role::Infection
             } else if is(C_HIV_TEST) {
                 Role::Test
+            } else if is(C_MOTHER_DIES) {
+                Role::MotherDies
             } else {
                 Role::Other
             };

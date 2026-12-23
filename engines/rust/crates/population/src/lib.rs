@@ -255,6 +255,21 @@ pub struct Earlier {
     pub end_type: Vec<i8>,
 }
 
+/// `pop.lost_mothers`: the mothers who died before the record began, one row per child kept
+/// (2026-12-23: the complete history says that they are dead, not that they are unknown), in
+/// the people's order.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LostMothers {
+    /// The child (person index).
+    pub child: Vec<i64>,
+    /// The mother's person index; -1 if she died before the run, and so is not among the people.
+    pub mother: Vec<i64>,
+    /// The engine's life ID of the mother.
+    pub mother_id: Vec<i64>,
+    /// Her death, years since the record's start (negative).
+    pub died: Vec<f64>,
+}
+
 /// `pop.H`: one row per household of the add-on, in order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Households {
@@ -356,6 +371,8 @@ pub struct Population {
     pub rec0: Rec0,
     /// `earlier`.
     pub earlier: Earlier,
+    /// `lost_mothers`.
+    pub lost_mothers: LostMothers,
 }
 
 // ----------------------------------------------------------------------------- numpy's idioms
@@ -1274,6 +1291,18 @@ pub fn build(t: &Tables, a: &AddOn, s: Start<'_>) -> Result<Population, Error> {
         let x = &mut last_t[mlife[i] as usize];
         *x = maximum(*x, etime[mk[i] as usize]);
     }
+    let mut lost_mothers = LostMothers::default();
+    for (p, &i) in kept.iter().enumerate() {
+        // (not an `if let … && …`: the browser build's compiler does not have it)
+        let m = match usize::try_from(lrows.get(l_mother[i])) {
+            Ok(m) if l_dod[m] < rsf => m,
+            _ => continue,
+        };
+        lost_mothers.child.push(p as i64);
+        lost_mothers.mother.push(row2p[m]);
+        lost_mothers.mother_id.push(l_mother[i]);
+        lost_mothers.died.push(dod[m]);
+    }
     let people = People {
         sex: kept.iter().map(|&i| lives[i].sex.code() as i8).collect(),
         dob: kept.iter().map(|&i| dob[i]).collect(),
@@ -1440,6 +1469,7 @@ pub fn build(t: &Tables, a: &AddOn, s: Start<'_>) -> Result<Population, Error> {
         union_id,
         rec0,
         earlier,
+        lost_mothers,
     })
 }
 

@@ -552,7 +552,9 @@ impl Run {
     ///   (int64), and `rec0` (a dict: `n_persons` and arrays);
     /// - `earlier` (a dict of columns: `person`, `partner_id`, `start`, `end`, `end_type`): the
     ///   marriages that ended before the record began of which one partner had died before the
-    ///   run, so that they are not rows of `U` (`population::Earlier`).
+    ///   run, so that they are not rows of `U` (`population::Earlier`);
+    /// - `lost_mothers` (a dict of columns: `child`, `mother`, `mother_id`, `died`): the mothers
+    ///   who died before the record began, by child (`population::LostMothers`).
     fn population<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let start = population::Start {
             t0: self.t0,
@@ -685,6 +687,16 @@ impl Run {
                 ("start", arr(py, e.start)),
                 ("end", arr(py, e.end)),
                 ("end_type", arr(py, e.end_type)),
+            ])?,
+        )?;
+        let m = p.lost_mothers;
+        out.set_item(
+            "lost_mothers",
+            table(vec![
+                ("child", idx(m.child)),
+                ("mother", idx(m.mother)),
+                ("mother_id", arr(py, m.mother_id)),
+                ("died", arr(py, m.died)),
             ])?,
         )?;
         Ok(out)

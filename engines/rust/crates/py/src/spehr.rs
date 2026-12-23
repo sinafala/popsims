@@ -122,6 +122,10 @@ struct RecordCols {
     e_start: Vec<f64>,
     e_end: Vec<f64>,
     e_end_type: Vec<i64>,
+    m_child: Vec<i64>,
+    m_mother: Vec<i64>,
+    m_mother_id: Vec<i64>,
+    m_died: Vec<f64>,
 }
 
 impl RecordCols {
@@ -171,6 +175,10 @@ impl RecordCols {
             e_start: floats(d, "e_start")?,
             e_end: floats(d, "e_end")?,
             e_end_type: ints(d, "e_end_type")?,
+            m_child: ints(d, "m_child")?,
+            m_mother: ints(d, "m_mother")?,
+            m_mother_id: ints(d, "m_mother_id")?,
+            m_died: floats(d, "m_died")?,
         };
         r.view().check().map_err(value_error)?;
         Ok(r)
@@ -224,6 +232,10 @@ impl RecordCols {
             e_start: &self.e_start,
             e_end: &self.e_end,
             e_end_type: &self.e_end_type,
+            m_child: &self.m_child,
+            m_mother: &self.m_mother,
+            m_mother_id: &self.m_mother_id,
+            m_died: &self.m_died,
         }
     }
 }

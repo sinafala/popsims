@@ -1,25 +1,29 @@
-**New in 1.3.0**
+**New in 1.3.1**
 
-- **HIV at the start of a SPEHS run is like the model's own epidemic.** The people infected when
-  a run starts now have the ages, and the times since infection, of the infected people in the
-  model's settled epidemic. Before, too many of them had been infected for a long time, so too
-  many died of AIDS in the first year. **Every SPEHS run with HIV at the start gives somewhat
-  different numbers from 1.2.0 with the same seed**; at the starting settings, for example, life
-  expectancy is lower by less than a year. Runs with no HIV at the start, and Projection &
-  forecast, are unchanged.
-- **A seed can be any text:** a number, a phrase, an email address, or a mix. Whole numbers give
-  the runs they always gave.
-- **popsims from your own programs:** a Python package and a command, `popsims`, run the same
-  simulators as the app and write the same files (see `API.md`).
-- **Clearer SPEHS figures:** each on one axis, with HIV, rates and pyramids on true age axes.
-- **More to download:** every analysis the SPEHS views draw, and the results by year, as CSV or
-  JSON.
-- **Safer large runs:** a forecast whose rates would make the population explode is stopped
-  before it fills the computer's memory, and impossible rates in a file are refused, with the row
-  that is wrong.
-- **A clearer top menu:** the sections' names are larger than the pages' and controls' under them.
-- **Fixes:** two guided examples no longer stop at "…"; settings files keep their "Years of
-  change" when loaded over a shorter projection; settings in Excel or CSV name each control.
+This version corrects faults that an audit of 1.3.0 found. **No simulation changes:** the same
+settings and seed give the same people, events and rates as in 1.3.0.
+
+- **A faulty file no longer ends the session.** A mortality, migration or settings file that
+  popsims cannot read, or a full disk, now gives a message and leaves everything else working.
+- **SPEHS runs only when you press Run SPEHS.** It ran once by itself when the page opened.
+- **Children whose mother has died** (SPEHS › One run › Structure): the complete history now
+  includes the deaths of mothers who died before the record began. The chart started at 0%; it now
+  starts at 4%. A SPEHR database of the complete history holds these deaths too (metadata version
+  SPEHS-6).
+- **Life expectancy of SPEHS's background mortality** is worked out by the simulator's own rule:
+  52.9 years for women and 49.5 for men in the Gwembe table (it said 52.4 and 48.9). The mortality
+  in a run is unchanged.
+- **Large downloads follow the fieldwork:** after you change it, a database prepared before is no
+  longer offered as the present one.
+- **popsims from your own programs:** clearer errors for a run whose people were not kept, for a
+  table too long for Excel, and for values the app's page would not accept.
+- **The Guide, the help and the paper are corrected** in about twenty places. Among them:
+  the shares of people away and of returners depend on the number of copies of the
+  starting population, so compare SPEHS runs with the same number; in Scenarios, more runs
+  make each mean steadier but do not narrow the bands; and SPEHS's transmission of HIV per act is about
+  ten times the rate measured in couples in Rakai, Uganda.
+
+What came with 1.3.0 is in [its notes](https://github.com/sinafala/popsims/releases/tag/v1.3.0).
 
 **Use it in your browser** (nothing to install): <https://sinafala.github.io/popsims/>
 

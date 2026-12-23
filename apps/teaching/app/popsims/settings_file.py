@@ -283,7 +283,9 @@ def _number(s, comma=False):
         t = t.replace(",", ".")
     if not _NUMBER.fullmatch(t):
         return None
-    return int(t) if re.fullmatch(r"[+-]?\d+", t) else float(t)
+    if not re.fullmatch(r"[+-]?\d+", t):
+        return float(t)
+    return int(t) if len(t) <= 300 else None       # Python refuses the text of a huge number
 
 
 def _as_text(v):
@@ -389,7 +391,7 @@ def _lists(x, most=10_000):
     if not isinstance(x, dict):
         return x
     x = {k: _lists(v) for k, v in x.items()}
-    if x and all(k.isascii() and k.isdigit() for k in x):
+    if x and all(k.isascii() and k.isdigit() and len(k) < 10 for k in x):
         at = {int(k): v for k, v in x.items()}
         if max(at) < most:
             return [at.get(i) for i in range(max(at) + 1)]
@@ -463,10 +465,16 @@ def loads(data, page):
     if text.lstrip()[:1] in ("{", "["):
         try:
             return json.loads(text)
-        except ValueError as e:
+        except (ValueError, RecursionError) as e:
             raise NotSettings("this is not a settings file (it is not valid JSON)") from e
     rows, comma = _csv_rows(text)
     return _from_rows(rows, page, comma)
+
+
+def _short(v, most=60):
+    """A value as a note shows it."""
+    s = repr(v)
+    return s if len(s) <= most else s[:most] + "…"
 
 
 def parse(data, page, valid=page_inputs.valid):
@@ -503,7 +511,7 @@ def parse(data, page, valid=page_inputs.valid):
         if ok:
             values[i] = v
         else:
-            notes.append(f"{_name(i, page)}: {v!r} is not a value this copy of the app can "
+            notes.append(f"{_name(i, page)}: {_short(v)} is not a value this copy of the app can "
                          "take (its range or choices differ): left as it was.")
     old = d["format_version"] < 2
     files = d.get("files") if isinstance(d.get("files"), dict) else {}
@@ -537,10 +545,12 @@ def parse(data, page, valid=page_inputs.valid):
         try:
             a = np.asarray(saved[key])
             if a.shape != shape or not np.issubdtype(a.dtype, np.integer) \
-                    or np.abs(a).max() > most:
+                    or a.min() < -most or a.max() > most:
                 raise ValueError
+            if key == "fx" and np.any(np.delete(a, schedule_inputs.FERT_NUDGE)):
+                raise ValueError       # ages with no button
             nudges[key] = a.astype(int)
-        except (KeyError, ValueError, TypeError):
+        except (KeyError, ValueError, TypeError, OverflowError):
             notes.append(f"The ▲▼ changes on {NUDGE_NAMES[key]} are missing or not valid: "
                          "left as they were.")
     if old and any(np.any(nudges.get(k, 0)) for k in ("mx", "nu", "nu_in")):

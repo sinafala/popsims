@@ -133,7 +133,9 @@ def full():
     """Settings with a value of every kind changed from the start: a float, a choice that is
     a number's text, a range, a text that is JSON's, a date, an empty text, ▲▼ changes in
     every row, and a file's name."""
-    k = {"mx": np.arange(2 * inputs.N5).reshape(2, -1) % 5 - 2, "fx": np.arange(inputs.N5),
+    k = {"mx": np.arange(2 * inputs.N5).reshape(2, -1) % 5 - 2,
+         "fx": np.where(np.isin(np.arange(inputs.N5), inputs.FERT_NUDGE),
+                        np.arange(inputs.N5), 0),
          "nu": -np.ones((2, inputs.N5), int), "nu_in": np.ones((2, inputs.N5), int)}
     return saved({"s_tfr": 5.5, "width": "1", "ob_found": (60, 80), "k_tfr": "[[2030, 5.5]]",
                   "ps_start": "2010-07-01", "code": "", "auto": False, "sc_a_start": 0.0},
@@ -357,6 +359,55 @@ def test_garbage_is_refused_in_every_format(data):
         settings.parse(data, PAGE)
     assert str(e.value).startswith(("this is not a settings file",
                                     "this settings file was saved by a later version"))
+
+
+HUGE = [
+    ("ps_years", "1" + "0" * 400), ("s_tfr", "-1" + "0" * 400),      # too large for a float
+    ("ps_years", "9" * 5000),                         # Python refuses to read or write it
+    ("s_tfr", "1e999"), ("k_tfr", '"[[' + "9" * 5000 + ', 1]]"'), ("ob_found", "[[1], [2]]"),
+    ("ob_found", "[1" + "0" * 400 + ", 2]"), ("sc_seed", "9" * 4000)]
+
+
+@pytest.mark.parametrize("name, text", HUGE)
+def test_a_settings_file_with_a_huge_number_does_not_end_the_session(tmp_path, name, text):
+    """It did (OverflowError, or Python's refusal to read a number of over 4,300 digits: the
+    audit of 1.3.0, 2026-12-23): the value is left out and said, or the file refused."""
+    d = json.dumps(saved({name: "@@"})).replace('"@@"', text)
+    table = "\n".join(("setting,value", f"format,{settings.FORMAT}", "format_version,2",
+                       f'inputs.{name},"{text.replace(chr(34), "")}"',
+                       "nudges.mx.0." + "1" * 5000 + ",1", ""))
+    for data in (d, table):
+        try:
+            values, _, notes, _ = settings.parse(data, PAGE)
+            # none repeats the value or the name whole (one lists every setting left out)
+            assert not any("9" * 300 in n or "0" * 300 in n or "1" * 300 in n for n in notes)
+        except settings.NotSettings:
+            pass
+    path = tmp_path / "s.json"
+    path.write_text(d, encoding="utf-8")
+    with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
+        ts.set_inputs(**_browser_start())
+        ts.set_inputs(**{".clientdata_output_settings_note_hidden": False})
+        ts.set_inputs(settings_file=[{"name": "s.json", "datapath": str(path)}])
+        assert "oaded" in _html(ts.get_output("settings_note"))
+        assert ts.is_ok, ts.error
+
+
+@pytest.mark.parametrize("data", ["[" * 200_000, '{"format": ' + "[" * 200_000])
+def test_a_deeply_nested_file_is_refused(data):
+    with pytest.raises(settings.NotSettings):
+        settings.parse(data, PAGE)
+
+
+def test_clicks_no_button_makes_are_refused():
+    """Fertility has ▲▼ buttons at ages 10 to 54 only; the smallest integer's size is not a
+    number of clicks."""
+    d = saved({})
+    for key, a in (("fx", [3] + [0] * (inputs.N5 - 1)), ("fx", [0] * (inputs.N5 - 1) + [3]),
+                   ("fx", [-2**63] * inputs.N5)):
+        d["nudges"][key] = a
+        _, nudges, notes, _ = settings.parse(json.dumps(d), PAGE)
+        assert key not in nudges and any("▲▼" in n for n in notes)
 
 
 def test_save_and_load_each_format_in_the_app(tmp_path):

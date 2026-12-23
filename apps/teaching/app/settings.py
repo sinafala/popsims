@@ -1,6 +1,8 @@
 """The Save & load page (Sam, 2026-12-08): writes the app's settings to a file and puts a file's
 back (popsims/settings_file.py says what a file holds, and reads and writes it)."""
 
+import sys
+
 from shiny import reactive, render, ui
 
 import guides
@@ -103,7 +105,8 @@ def server(input, page, ctx):
         except NotSettings as e:
             result.set(("warning", [f"Nothing loaded: {e}."], []))
             return
-        except OSError:
+        except Exception as e:  # noqa: BLE001 - whatever a file holds, it must not end the session
+            print(f"settings file: {type(e).__name__}: {e}", file=sys.stderr)
             result.set(("warning", ["Nothing loaded: the file could not be read."], []))
             return
         with reactive.isolate():

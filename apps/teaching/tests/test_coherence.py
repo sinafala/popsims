@@ -96,6 +96,91 @@ def test_the_page_draws_the_gwembe_table_a_run_uses():
     assert spehs_inputs.GW_LABELS[-1] == "115+" and len(spehs_inputs.GW_LABELS) == 25
 
 
+def test_nothing_runs_before_run_is_pressed():
+    """A page that opened ran SPEHS at once and drew the results under "Nothing simulated yet"
+    (1.2.0 and 1.3.0; the audit of 2026-12-23). The outputs are asked for as a browser does,
+    with every input there from the start."""
+    from popsims import spehs_run
+    runs = []
+    was = spehs_run.Inputs.simulate
+    try:
+        spehs_run.Inputs.simulate = lambda self, *a: runs.append(1) or was(self, *a)
+        with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
+            ts.set_inputs(**_browser_start())
+            views = ("ps_overview", "ps_summary", "ps_year_table", "ps_event_rates")
+            ts.set_inputs(**{f".clientdata_output_{v}_hidden": False for v in views})
+            holder, status = show(ts, "ps_placeholder", "ps_status")
+            assert "Nothing simulated yet" in holder and "Press Run SPEHS" in status
+            assert {_html(ts.get_output(v)) for v in views[1:3]} <= {"", "MISSING"} and not runs
+            ts.set_inputs(ps_years=2, ps_run=1)
+            assert len(runs) == 1 and "Done" in show(ts, "ps_status")[0]
+            assert show(ts, "ps_placeholder") == [""]
+            assert ts.is_ok, ts.error
+    finally:
+        spehs_run.Inputs.simulate = was
+
+
+def test_a_faulty_file_of_rates_does_not_end_the_session(tmp_path):
+    """Pressing Run with a file SPEHS cannot read ended it (the audit of 1.3.0, 2026-12-23)."""
+    bad = tmp_path / "bad.csv"
+    bad.write_text("age,mx_female,mx_male\n", encoding="utf-8")
+    with test_server(App.app, client_data={"output_hidden": True}, timeout_secs=600) as ts:
+        ts.set_inputs(**_browser_start())
+        ts.set_inputs(sm_src="upload", sm_file=[{"name": "bad.csv", "datapath": str(bad)}])
+        ts.set_inputs(ps_years=2, ps_run=1)
+        assert "Input problem" in show(ts, "ps_uses")[0]
+        assert ts.is_ok, ts.error
+        ts.set_inputs(sm_src="gwembe", ps_run=2)            # and the page still works
+        assert "Done" in show(ts, "ps_status")[0]
+
+
+def test_the_life_expectancy_shown_is_a_runs():
+    """The page's life table applies the rates as the engine does: one test a month from the
+    month after birth, by the engine's age groups (until 1.3.0 half a year too low). Compared
+    with the deaths of large runs without HIV."""
+    import spehs_inputs
+    from popsims import spehs_rust as SR
+    lt = spehs_inputs.life(spehs_inputs.GW_SINGLE)
+    assert [round(lt[s]["ex"][0], 1) for s in (0, 1)] == [52.9, 49.5]
+    assert all(len(lt[s][k]) == 116 for s in (0, 1) for k in ("lx", "qx", "ex"))
+    # infants: those born in the first years of 8 copies who died before 11.5 months
+    born = died = 0
+    want = []
+    for seed in (1, 2, 3):
+        P = SR.simulate("v0.3", years=8, seed=seed, scale=8, seed_prevalence=0.0,
+                        random_incidence=False, migration=None).P
+        k = (P.entry == SR.BORN) & (P.dob >= 0) & (P.dob < 7)
+        born += k.sum()
+        died += (k & (P.dod - P.dob < 1.0)).sum()
+        want += [1 - lt[s]["lx"][1] for s in P.sex[k]]
+    p = np.mean(want)
+    assert abs(died / born - p) < 4 * np.sqrt(p * (1 - p) / born) + 0.004   # exact ages
+
+
+def test_a_guide_with_no_migration_fills_its_texts():
+    import guides
+    p = dict(ages=np.arange(101), made_from={})
+
+    class C:
+        spehs_take = staticmethod(lambda: p)
+    out = guides._sm(type("I", (), {"sm_zm1": staticmethod(lambda: 0.0)}), C, PAGE)
+    assert {"out_m", "in_m", "peak"} <= set(out)
+
+
+def test_another_start_date_has_part_years():
+    """With a record that begins on 1 July the first and last calendar years are part-years:
+    their events are drawn at their middles, as a number per year."""
+    import popsims
+    from popsims import yearly
+    r = popsims.spehs(years=3, start_date="2025-07-01")
+    A = r._results.by_year()["truth"]
+    mid, size = yearly.spans(A)
+    assert np.allclose(mid, [0.25, 1.0, 2.0, 2.75], atol=0.01)
+    assert np.allclose(size, [0.5, 1, 1, 0.5], atol=0.01)
+    mid, size = yearly.spans(popsims.spehs(years=3)._results.by_year()["truth"])
+    assert np.allclose(mid, [0.5, 1.5, 2.5], atol=0.01) and (size == 1).all()
+
+
 def test_one_page_decides_for_one_run_and_scenarios(tmp_path):
     """Until 2026-12-09 One run and Scenarios each chose what to take from SPEHS's inputs page
     (a radio and a tick box, a tick box), Scenarios never its mortality, so the page showed by
@@ -151,7 +236,7 @@ def test_a_fault_elsewhere_does_not_stop_spehs(tmp_path):
             assert "Input problem on SPEHS › Mortality &amp; migration inputs" in said  # HTML
             assert "no data rows" in said
         ts.set_inputs(sm_src="gwembe")
-        assert "Gwembe table (the model's own); e₀ 52.4 women" in show(ts, "ps_uses")[0]
+        assert "Gwembe table (the model's own); e₀ 52.9 women" in show(ts, "ps_uses")[0]
         ts.set_inputs(sc_years=5, sc_reps=1, sc_run=1)
         assert "Done" in show(ts, "sc_status")[0]
         assert ts.is_ok, ts.error

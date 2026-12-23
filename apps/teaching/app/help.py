@@ -195,8 +195,11 @@ HELP = {
         read=("Teal is A and violet B: each line is the mean of the runs and its band their "
               "range. The table gives the end of the record and totals. On the surfaces, B − A "
               "is red where B is higher and blue where it is lower."),
-        limits=("More runs narrow the bands of chance but take longer. The levers scale the "
-                "model's parameters; they are not fitted to data.")),
+        limits=("More runs make each mean steadier and show more of the range that chance "
+                "allows; they take longer. The levers scale the model's parameters; they are "
+                "not fitted to data. The model's own transmission per sex act is about ten "
+                "times that measured in couples in Rakai, Uganda, and it assumes that couples "
+                "with an infected partner separate more from the first month of infection.")),
     "sm": TabHelp(
         what=("Set the background mortality (deaths apart from HIV) and the out- and "
               "in-migration of every SPEHS run: One run and both scenarios take them from "

@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use super::db::{Codes, Database, IdIndex, IdMap, Inf};
+use super::db::{Codes, Database, IdIndex, IdMap, Inf, Role};
 use super::exposure::{Cells, Grid};
 use super::hiv::Mothers;
 use super::intervals::{Interval, PersonIntervals};
@@ -32,9 +32,10 @@ pub enum Mother {
     Here = 0,
     /// Alive, not in the same household (or not observed).
     Elsewhere = 1,
-    /// Dead at the instant (DOD ≤ the instant).
+    /// Dead at the instant (DOD ≤ the instant; for a mother not in P, the earliest "Mother's
+    /// death" influence on the person).
     Dead = 2,
-    /// No mother recorded, or not in P.
+    /// No mother in P recorded, and no death of one.
     Unknown = 3,
 }
 
@@ -77,8 +78,14 @@ pub fn structure(
     // the lives of states: the earliest Start, the latest Stop (as DOB and DOD, spec 2.5)
     let mut start: IdMap<Ts> = IdMap::default();
     let mut stop: IdMap<Ts> = IdMap::default();
+    // the death of a person's mother who is not in the record, the earliest if several
+    let mut lost: IdMap<Ts> = IdMap::default();
     for r in inf {
         let it = &codes.itypes[r.itype as usize];
+        if it.role == Role::MotherDies {
+            let e = lost.entry(r.state).or_insert(r.ts);
+            *e = (*e).min(r.ts);
+        }
         if it.starts {
             let e = start.entry(r.state).or_insert(r.ts);
             *e = (*e).min(r.ts);
@@ -205,7 +212,11 @@ pub fn structure(
                 .get(row.id)
                 .and_then(|m| persons.get(m).map(|i| (m, i)))
             {
-                None => Mother::Unknown,
+                None => match lost.get(&row.id) {
+                    None => Mother::Unknown,
+                    Some(&d) if d <= s => Mother::Dead,
+                    Some(_) => Mother::Elsewhere,
+                },
                 Some((_, i)) if persons.rows[i].dod.is_some_and(|d| d <= s) => Mother::Dead,
                 Some((m, _)) => match (here.get(&m), household) {
                     (Some(Some(hm)), Some(hc)) if *hm == hc => Mother::Here,

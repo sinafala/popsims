@@ -104,16 +104,27 @@ def _earlier(sim):
     return e
 
 
+def _lost_mothers(sim):
+    """`sim.lost_mothers` (a Rust run's: the mothers who died before the record began), or
+    none, as `_earlier`."""
+    m = getattr(sim, "lost_mothers", None)
+    if m is None:
+        return dict(child=np.zeros(0, np.intp), mother=np.zeros(0, np.intp),
+                    mother_id=np.zeros(0, np.int64), died=np.zeros(0))
+    return m
+
+
 def record(sim):
     """The arrays the SPEHR tables read from `sim`: those of `spehs_hdss.record(sim)` (with
     roles; the same keys, so the record serves both) and people's sex drive, circumcision,
     father and entry; households' end events; the unions; the union, cause-of-death and
     pregnancy logs; the rest of the record's start; and the earlier marriages that are not
-    unions of `U` (`e_...`, from `sim.earlier`; the complete history alone reads them). The
-    logs as `_log` gives them."""
+    unions of `U` (`e_...`, from `sim.earlier`) and the mothers who died before the record
+    (`m_...`, from `sim.lost_mothers`), which the complete history alone reads. The logs as
+    `_log` gives them."""
     P, H, U, r0 = sim.P, sim.H, sim.U, sim.rec0
     log = _log(sim)
-    e = _earlier(sim)
+    e, m = _earlier(sim), _lost_mothers(sim)
     return dict(
         horizon=float(sim.horizon),
         mother=P.view("mother"), dob=P.view("dob"), sex=P.view("sex"), hiv=P.view("hiv"),
@@ -133,6 +144,7 @@ def record(sim):
         pregnancies0=r0["pregnancies"], hiv0=r0["hiv"],
         e_person=e["person"], e_partner_id=e["partner_id"], e_start=e["start"],
         e_end=e["end"], e_end_type=e["end_type"],
+        m_child=m["child"], m_mother=m["mother"], m_mother_id=m["mother_id"], m_died=m["died"],
     )
 
 

@@ -189,6 +189,9 @@ def test_nudges():
     assert popsims.project(s).summary()["tfr"] == pytest.approx(3.5 + 5 * 5 * 0.01)
     assert popsims.Settings(s).nudge("fertility", 27, 100).nudges["fx"][5] == 40
     assert s.nudges["fx"][5] == 5               # a copy is its own
+    for age in (0, 9, 55, 100):                 # the app has no fertility buttons there
+        with pytest.raises(popsims.SettingsError, match="ages 10 to 54"):
+            s.nudge("fertility", age, 1)
     with pytest.raises(popsims.SettingsError):
         s.nudge("births", 20, 1)
 
@@ -256,6 +259,35 @@ def test_wrong_tables_runs_and_files(tmp_path, small_spehs):
             bad()
     assert f.save(tmp_path / "new" / "all.xlsx").is_file()
     assert set(unzip(f.save(tmp_path / "all.zip").read_bytes())) >= {"README.txt"}
+
+
+def test_a_run_whose_people_were_not_kept(tmp_path):
+    """The forecast keeps the people of its first 20 runs: a later run's database is a clear
+    error (it was a KeyError), as its tables' is."""
+    f = popsims.forecast(years=5, population=1000, runs=22)
+    for ask in (lambda: f.database(run=22), lambda: f.save_database(tmp_path, run=22),
+                lambda: f.table("micro", run=22)):
+        with pytest.raises(ValueError, match="not kept"):
+            ask()
+
+
+def test_a_table_too_long_for_excel_is_refused(tmp_path, monkeypatch):
+    from popsims import exporters
+    f = popsims.forecast(**SMALL)
+    monkeypatch.setattr(exporters, "EXCEL_ROWS", 50)
+    with pytest.raises(ValueError, match="an Excel sheet holds at most 49"):
+        f.save(tmp_path / "x.xlsx", table="micro")
+    assert not (tmp_path / "x.xlsx").exists()
+    assert f.save(tmp_path / "x.zip", table="micro", fmt="csv").is_file()
+
+
+def test_knots_the_page_would_move_are_refused():
+    """Knots stay 4% of the years of change from its ends: one nearer was moved silently."""
+    s = popsims.Settings()
+    for year in (10.5, 49.5):
+        with pytest.raises(popsims.SettingsError, match="between the years 11.6 and 48.4"):
+            s.set("forecast", fertility_change_years=(10, 50), tfr_knots=[(year, 3)])
+    s.set("forecast", fertility_change_years=(10, 50), tfr_knots=[(11.6, 3), (48.4, 4)])
 
 
 def test_a_hidden_mystery_population_stays_hidden():

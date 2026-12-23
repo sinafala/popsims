@@ -36,6 +36,16 @@
 //! earliest), so no event count, exposure or rate changes; the partners and networks extracts
 //! leave out a union that stopped before the record began (spec 4.12).
 //!
+//! # Mothers who died before the record (Claude, 2026-12-23)
+//!
+//! A person living at the start of the record whose mother had already died has her death in the
+//! complete history, so that their mother is dead there and not unknown. She is not in the
+//! record, so the death stops no person: it is a Death event at its true date, recorded at the
+//! start of the record, with the influence "Death, takes the mother of, person" (80) on each of
+//! her children in the record; the one event that also ended her marriage, if it did. As with
+//! the earlier marriages, nothing here is in a person's observed interval; only the extract of
+//! the mothers (spec 4.16) reads it.
+//!
 //! Affairs are not carried: an affair that ended before the record is in the database only if
 //! a child conceived in it was born in the record, as before, with no start or stop.
 
@@ -822,6 +832,22 @@ pub fn build_truth(rec: &Record, start: i64) -> Result<(Tables, StateIds), Strin
             b.influence(husband, end_ev[i], h, O_NONE, None);
         }
     }
+    // mothers who died before the record (the module's docs), after everything else
+    let at_start: HashSet<i64> = initial.iter().copied().collect();
+    for (k, &c) in rec.m_child.iter().enumerate() {
+        let (m, t) = (rec.m_mother[k], rec.m_died[k]);
+        if t < 0.0 && at_start.contains(&c) && (m < 0 || ps(m) == 0) {
+            let who = if m < 0 {
+                (1, rec.m_mother_id[k])
+            } else {
+                (0, m)
+            };
+            let e = *death
+                .entry((who.0, who.1, t.to_bits()))
+                .or_insert_with(|| b.event(ET_DEATH, t, Some(init)));
+            b.influence(80, e, ps(c), O_NONE, None);
+        }
+    }
     for (x, &s) in earlier.iter().zip(&e_state) {
         if let Some(u) = x.union {
             u_state[u as usize] = s;
@@ -945,6 +971,12 @@ mod tests {
                 e_start: &[-20.0, -30.0],
                 e_end: &[-15.0, -25.0],
                 e_end_type: &[FEMALE_DIED, SEPARATED],
+                // M1's first wife (77) was W2's mother; W3's mother, not in the run, died at
+                // -12, and so did W1's, the same woman
+                m_child: &[0, 2, 3],
+                m_mother: &[-1, -1, -1],
+                m_mother_id: &[99, 77, 99],
+                m_died: &[-12.0, -15.0, -12.0],
             }
         }
     }
@@ -1000,11 +1032,17 @@ mod tests {
         assert_eq!(through(&t, ET_SEPARATION, 75), vec![vec![p[1]], vec![]]);
         assert_eq!(
             through(&t, ET_DEATH, 22),
-            vec![vec![ids.union[1], ids.union[2]], vec![last - 1]]
+            vec![vec![ids.union[1], ids.union[2]], vec![last - 1], vec![]]
         );
         assert_eq!(
             through(&t, ET_DEATH, 21),
-            vec![vec![p[2], p[3]], vec![p[1]]]
+            vec![vec![p[2], p[3]], vec![p[1]], vec![]]
+        );
+        // the mothers who died before the record: the death that widowed M1 took W2's mother;
+        // another, of a woman in no marriage of the record, took W1's and W3's
+        assert_eq!(
+            through(&t, ET_DEATH, 80),
+            vec![vec![], vec![p[2]], vec![p[0], p[3]]]
         );
         // no death stops a person: the dead are not in the record
         assert!(through(&t, ET_DEATH, 9).concat().is_empty());
@@ -1039,6 +1077,10 @@ mod tests {
         assert_eq!(persons("married, 1 spouse", "Male"), 1);
         assert_eq!(persons("never married", "Female"), 0);
         assert_eq!(a.partners.union, vec![ids.union[3], ids.union[3]]);
+        // on the first day the three women's mothers are dead, and M1's is unknown
+        let m = &a.mothers;
+        let of = |k: usize| m.counts[k].iter().sum::<i64>();
+        assert_eq!((of(0), of(3), of(4)), (4, 3, 1));
         assert_eq!(a.event_rates.events.iter().sum::<i64>(), 0);
         assert_eq!(a.rates.deaths.iter().sum::<i64>(), 0);
     }

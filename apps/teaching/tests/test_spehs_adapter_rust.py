@@ -151,6 +151,12 @@ def compare(pop, ref):
         n += 1
         if x.dtype != y.dtype or differs(x, y):
             out.append(f"earlier.{k}: {x.dtype} {y.dtype} {differs(x, y)}")
+    assert list(pop.lost_mothers) == list(ref.lost_mothers)
+    for k, y in ref.lost_mothers.items():
+        x = pop.lost_mothers[k]
+        n += 1
+        if x.dtype != y.dtype or differs(x, y):
+            out.append(f"lost_mothers.{k}: {x.dtype} {y.dtype} {differs(x, y)}")
     n += 1
     if len(pop.series) != len(ref.series) or any(
             list(s) != list(r) or differs([s[c] for c in s], [r[c] for c in r])
@@ -173,8 +179,8 @@ def reference(pop):
 def test_the_rust_build_equals_the_reference(name):
     pop = SR.simulate(**CASES[name])
     diffs, n = compare(pop, reference(pop))
-    assert n == 77          # P 24, U 10, H 7, G 7; 6 lists, 2 dicts, 1 count, 2 IDs, rec0 8,
-    #                         earlier 5, series, horizon, t, record_start, t0
+    assert n == 81          # P 24, U 10, H 7, G 7; 6 lists, 2 dicts, 1 count, 2 IDs, rec0 8,
+    #                         earlier 5, lost mothers 4, series, horizon, t, record_start, t0
     assert not diffs, diffs
 
 
@@ -201,6 +207,10 @@ def test_the_cases_cover_what_they_should():
     sex = pops["scale-4"].P.sex[e["person"]]
     assert (sex[e["end_type"] == SR.FEMALE_DIED] == SR.MALE).all()       # the survivor is kept
     assert (sex[e["end_type"] == SR.MALE_DIED] == SR.FEMALE).all()
+    # mothers who died before the record: before the run, and in the burn-in
+    m = pops["scale-4"].lost_mothers
+    assert (m["mother"] < 0).sum() > 100 and (m["mother"] >= 0).sum() > 0
+    assert (m["died"] < 0).all()
 
 
 def test_each_call_builds_afresh():
